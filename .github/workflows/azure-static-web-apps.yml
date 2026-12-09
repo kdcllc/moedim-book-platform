@@ -94,6 +94,10 @@ jobs:
       - name: Type-check and build
         run: npm run build
 
+      # The PDF render tests launch Chromium through Playwright.
+      - name: Install the test browser
+        run: npx playwright install --with-deps chromium
+
       - name: Unit tests
         run: npm test
 
