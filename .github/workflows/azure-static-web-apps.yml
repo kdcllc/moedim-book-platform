@@ -111,8 +111,9 @@ jobs:
   # Pushes to main, manual runs, and previews of same-repo, non-Dependabot pull requests. Uses the deployment token.
   deploy:
     needs: [build]
+    # always(): "version" is skipped on pushes, and a skipped ancestor would otherwise skip this job.
     if: >-
-      needs.build.result == 'success' && (
+      always() && !cancelled() && needs.build.result == 'success' && (
       github.event_name == 'push' || github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'pull_request' && github.event.action != 'closed' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
