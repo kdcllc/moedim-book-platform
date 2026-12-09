@@ -143,7 +143,7 @@ jobs:
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "Image tag: $tag" >> "$GITHUB_STEP_SUMMARY"
 
-  # Manual runs only. The base reads the Azure secrets from the environment it runs in.
+  # Manual runs only. secrets: inherit hands the dev / dev-plan environment secrets to the base, which reads them there.
   terraform:
     needs: [inputs-check, image-tag]
     if: ${{ github.event_name == 'workflow_dispatch' && !failure() && !cancelled() }}
@@ -160,3 +160,4 @@ jobs:
       backend_state_key: ${{ vars.TFSTATE_STORAGE_ACCOUNT != '' && format('tfstate.fbook.container-apps.{0}', inputs.environment || 'dev') || '' }}
       confirm_destroy: ${{ inputs.confirm_destroy || false }}
       extra_var_args: -var=foundry_resource=${{ vars.FOUNDRY_RESOURCE }} -var=image_endpoint=${{ vars.IMAGE_ENDPOINT }} -var=image_tag=${{ needs.image-tag.outputs.tag || 'placeholder' }} -var=otp_tenant_id=${{ vars.OTP_TENANT_ID }} -var=otp_extension_app_id=${{ vars.OTP_EXTENSION_APP_ID }} -var=admin_owner=${{ vars.ADMIN_OWNER }} -var=site_url=${{ vars.SITE_URL }}
+    secrets: inherit

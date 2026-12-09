@@ -5,7 +5,7 @@
 # plan by default; apply and destroy ask for the protected "dev" environment, destroy also needs the
 # confirm_destroy box. Nothing runs on push. Tier order and first-run notes: resources/README.md.
 #
-# Reads: no secret here (the base reads the Azure secrets from the dev and dev-plan environments); variables TFSTATE_RESOURCE_GROUP, TFSTATE_STORAGE_ACCOUNT, TFSTATE_CONTAINER, BUDGET_ALERT_EMAIL (names only).
+# Reads: the dev and dev-plan environment secrets, passed with secrets: inherit on manual runs only; variables TFSTATE_RESOURCE_GROUP, TFSTATE_STORAGE_ACCOUNT, TFSTATE_CONTAINER, BUDGET_ALERT_EMAIL (names only).
 name: Terraform Budgets
 
 on:
@@ -85,7 +85,7 @@ jobs:
         run: |
           test -n "$BUDGET_ALERT_EMAIL" || { echo "::error::Repository variable BUDGET_ALERT_EMAIL is not set"; exit 1; }
 
-  # Manual runs only. The base reads the Azure secrets from the environment it runs in.
+  # Manual runs only. secrets: inherit hands the dev / dev-plan environment secrets to the base, which reads them there.
   terraform:
     needs: inputs-check
     if: ${{ github.event_name == 'workflow_dispatch' && !failure() && !cancelled() }}
@@ -102,3 +102,4 @@ jobs:
       backend_state_key: ${{ vars.TFSTATE_STORAGE_ACCOUNT != '' && format('tfstate.fbook.budgets.{0}', inputs.environment || 'dev') || '' }}
       confirm_destroy: ${{ inputs.confirm_destroy || false }}
       extra_var_args: -var=owner_email=${{ vars.BUDGET_ALERT_EMAIL }}
+    secrets: inherit
