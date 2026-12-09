@@ -1,0 +1,61 @@
+{
+  "navigationFallback": {
+    "rewrite": "/index.html",
+    "exclude": ["/create.html", "/admin.html", "/admin", "/signed-out.html", "/sign-in.html", "/api/*", "/.auth/*", "/assets/*", "/book/*", "/images/*", "/coloring/*", "/icons/*", "/*.{json,js,css,webmanifest,png,webp}"]
+  },
+  "routes": [
+    { "route": "/.auth/login/github", "statusCode": 404 },
+    { "route": "/.auth/login/aad", "statusCode": 404 },
+    { "route": "/.auth/login/twitter", "statusCode": 404 },
+    { "route": "/create", "allowedRoles": ["authenticated"], "headers": { "Cache-Control": "no-cache" } },
+    { "route": "/create.html", "allowedRoles": ["authenticated"], "headers": { "Cache-Control": "no-cache" } },
+    { "route": "/signed-out.html", "headers": { "Cache-Control": "no-cache" } },
+    { "route": "/sign-in.html", "headers": { "Cache-Control": "no-cache" } },
+    { "route": "/admin", "headers": { "Cache-Control": "no-cache" } },
+    { "route": "/admin.html", "headers": { "Cache-Control": "no-cache" } },
+    { "route": "/sw.js", "headers": { "Cache-Control": "no-cache" } },
+    { "route": "/index.html", "headers": { "Cache-Control": "no-cache" } },
+    { "route": "/book/*", "headers": { "Cache-Control": "no-cache" } },
+    { "route": "/assets/*", "headers": { "Cache-Control": "public, max-age=31536000, immutable" } },
+    { "route": "/images/*", "headers": { "Cache-Control": "public, max-age=604800" } },
+    { "route": "/coloring/*", "headers": { "Cache-Control": "public, max-age=604800" } },
+    { "route": "/icons/*", "headers": { "Cache-Control": "public, max-age=604800" } }
+  ],
+  "responseOverrides": {
+    "401": {
+      "redirect": "/sign-in.html",
+      "statusCode": 302
+    }
+  },
+  "auth": {
+    "identityProviders": {
+      "customOpenIdConnectProviders": {
+        "familyid": {
+          "registration": {
+            "clientIdSettingName": "FAMILYID_CLIENT_ID",
+            "clientCredential": {
+              "clientSecretSettingName": "FAMILYID_CLIENT_SECRET"
+            },
+            "openIdConnectConfiguration": {
+              "wellKnownOpenIdConfiguration": "https://FAMILYID_ISSUER_PLACEHOLDER/.well-known/openid-configuration"
+            }
+          },
+          "login": {
+            "nameClaimType": "name",
+            "scopes": ["openid", "profile", "email"]
+          }
+        }
+      }
+    }
+  },
+  "mimeTypes": {
+    ".webmanifest": "application/manifest+json",
+    ".webp": "image/webp",
+    ".json": "application/json"
+  },
+  "globalHeaders": {
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "Content-Security-Policy": "default-src 'self'; img-src 'self' data: blob:; style-src 'self'; script-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'"
+  }
+}

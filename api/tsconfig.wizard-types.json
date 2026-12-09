@@ -1,0 +1,17 @@
+{
+  "compilerOptions": {
+    "composite": true,
+    "emitDeclarationOnly": true,
+    "declaration": true,
+    "rootDir": "../src/create",
+    "outDir": "build/wizard-types",
+    "tsBuildInfoFile": "build/wizard-types.tsbuildinfo",
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "skipLibCheck": true,
+    "types": []
+  },
+  "files": ["../src/create/api-types.ts"]
+}

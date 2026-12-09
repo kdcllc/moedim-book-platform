@@ -1,0 +1,46 @@
+node_modules/
+dist/
+.DS_Store
+.swa/
+test-results/
+playwright-report/
+_memory/.index/
+_memory/raw/
+_memory/work/
+_memory/loop/breaker-state.json
+_memory/loop/ledger.jsonl
+_memory/loop/attempts/
+
+# local secrets and logs
+.env
+.env.*
+!.env.example
+*.log
+.claude/settings.local.json
+
+/story/*
+
+# Family-book Phase 0 test output (generated images, ledger, cost log)
+family-test/
+
+# Family-book orders (Phase 1): generated books and their work files
+public/orders/
+orders-work/
+
+# Family-book PDF output (npm run book-pdf)
+/pdf/
+
+# Hosted API (Phase 2a)
+api/node_modules/
+api/dist/
+api/build/
+api/local.settings.json
+.api-data/
+.azurite/
+# Terraform (any folder). Stacks' .terraform.lock.hcl stay tracked; modules are not roots, so theirs are ignored.
+**/.terraform/
+*.tfstate*
+*.tfplan
+tfplan
+crash.log
+modules/**/.terraform.lock.hcl

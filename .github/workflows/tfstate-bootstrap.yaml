@@ -1,0 +1,103 @@
+# Creates the Terraform state storage (resource group, storage account, blob container) once, with the
+# pack script .claude/skills/terraform-azure/scripts/bootstrap-tfstate.sh. Manual only; safe to run again.
+#
+# The pipeline principal also gets "Storage Blob Data Contributor" on the state resource group, because the
+# state backend signs in with Entra ID (no keys) and every stack workflow needs that data role.
+#
+# Reads: environment (dev) secrets AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID; variables TFSTATE_RESOURCE_GROUP,
+# TFSTATE_STORAGE_ACCOUNT, TFSTATE_CONTAINER (default tfstate), AZURE_LOCATION (default eastus2) (names only).
+name: Terraform state bootstrap
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  bootstrap:
+    name: Create the state storage
+    runs-on: ubuntu-latest
+    environment: dev
+    permissions:
+      id-token: write
+      contents: read
+    env:
+      TFSTATE_RESOURCE_GROUP: ${{ vars.TFSTATE_RESOURCE_GROUP }}
+      TFSTATE_STORAGE_ACCOUNT: ${{ vars.TFSTATE_STORAGE_ACCOUNT }}
+      TFSTATE_CONTAINER: ${{ vars.TFSTATE_CONTAINER }}
+      AZURE_LOCATION: ${{ vars.AZURE_LOCATION }}
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Require the repository variables
+        run: |
+          test -n "$TFSTATE_RESOURCE_GROUP" || { echo "::error::Repository variable TFSTATE_RESOURCE_GROUP is not set"; exit 1; }
+          test -n "$TFSTATE_STORAGE_ACCOUNT" || { echo "::error::Repository variable TFSTATE_STORAGE_ACCOUNT is not set"; exit 1; }
+
+      - name: Azure Login
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      # The only Azure CLI logic in this workflow. It makes sure the state resource group exists and that the
+      # signed-in principal holds the blob data role on it. The principal's object id is read from the "oid" claim of
+      # its own access token, so no Microsoft Graph call is needed (the pipeline principal has no Graph rights).
+      - name: Create the resource group and give the pipeline the blob data role
+        run: |
+          set -euo pipefail
+          location="${AZURE_LOCATION:-eastus2}"
+          if az group show --name "$TFSTATE_RESOURCE_GROUP" -o none 2>/dev/null; then
+            echo "Resource group already exists."
+          else
+            az group create --name "$TFSTATE_RESOURCE_GROUP" --location "$location" -o none
+            echo "Resource group created."
+          fi
+          rg_id=$(az group show --name "$TFSTATE_RESOURCE_GROUP" --query id -o tsv)
+          token=$(az account get-access-token --resource https://management.azure.com/ --query accessToken -o tsv)
+          echo "::add-mask::$token"
+          oid=$(printf '%s' "$token" | python3 -c 'import sys, base64, json; t = sys.stdin.read().split(".")[1]; t += "=" * (-len(t) % 4); print(json.loads(base64.urlsafe_b64decode(t))["oid"])')
+          test -n "$oid" || { echo "::error::Could not read the principal object id from the token"; exit 1; }
+          existing=$(az role assignment list --scope "$rg_id" --role "Storage Blob Data Contributor" --fill-principal-name false --query "[?principalId=='$oid']" -o json)
+          if printf '%s' "$existing" | grep -q principalId; then
+            echo "Storage Blob Data Contributor is already assigned."
+          else
+            az role assignment create --assignee-object-id "$oid" --assignee-principal-type ServicePrincipal --role "Storage Blob Data Contributor" --scope "$rg_id" -o none
+            echo "Storage Blob Data Contributor assigned; waiting 30 s for it to propagate."
+            sleep 30
+          fi
+
+      # The pack script is idempotent. The data role may need a few minutes to take effect, so retry 3 x 60 s.
+      - name: Create the storage account and container (pack script)
+        run: |
+          set -uo pipefail
+          container="${TFSTATE_CONTAINER:-tfstate}"
+          location="${AZURE_LOCATION:-eastus2}"
+          for attempt in 1 2 3; do
+            if bash .claude/skills/terraform-azure/scripts/bootstrap-tfstate.sh \
+              --resource-group-name "$TFSTATE_RESOURCE_GROUP" \
+              --location "$location" \
+              --storage-account-name "$TFSTATE_STORAGE_ACCOUNT" \
+              --container-name "$container" \
+              --resource fbook --environment dev; then
+              {
+                echo "## Terraform state storage is ready"
+                echo ""
+                echo "- Resource group: \`$TFSTATE_RESOURCE_GROUP\`"
+                echo "- Storage account: \`$TFSTATE_STORAGE_ACCOUNT\` (shared keys off, blob versioning on)"
+                echo "- Container: \`$container\`"
+                echo "- State keys: \`tfstate.fbook.<domain>.dev\`"
+                echo "- The pipeline principal holds Storage Blob Data Contributor on the resource group."
+              } >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            echo "Attempt $attempt failed; waiting 60 s before the next try."
+            sleep 60
+          done
+          echo "::error::The state storage could not be created after 3 attempts."
+          exit 1

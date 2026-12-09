@@ -1,0 +1,151 @@
+name: Publish the book to Azure Static Web Apps
+
+# Public-repo safety: fork and Dependabot pull requests run "build" only (install, validate, build, unit tests) with no
+# secret. Only pushes to main, manual runs and same-repo, non-Dependabot pull requests reach "version" and "deploy".
+# Reads: secret AZURE_STATIC_WEB_APPS_API_TOKEN (repository scope; the deployment token, not OIDC) and GITHUB_TOKEN.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # Every pull request publishes a new version of the book: when the pull request has not raised
+  # "version" in package.json above the base branch, this job raises the patch number (which also
+  # updates book.json through the "version" npm script) and pushes a "Version x.y.z" commit to the
+  # pull request branch. The new version names fresh offline caches, so every device updates.
+  # Pull requests from forks cannot be pushed to; raise the version there by hand.
+  version:
+    if: >-
+      github.event_name == 'pull_request' && github.event.action != 'closed' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    name: Create the new version
+    permissions:
+      contents: write
+    outputs:
+      sha: ${{ steps.bump.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref }}
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Raise the version when this pull request has not
+        id: bump
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          git fetch --no-tags origin "$BASE_REF"
+          BASE_VERSION=$(git show "origin/$BASE_REF:package.json" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s).version))')
+          HEAD_VERSION=$(node -p 'require("./package.json").version')
+          if node scripts/version-is-newer.mjs "$HEAD_VERSION" "$BASE_VERSION"; then
+            echo "Version $HEAD_VERSION is already newer than $BASE_REF ($BASE_VERSION)."
+          else
+            npm version patch --no-git-tag-version
+            NEW_VERSION=$(node -p 'require("./package.json").version')
+            git add package.json package-lock.json public/book/book.json
+            git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit -m "Version $NEW_VERSION"
+            git push origin "HEAD:$HEAD_REF"
+            echo "Raised the version from $BASE_VERSION to $NEW_VERSION."
+          fi
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  # Runs for every pull request (forks and Dependabot included) and every push: no secret, read-only token.
+  build:
+    needs: [version]
+    if: >-
+      always() && !cancelled() && needs.version.result != 'failure' &&
+      (github.event_name != 'pull_request' || github.event.action != 'closed')
+    runs-on: ubuntu-latest
+    name: Check and build
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # After the version job pushed a new version, build that commit.
+          ref: ${{ needs.version.outputs.sha || github.sha }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # Uses package-lock.json when it is committed (recommended after your first local npm install).
+      - name: Install
+        run: if [ -f package-lock.json ]; then npm ci; else npm install; fi
+
+      - name: Check the book content
+        run: npm run validate
+
+      - name: Type-check and build
+        run: npm run build
+
+      - name: Unit tests
+        run: npm test
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: site
+          path: dist
+          if-no-files-found: error
+          retention-days: 1
+
+  # Pushes to main, manual runs, and previews of same-repo, non-Dependabot pull requests. Uses the deployment token.
+  deploy:
+    needs: [build]
+    if: >-
+      needs.build.result == 'success' && (
+      github.event_name == 'push' || github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'pull_request' && github.event.action != 'closed' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login != 'dependabot[bot]'))
+    runs-on: ubuntu-latest
+    name: Deploy
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: site
+          path: dist
+
+      - name: Deploy
+        uses: Azure/static-web-apps-deploy@1a947af9992250f3bc2e68ad0754c0b0c11566c9 # v1
+        with:
+          azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN }}
+          repo_token: ${{ secrets.GITHUB_TOKEN }}
+          action: upload
+          app_location: dist
+          output_location: ""
+          skip_app_build: true
+
+  close_pull_request:
+    if: >-
+      github.event_name == 'pull_request' && github.event.action == 'closed' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    name: Close the preview site
+    # No repo_token is passed, so the action posts no comment and needs no pull-requests permission.
+    permissions:
+      contents: read
+    steps:
+      - uses: Azure/static-web-apps-deploy@1a947af9992250f3bc2e68ad0754c0b0c11566c9 # v1
+        with:
+          azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN }}
+          action: close

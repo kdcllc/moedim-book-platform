@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Signed out</title>
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#5b3a1e">
+  <!-- deploy-dev writes the sign-in provider's end_session_endpoint here; the placeholder means "skip that step". -->
+  <meta name="familyid-logout" content="FAMILYID_LOGOUT_PLACEHOLDER">
+</head>
+<body>
+  <main id="app">
+    <h1>You are signed out</h1>
+    <p>Your book is saved. Sign in with the same email on this device to keep working on it.</p>
+    <p class="signed-out-links"><a href="/create.html">Sign in again</a> <a href="/">Read the Hanukkah book</a></p>
+  </main>
+  <script type="module" src="/src/signed-out.ts"></script>
+</body>
+</html>

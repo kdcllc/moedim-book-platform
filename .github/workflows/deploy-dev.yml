@@ -1,0 +1,222 @@
+# Deploys the family-book dev environment. Manual only; nothing runs on push or pull request.
+#
+# plan:  builds the API image and the dev site, and plans the container-apps stack.
+# apply: pushes the image, optionally sets the Key Vault secret values, applies the container-apps stack with the
+#        new image tag, sets the dev site sign-in settings and publishes the dev site. Azure steps run in the
+#        protected "dev" environment. Run terraform-dev-all (apply) once before the first deploy.
+#
+# Reads: environment (dev, dev-plan) secrets AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID, FOUNDRY_API_KEY, AZURE_IMAGE_API_KEY,
+# FAMILYID_CLIENT_ID, FAMILYID_CLIENT_SECRET, FAMILYID_OPENID_CONFIG_URL; variables TFSTATE_RESOURCE_GROUP,
+# TFSTATE_STORAGE_ACCOUNT, TFSTATE_CONTAINER, FOUNDRY_RESOURCE, IMAGE_ENDPOINT, ACR_NAME, OTP_TENANT_ID, OTP_EXTENSION_APP_ID, ADMIN_OWNER (names only).
+name: Deploy the family-book dev environment
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: 'plan = build only and plan; apply = push, apply and publish'
+        required: true
+        type: choice
+        options:
+          - plan
+          - apply
+        default: plan
+      sync_key_vault_secrets:
+        description: 'Also set the Key Vault secret values from the repository secrets (apply only)'
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  IMAGE_TAG: dev-${{ github.run_number }}
+
+jobs:
+  inputs-check:
+    # OTP_TENANT_ID, OTP_EXTENSION_APP_ID and ADMIN_OWNER are not required here: empty values plan fine (the API answers 503 by design; the admin portal then has no owner).
+    # Fails fast when a repository variable the container-apps stack needs is missing.
+    if: ${{ vars.TFSTATE_STORAGE_ACCOUNT != '' || inputs.action == 'apply' }}
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Require the repository variables
+        env:
+          TFSTATE_STORAGE_ACCOUNT: ${{ vars.TFSTATE_STORAGE_ACCOUNT }}
+          FOUNDRY_RESOURCE: ${{ vars.FOUNDRY_RESOURCE }}
+          IMAGE_ENDPOINT: ${{ vars.IMAGE_ENDPOINT }}
+        run: |
+          test -n "$TFSTATE_STORAGE_ACCOUNT" || { echo "::error::Repository variable TFSTATE_STORAGE_ACCOUNT is not set (run tfstate-bootstrap first)"; exit 1; }
+          test -n "$FOUNDRY_RESOURCE" || { echo "::error::Repository variable FOUNDRY_RESOURCE is not set"; exit 1; }
+          test -n "$IMAGE_ENDPOINT" || { echo "::error::Repository variable IMAGE_ENDPOINT is not set"; exit 1; }
+
+  image:
+    name: Build and push the API image
+    needs: inputs-check
+    if: ${{ !failure() && !cancelled() }}
+    runs-on: ubuntu-latest
+    # Plan needs no Azure; apply pushes to the registry in the protected environment.
+    environment: ${{ inputs.action == 'apply' && 'dev' || 'dev-plan' }}
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Build the image
+        run: docker build -f api/Dockerfile -t famb-api:${{ env.IMAGE_TAG }} .
+
+      - name: Azure Login
+        if: ${{ inputs.action == 'apply' }}
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Push to the container registry
+        if: ${{ inputs.action == 'apply' }}
+        env:
+          ACR_VAR: ${{ vars.ACR_NAME }}
+        run: |
+          set -euo pipefail
+          acr="$ACR_VAR"
+          if [ -z "$acr" ]; then
+            acr=$(az acr list -g rg-famb-fbook-dev --query '[0].name' -o tsv)
+          fi
+          test -n "$acr" || { echo "::error::No container registry found (apply container-registry first)"; exit 1; }
+          az acr login --name "$acr"
+          docker tag "famb-api:$IMAGE_TAG" "$acr.azurecr.io/famb-api:$IMAGE_TAG"
+          docker push "$acr.azurecr.io/famb-api:$IMAGE_TAG"
+
+      - name: Set the Key Vault secret values
+        if: ${{ inputs.action == 'apply' && inputs.sync_key_vault_secrets }}
+        env:
+          FOUNDRY_KEY: ${{ secrets.FOUNDRY_API_KEY }}
+          IMAGE_KEY: ${{ secrets.AZURE_IMAGE_API_KEY }}
+        run: |
+          set -uo pipefail
+          test -n "$FOUNDRY_KEY" || { echo "::error::Secret FOUNDRY_API_KEY is not set"; exit 1; }
+          test -n "$IMAGE_KEY" || { echo "::error::Secret AZURE_IMAGE_API_KEY is not set"; exit 1; }
+          vault=$(az keyvault list -g rg-famb-fbook-dev --query '[0].name' -o tsv)
+          test -n "$vault" || { echo "::error::No Key Vault found in the resource group (apply key-vaults first)"; exit 1; }
+          umask 077
+          secret_file=$(mktemp)
+          trap 'rm -f "$secret_file"' EXIT
+          set_secret() {
+            printf '%s' "$2" > "$secret_file"
+            for attempt in 1 2 3 4 5 6; do
+              az keyvault secret set --vault-name "$vault" --name "$1" --file "$secret_file" --encoding utf-8 -o none && return 0
+              echo "Attempt $attempt failed for $1; waiting for the role to propagate"
+              sleep 20
+            done
+            return 1
+          }
+          set_secret foundry-api-key "$FOUNDRY_KEY" || { echo "::error::Could not set foundry-api-key"; exit 1; }
+          set_secret image-api-key "$IMAGE_KEY" || { echo "::error::Could not set image-api-key"; exit 1; }
+
+  api:
+    name: Container Apps stack
+    needs: [inputs-check, image]
+    if: ${{ !failure() && !cancelled() }}
+    permissions:
+      id-token: write
+      contents: read
+    uses: ./.github/workflows/tf-deploy-base.yaml
+    with:
+      working_directory: resources/container-apps
+      tfvars_file: envs/dev.tfvars
+      terraform_action: ${{ inputs.action }}
+      environment: dev
+      backend_state_key: ${{ vars.TFSTATE_STORAGE_ACCOUNT != '' && 'tfstate.fbook.container-apps.dev' || '' }}
+      confirm_destroy: false
+      extra_var_args: -var=foundry_resource=${{ vars.FOUNDRY_RESOURCE }} -var=image_endpoint=${{ vars.IMAGE_ENDPOINT }} -var=image_tag=dev-${{ github.run_number }} -var=otp_tenant_id=${{ vars.OTP_TENANT_ID }} -var=otp_extension_app_id=${{ vars.OTP_EXTENSION_APP_ID }} -var=admin_owner=${{ vars.ADMIN_OWNER }} -var=site_url=${{ vars.SITE_URL }}
+
+  site:
+    name: Build and publish the dev site
+    needs: api
+    if: ${{ !failure() && !cancelled() }}
+    runs-on: ubuntu-latest
+    # Plan only builds the site; apply publishes it in the protected environment.
+    environment: ${{ inputs.action == 'apply' && 'dev' || 'dev-plan' }}
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Build the dev site (wizard included)
+        run: |
+          npm ci
+          VITE_CREATE=1 npm run build
+          cp infra/swa-dev/staticwebapp.config.json dist/staticwebapp.config.json
+
+      - name: Azure Login
+        if: ${{ inputs.action == 'apply' }}
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Set the sign-in settings of the dev site
+        if: ${{ inputs.action == 'apply' }}
+        env:
+          FAMILYID_CLIENT_ID: ${{ secrets.FAMILYID_CLIENT_ID }}
+          FAMILYID_CLIENT_SECRET: ${{ secrets.FAMILYID_CLIENT_SECRET }}
+        run: |
+          set -euo pipefail
+          test -n "$FAMILYID_CLIENT_ID" || { echo "::error::Secret FAMILYID_CLIENT_ID is not set"; exit 1; }
+          test -n "$FAMILYID_CLIENT_SECRET" || { echo "::error::Secret FAMILYID_CLIENT_SECRET is not set"; exit 1; }
+          swa=$(az staticwebapp list -g rg-famb-fbook-dev --query '[0].name' -o tsv)
+          test -n "$swa" || { echo "::error::No Static Web App found (apply static-web-apps first)"; exit 1; }
+          echo "SWA_NAME=$swa" >> "$GITHUB_ENV"
+          az staticwebapp appsettings set -n "$swa" -g rg-famb-fbook-dev --setting-names "FAMILYID_CLIENT_ID=$FAMILYID_CLIENT_ID" "FAMILYID_CLIENT_SECRET=$FAMILYID_CLIENT_SECRET" -o none
+
+      - name: Read the deployment token
+        if: ${{ inputs.action == 'apply' }}
+        run: |
+          set -euo pipefail
+          token=$(az staticwebapp secrets list -n "$SWA_NAME" -g rg-famb-fbook-dev --query properties.apiKey -o tsv)
+          echo "::add-mask::$token"
+          test -n "$token" || { echo "::error::No deployment token returned"; exit 1; }
+          echo "SWA_TOKEN=$token" >> "$GITHUB_ENV"
+
+      - name: Fill in the sign-in configuration URL
+        if: ${{ inputs.action == 'apply' }}
+        env:
+          OPENID_CONFIG_URL: ${{ secrets.FAMILYID_OPENID_CONFIG_URL }}
+        run: |
+          test -n "$OPENID_CONFIG_URL" || { echo "::error::FAMILYID_OPENID_CONFIG_URL secret is not set"; exit 1; }
+          sed -i "s#https://FAMILYID_ISSUER_PLACEHOLDER/.well-known/openid-configuration#${OPENID_CONFIG_URL}#" dist/staticwebapp.config.json
+          if grep -q FAMILYID_ISSUER_PLACEHOLDER dist/staticwebapp.config.json; then
+            echo "::error::The sign-in placeholder was not replaced"
+            exit 1
+          fi
+          # Sign-out also ends the provider's session: write its end_session_endpoint into the signed-out page.
+          # Without it the page still works; it only skips that step, so this warns instead of failing.
+          logout=$(curl -fsS --max-time 20 "$OPENID_CONFIG_URL" | jq -r '.end_session_endpoint // empty' || true)
+          if [[ "$logout" =~ ^https://[^[:space:]\"\<\>#]+$ ]]; then
+            sed -i "s#FAMILYID_LOGOUT_PLACEHOLDER#${logout}#" dist/signed-out.html
+          else
+            echo "::warning::No end_session_endpoint in the sign-in configuration; sign-out ends only the site session"
+          fi
+
+      - name: Deploy dist/ to the dev Static Web App
+        if: ${{ inputs.action == 'apply' }}
+        uses: Azure/static-web-apps-deploy@1a947af9992250f3bc2e68ad0754c0b0c11566c9 # v1
+        with:
+          azure_static_web_apps_api_token: ${{ env.SWA_TOKEN }}
+          action: upload
+          skip_app_build: true
+          app_location: dist

@@ -1,0 +1,222 @@
+// The /api/admin/* routes of docs/family-book/ux-api.md § Admin API. The handler checks the admin first; every route here is admin-only.
+import type {
+  AdminAdmins,
+  AdminBook,
+  AdminCost,
+  AdminMe,
+  AdminPerson,
+  AdminSettings,
+} from "../../../src/create/api-types.js";
+import { ConflictError, NotFoundError, type AccountRecord, type CoreRequest, type CoreResponse, type Principal, type SettingsRecord, type Stores } from "../ports.js";
+import { HttpError, isObject, jsonResponse } from "./http.js";
+import { envUserCap, isAdmin, isOwner, personCap, type EffectiveSettings } from "./limits.js";
+import { envCap, readerUrlOf } from "./order-view.js";
+import { handleAdminSupport, type SupportContext } from "./support.js";
+
+export const MAX_ADMIN_CAP_USD = 500;
+const MAX_ADMINS = 50;
+const MAX_ADMIN_ENTRY = 200;
+const ORDER_ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
+
+export interface AdminContext {
+  stores: Stores;
+  env: Record<string, string | undefined>;
+  iso: () => string;
+  userHash: (userId: string) => string;
+  jsonBody: (req: CoreRequest, maxBytes?: number) => unknown;
+  /** Database settings with the env fallback (a failing store is reported, not thrown). */
+  settingsNow: () => Promise<EffectiveSettings>;
+  /** The support routes' context (email sender, rate clock, error reporter). */
+  support: SupportContext;
+}
+
+const validCap = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v > 0 && v <= MAX_ADMIN_CAP_USD;
+const capProblem = `must be a number above 0 and at most ${MAX_ADMIN_CAP_USD}`;
+
+export async function handleAdmin(ctx: AdminContext, req: CoreRequest, who: Principal, rest: string[]): Promise<CoreResponse> {
+  const { stores, env } = ctx;
+  const method = req.method.toUpperCase();
+  const settings = await ctx.settingsNow();
+  const key = rest[0];
+
+  const personOf = async (a: AccountRecord): Promise<AdminPerson> => ({
+    userId: a.id,
+    email: a.email,
+    firstSeen: a.firstSeen,
+    lastSeen: a.lastSeen,
+    books: a.orderIds.length,
+    spentUsd: await stores.costs.sumByOrders(a.orderIds),
+    capUsd: personCap(a, settings),
+    capOverrideUsd: a.capOverrideUsd,
+    admin: isAdmin({ userId: a.id, email: a.email }, settings, env),
+    owner: isOwner({ userId: a.id, email: a.email }, env),
+  });
+
+  /** Read-modify-write of the settings record with one retry on a stale etag, then 409. */
+  async function changeSettings(fn: (rec: SettingsRecord) => void): Promise<SettingsRecord> {
+    for (let attempt = 0; ; attempt++) {
+      const cur = await stores.settings.get();
+      const rec: SettingsRecord = cur ?? {
+        id: "global",
+        userCapUsd: envUserCap(env),
+        orderCapUsd: envCap(env),
+        admins: [],
+        updatedAt: ctx.iso(),
+        updatedBy: null,
+      };
+      fn(rec);
+      rec.updatedAt = ctx.iso();
+      rec.updatedBy = ctx.userHash(who.userId);
+      try {
+        return await stores.settings.put(rec);
+      } catch (e) {
+        if (!(e instanceof ConflictError || e instanceof NotFoundError)) throw e;
+        if (attempt >= 1) throw new HttpError(409, "the settings changed at the same time; try again");
+      }
+    }
+  }
+
+  const settingsView = (s: EffectiveSettings): AdminSettings => ({
+    userCapUsd: s.userCapUsd,
+    orderCapUsd: s.orderCapUsd,
+    updatedAt: s.updatedAt,
+    source: s.source,
+  });
+
+  // /api/admin/support...
+  if (key === "support") return handleAdminSupport(ctx.support, req, who, rest.slice(1), settings);
+
+  // GET /api/admin/me
+  if (key === "me" && rest.length === 1 && method === "GET") {
+    const me: AdminMe = { email: who.email, userId: who.userId, owner: isOwner(who, env) };
+    return jsonResponse(200, me);
+  }
+
+  // GET /api/admin/people
+  if (key === "people" && rest.length === 1 && method === "GET") {
+    const accounts = await stores.accounts.list();
+    const people = await Promise.all(accounts.map(personOf));
+    people.sort((a, b) => (a.lastSeen < b.lastSeen ? 1 : a.lastSeen > b.lastSeen ? -1 : 0));
+    return jsonResponse(200, people);
+  }
+
+  // PUT /api/admin/people/{userId}/cap
+  if (key === "people" && rest.length === 3 && rest[2] === "cap" && method === "PUT") {
+    const body = ctx.jsonBody(req);
+    if (!isObject(body) || !("capUsd" in body) || !(body.capUsd === null || validCap(body.capUsd))) {
+      throw new HttpError(400, `capUsd ${capProblem}, or null to clear it`);
+    }
+    const capUsd = body.capUsd as number | null;
+    for (let attempt = 0; ; attempt++) {
+      const a = await stores.accounts.get(rest[1]);
+      if (!a) throw new HttpError(404, "unknown person");
+      a.capOverrideUsd = capUsd;
+      try {
+        const saved = await stores.accounts.put(a);
+        await stores.audit.add({ at: ctx.iso(), action: "admin.cap", orderId: null, userHash: ctx.userHash(who.userId) });
+        return jsonResponse(200, await personOf(saved));
+      } catch (e) {
+        if (!(e instanceof ConflictError || e instanceof NotFoundError)) throw e;
+        if (attempt >= 1) throw new HttpError(409, "the person changed at the same time; try again");
+      }
+    }
+  }
+
+  // GET /api/admin/people/{userId}/books
+  if (key === "people" && rest.length === 3 && rest[2] === "books" && method === "GET") {
+    const a = await stores.accounts.get(rest[1]);
+    if (!a) throw new HttpError(404, "unknown person");
+    const books: AdminBook[] = [];
+    for (const id of new Set(a.orderIds)) {
+      const o = await stores.orders.get(id);
+      const spentUsd = await stores.costs.sumByOrders([id]);
+      if (!o) {
+        books.push({ orderId: id, createdAt: "", updatedAt: "", step: "", runState: "deleted", runStatus: null, spentUsd, capUsd: 0, pdfUrl: null, readerUrl: null, deleted: true });
+        continue;
+      }
+      const pdf = (await stores.files.list("pdf", id)).some(f => f.path === "book.pdf");
+      books.push({
+        orderId: id,
+        createdAt: o.createdAt,
+        updatedAt: o.updatedAt,
+        step: o.step,
+        runState: o.run.state,
+        runStatus: o.run.status,
+        spentUsd,
+        capUsd: Number(o.run.capUsd) > 0 ? Number(o.run.capUsd) : settings.orderCapUsd,
+        pdfUrl: pdf ? `/api/orders/${id}/pdf` : null,
+        readerUrl: await readerUrlOf(stores.files, id),
+        deleted: false,
+      });
+    }
+    // live books newest first, deleted ones after them
+    books.sort((x, y) => Number(x.deleted) - Number(y.deleted) || (x.createdAt < y.createdAt ? 1 : x.createdAt > y.createdAt ? -1 : 0));
+    return jsonResponse(200, books);
+  }
+
+  // GET /api/admin/books/{orderId}/costs
+  if (key === "books" && rest.length === 3 && rest[2] === "costs" && method === "GET") {
+    if (!ORDER_ID.test(rest[1])) throw new HttpError(400, "bad order id");
+    const entries = [...(await stores.costs.listByOrder(rest[1]))].sort((x, y) => (x.at < y.at ? -1 : x.at > y.at ? 1 : 0));
+    const out: AdminCost[] = entries.map(e => ({
+      at: e.at,
+      kind: e.kind,
+      model: e.model,
+      ...(e.inputTokens !== undefined ? { inputTokens: e.inputTokens } : {}),
+      ...(e.outputTokens !== undefined ? { outputTokens: e.outputTokens } : {}),
+      ...(e.images !== undefined ? { images: e.images } : {}),
+      latencyMs: e.latencyMs,
+      outcome: e.outcome,
+      usd: e.usd,
+    }));
+    return jsonResponse(200, out);
+  }
+
+  // /api/admin/settings
+  if (key === "settings" && rest.length === 1) {
+    if (method === "GET") return jsonResponse(200, settingsView(settings));
+    if (method === "PUT") {
+      const body = ctx.jsonBody(req);
+      if (!isObject(body) || !validCap(body.userCapUsd) || !validCap(body.orderCapUsd)) {
+        throw new HttpError(400, `userCapUsd and orderCapUsd ${capProblem}`);
+      }
+      const saved = await changeSettings(rec => {
+        rec.userCapUsd = body.userCapUsd;
+        rec.orderCapUsd = body.orderCapUsd;
+      });
+      await stores.audit.add({ at: ctx.iso(), action: "admin.settings", orderId: null, userHash: ctx.userHash(who.userId) });
+      return jsonResponse(200, settingsView({ ...settings, userCapUsd: saved.userCapUsd, orderCapUsd: saved.orderCapUsd, source: "database", updatedAt: saved.updatedAt }));
+    }
+  }
+
+  // /api/admin/admins
+  if (key === "admins" && rest.length === 1) {
+    const owner = (env.OWNER_EMAIL ?? "").trim();
+    if (method === "GET") {
+      const out: AdminAdmins = { owner, admins: settings.admins };
+      return jsonResponse(200, out);
+    }
+    if (method === "PUT") {
+      const body = ctx.jsonBody(req);
+      if (!isObject(body) || !Array.isArray(body.admins)) throw new HttpError(400, "admins must be a list");
+      if (body.admins.length > MAX_ADMINS) throw new HttpError(400, `at most ${MAX_ADMINS} admins`);
+      const list: string[] = [];
+      for (const raw of body.admins) {
+        const entry = typeof raw === "string" ? raw.trim() : "";
+        if (entry.length < 1 || entry.length > MAX_ADMIN_ENTRY) throw new HttpError(400, `each admin must be 1 to ${MAX_ADMIN_ENTRY} characters`);
+        const value = entry.includes("@") ? entry.toLowerCase() : entry;
+        // the owner is always admin and never stored
+        if (owner && (value === owner || value.toLowerCase() === owner.toLowerCase())) continue;
+        if (!list.includes(value)) list.push(value);
+      }
+      const saved = await changeSettings(rec => {
+        rec.admins = list;
+      });
+      await stores.audit.add({ at: ctx.iso(), action: "admin.admins", orderId: null, userHash: ctx.userHash(who.userId) });
+      const out: AdminAdmins = { owner, admins: saved.admins };
+      return jsonResponse(200, out);
+    }
+  }
+
+  throw new HttpError(404, "not found");
+}

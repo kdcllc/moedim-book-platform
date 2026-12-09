@@ -1,0 +1,90 @@
+# Terraform stack resources/storage (tier 3): one caller of the shared tf-deploy-base.yaml.
+#
+# Pull requests (paths below, forks and Dependabot included) run the offline check only: fmt, init without backend, validate,
+# with no secret and no deploy variable. Manual runs
+# plan by default; apply and destroy ask for the protected "dev" environment, destroy also needs the
+# confirm_destroy box. Nothing runs on push. Tier order and first-run notes: resources/README.md.
+#
+# Reads: no secret here (the base reads the Azure secrets from the dev and dev-plan environments); variables TFSTATE_RESOURCE_GROUP, TFSTATE_STORAGE_ACCOUNT, TFSTATE_CONTAINER (names only).
+name: Terraform Storage
+
+on:
+  pull_request:
+    paths:
+      - 'resources/storage/**'
+      - 'modules/**'
+      - '.github/workflows/tf-deploy-base.yaml'
+      - '.github/workflows/terraform-storage.yaml'
+  workflow_dispatch:
+    inputs:
+      terraform_action:
+        description: 'Terraform action'
+        required: true
+        type: choice
+        options:
+          - plan
+          - apply
+          - destroy
+        default: plan
+      confirm_destroy:
+        description: 'DESTROY: tick to confirm teardown of this stack (required when action = destroy)'
+        required: false
+        type: boolean
+        default: false
+      environment:
+        description: 'Environment'
+        required: true
+        type: choice
+        options:
+          - dev
+        default: dev
+
+permissions:
+  contents: read
+
+jobs:
+  # Every pull request (forks and Dependabot included): offline checks inline, no secret, no variable, no reusable call.
+  offline:
+    if: ${{ github.event_name == 'pull_request' }}
+    name: Terraform offline check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: resources/storage
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4
+        with:
+          terraform_version: '1.15.8'
+          terraform_wrapper: false
+
+      - name: Terraform Format Check
+        run: terraform fmt -check -recursive
+
+      - name: Terraform Init (no backend)
+        run: terraform init -backend=false
+
+      - name: Terraform Validate
+        run: terraform validate
+
+  # Manual runs only. The base reads the Azure secrets from the environment it runs in.
+  terraform:
+    if: ${{ github.event_name == 'workflow_dispatch' }}
+    permissions:
+      id-token: write
+      contents: read
+    uses: ./.github/workflows/tf-deploy-base.yaml
+    with:
+      working_directory: resources/storage
+      tfvars_file: envs/${{ inputs.environment || 'dev' }}.tfvars
+      terraform_action: ${{ inputs.terraform_action || 'plan' }}
+      environment: ${{ inputs.environment || 'dev' }}
+      # Empty when no state storage is configured: the run is then offline.
+      backend_state_key: ${{ vars.TFSTATE_STORAGE_ACCOUNT != '' && format('tfstate.fbook.storage.{0}', inputs.environment || 'dev') || '' }}
+      confirm_destroy: ${{ inputs.confirm_destroy || false }}

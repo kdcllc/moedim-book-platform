@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>The Story of Hanukkah</title>
+  <meta name="description" content="An illustrated book app about the Maccabees, the Temple and the first Hanukkah, told as a swipeable picture book with coloring pages.">
+  <meta name="author" content="moedim.dev">
+  <meta name="theme-color" content="#5b3a1e">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icons/icon-192.png">
+  <link rel="apple-touch-icon" href="/icons/icon-192.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+</head>
+<body>
+  <header class="topbar">
+    <button id="btn-toc" class="icon-btn" aria-label="Contents" title="Contents">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+    </button>
+    <h1 id="book-title" class="book-title">The Story of Hanukkah</h1>
+    <button id="btn-read" class="icon-btn" aria-label="Read this page aloud" title="Read aloud">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/></svg>
+    </button>
+  </header>
+
+  <main id="book" class="book">
+    <div id="stage" class="stage"><p class="loading">Opening the book…</p></div>
+    <button id="btn-prev" class="nav-btn prev" aria-label="Previous page">&#8249;</button>
+    <button id="btn-next" class="nav-btn next" aria-label="Next page">&#8250;</button>
+  </main>
+
+  <footer class="bottombar">
+    <div class="progress" aria-hidden="true"><div id="progress-fill" class="progress-fill"></div></div>
+    <span id="page-indicator" class="page-indicator"></span>
+  </footer>
+
+  <nav id="toc" class="drawer" aria-label="Contents" hidden>
+    <div class="drawer-head">
+      <h2>Contents</h2>
+      <button id="btn-toc-close" class="icon-btn" aria-label="Close contents">&times;</button>
+    </div>
+    <ol id="toc-list" class="toc-list"></ol>
+    <div class="drawer-foot">
+      <div id="sources" class="sources" hidden>
+        <h3>Read the ancient books</h3>
+        <ul id="sources-list"></ul>
+      </div>
+      <button id="btn-offline" class="text-btn">Save the whole book for offline reading</button>
+      <p id="offline-status" class="offline-status"></p>
+    </div>
+  </nav>
+
+  <div id="popover" class="popover" role="dialog" aria-modal="false" hidden>
+    <strong id="popover-term"></strong>
+    <p id="popover-def"></p>
+    <button id="popover-close" class="text-btn">Got it</button>
+  </div>
+
+  <div id="print-sheet" class="print-sheet" aria-hidden="true"></div>
+
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

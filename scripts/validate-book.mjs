@@ -1,0 +1,180 @@
+// Checks the book before it is published. No dependencies.
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { RISKY_WORDS, textHash } from "./book-utils.mjs";
+import { MAX_MEMBERS, MOUSE_HINT_MAX, READER_MAX_BYTES } from "./family/order.mjs";
+
+// Usage: node scripts/validate-book.mjs [public] [--order <orderId>]
+const argv = process.argv.slice(2);
+let root = "public", orderArg = null;
+for (let i = 0; i < argv.length; i++) {
+  if (argv[i] === "--order") orderArg = argv[++i] ?? "";
+  else root = argv[i];
+}
+const RISKY = RISKY_WORDS;
+const readJson = file => JSON.parse(readFileSync(file, "utf8"));
+const isPersonalized = p => (p.image?.cast ?? []).some(c => c === "family" || c === "modern");
+
+// Every string anywhere in a JSON value.
+function* strings(v) {
+  if (typeof v === "string") yield v;
+  else if (Array.isArray(v)) for (const x of v) yield* strings(x);
+  else if (v && typeof v === "object") for (const x of Object.values(v)) yield* strings(x);
+}
+
+// A page's hidden-mouse hint (order books only): { hint: non-empty string of at most MOUSE_HINT_MAX characters }.
+function checkHiddenMouse(p, orderId, problems) {
+  if (!("hiddenMouse" in p)) return;
+  const n = p.number ?? "?";
+  if (orderId === null) { problems.push(`page ${n}: "hiddenMouse" is only allowed in a family order book`); return; }
+  const m = p.hiddenMouse;
+  const keysOk = m !== null && typeof m === "object" && !Array.isArray(m) && Object.keys(m).every(k => k === "hint");
+  if (!keysOk || typeof m.hint !== "string" || !m.hint.trim()) problems.push(`page ${n}: "hiddenMouse" must be { "hint": "<where the mouse is>" } with a non-empty hint`);
+  else if (m.hint.length > MOUSE_HINT_MAX) problems.push(`page ${n}: hiddenMouse.hint is ${m.hint.length} characters (at most ${MOUSE_HINT_MAX})`);
+  else if (!(p.image?.file ?? "").startsWith(`orders/${orderId}/`)) problems.push(`page ${n}: has a hiddenMouse but its picture is not one drawn for the family`);
+}
+
+// The per-page checks shared by the foundation and the order books (orderId null for the foundation).
+function checkBook(book, problems, warnings, orderId = null) {
+  if (book.publisher && (!book.publisher.name || !/^https:\/\//.test(book.publisher.url ?? ""))) problems.push("book.json publisher needs a name and an https url");
+  if (!book.imageStyle) warnings.push("book.json has no imageStyle (needed to generate pictures)");
+  if (!book.coloringStyle) warnings.push("book.json has no coloringStyle (needed to generate coloring pages)");
+  const cast = book.cast ?? {};
+  const seen = new Set();
+  const fileOwner = new Map();
+  let pictures = 0, coloring = 0;
+
+  for (const p of book.pages ?? []) {
+    const n = p.number ?? "?";
+    for (const key of ["number", "title", "text", "image"]) if (!(key in p)) problems.push(`page ${n}: missing "${key}"`);
+    if (seen.has(n)) problems.push(`page ${n}: number used twice`);
+    seen.add(n);
+    if (n !== 0 && !(p.text ?? []).length && !(p.questions ?? []).length) problems.push(`page ${n}: no text`);
+
+    for (const id of p.image?.cast ?? []) if (!(id in cast)) problems.push(`page ${n}: cast "${id}" is not described in book.json`);
+    if (!p.image?.prompt) warnings.push(`page ${n}: no picture scene yet (image.prompt)`);
+    checkHiddenMouse(p, orderId, problems);
+    if (/\u2026$/.test(p.title ?? "")) warnings.push(`page ${n}: still has a placeholder title`);
+    if (n !== 0 && p.image?.prompt && p.image?.forText && p.image.forText !== textHash(p)) warnings.push(`page ${n}: the words changed after its picture scene was written; run npm run prompts`);
+    for (const pat of RISKY) {
+      if (pat.test(p.image?.prompt ?? "") || pat.test(p.coloring?.prompt ?? "")) problems.push(`page ${n}: prompt uses ${pat}, which image models may refuse`);
+    }
+    for (const [kind, file] of [["picture", p.image?.file], ["coloring page", p.coloring?.file]]) {
+      if (file && fileOwner.has(file)) problems.push(`page ${n}: uses the same file as page ${fileOwner.get(file)} (${file})`);
+      if (file) fileOwner.set(file, n);
+      if (!file) { if (kind === "picture") problems.push(`page ${n}: no picture file name`); continue; }
+      if (!/\.(png|jpe?g)$/i.test(file)) problems.push(`page ${n}: ${file} must end in .png or .jpg`);
+      if (existsSync(join(root, file))) kind === "picture" ? pictures++ : coloring++;
+      else warnings.push(`page ${n}: ${kind} not made yet (${file})`);
+    }
+  }
+
+  return { seen, pictures, coloring };
+}
+
+function report(label, problems, warnings, r) {
+  console.log(`${label}${r.seen.size} pages checked. Pictures: ${r.pictures}. Coloring pages: ${r.coloring}.`);
+  for (const w of warnings) console.log("  warning:", w);
+  for (const p of problems) console.log("  PROBLEM:", p);
+  console.log(problems.length ? `${problems.length} problem(s) to fix.` : "OK");
+}
+
+// One order book against the foundation it was made from.
+function checkOrder(orderId, foundation) {
+  const problems = [], warnings = [];
+  let book;
+  try { book = readJson(join(root, "orders", orderId, "book.json")); }
+  catch (e) {
+    problems.push(`orders/${orderId}/book.json: ${e.message}`);
+    report(`order ${orderId}: `, problems, warnings, { seen: new Set(), pictures: 0, coloring: 0 });
+    return problems.length;
+  }
+  const r = checkBook(book, problems, warnings, orderId);
+  const pz = book.personalization;
+  if (!pz || typeof pz !== "object") problems.push(`order ${orderId}: book has no "personalization" block`);
+  else {
+    if (pz.orderId !== orderId) problems.push(`personalization.orderId is "${pz.orderId}", expected "${orderId}"`);
+    for (const k of ["foundationVersion", "createdAt"]) if (!pz[k]) problems.push(`personalization.${k} is missing`);
+    if (!Array.isArray(pz.people)) problems.push("personalization.people is missing");
+    else if (pz.people.length < 1 || pz.people.length > 8) problems.push(`personalization.people must have 1 to 8 people (found ${pz.people.length})`);
+    if (!Array.isArray(pz.pages)) problems.push("personalization.pages is missing");
+    if (pz.foundationVersion) {
+      if (book.version !== pz.foundationVersion) problems.push(`book.json version ${book.version} differs from personalization.foundationVersion ${pz.foundationVersion}`);
+      if (foundation.version !== pz.foundationVersion) warnings.push(`the order is pinned to foundation ${pz.foundationVersion}; the current foundation is ${foundation.version}`);
+      else {
+        const base = new Map((foundation.pages ?? []).map(p => [p.number, p]));
+        for (const p of book.pages ?? []) {
+          const f = base.get(p.number);
+          if (!f) { problems.push(`page ${p.number}: not in the foundation book`); continue; }
+          for (const key of ["number", "title", "text", "questions", "references"]) {
+            if (JSON.stringify(p[key]) !== JSON.stringify(f[key])) problems.push(`page ${p.number}: "${key}" differs from the foundation (the story text never changes)`);
+          }
+        }
+        for (const n of base.keys()) if (!(book.pages ?? []).some(p => p.number === n)) problems.push(`page ${n}: missing from the order book`);
+      }
+    }
+    const ids = new Set(Array.isArray(pz.people) ? pz.people.map(p => p?.id) : []);
+    for (const pg of Array.isArray(pz.pages) ? pz.pages : []) {
+      const page = (book.pages ?? []).find(p => p.number === pg?.number);
+      if (!page) { problems.push(`personalization page ${pg?.number}: no such page`); continue; }
+      if (!isPersonalized(page)) problems.push(`page ${page.number}: is not a personalized page (cast family/modern)`);
+      const members = Array.isArray(pg.members) ? pg.members : [];
+      if (members.length > MAX_MEMBERS) problems.push(`page ${page.number}: ${members.length} members (at most ${MAX_MEMBERS})`);
+      for (const id of members) if (!ids.has(id)) problems.push(`page ${page.number}: "${id}" is not a known person`);
+      if (!(page.image?.file ?? "").startsWith(`orders/${orderId}/`)) warnings.push(`page ${page.number}: picture is the foundation file, so the page is not personalized`);
+    }
+  }
+  for (const s of strings(book)) {
+    if (s.includes("orders-work/") || /(^|[\s"'\/\\])photos[\/\\]/.test(s)) { problems.push(`private file referenced: "${s.slice(0, 60)}"`); break; }
+  }
+  for (const p of book.pages ?? []) {
+    for (const file of [p.image?.file, p.coloring?.file]) {
+      if (!file || !file.startsWith(`orders/${orderId}/`)) continue;
+      try {
+        const size = statSync(join(root, file)).size;
+        if (size > READER_MAX_BYTES) problems.push(`page ${p.number}: ${file} is ${Math.ceil(size / 1024)} KB (over the 400 KB reader budget; run npm run family-book again to make reader copies)`);
+      } catch { /* not made yet: already warned */ }
+    }
+  }
+  report(`order ${orderId}: `, problems, warnings, r);
+  return problems.length;
+}
+
+let book;
+try { book = readJson(join(root, "book", "book.json")); }
+catch (e) { console.log(`PROBLEM: book.json: ${e.message}`); process.exit(1); }
+
+if (orderArg !== null) {
+  if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(orderArg)) { console.log(`PROBLEM: invalid order id "${orderArg}"`); process.exit(1); }
+  process.exit(checkOrder(orderArg, book) ? 1 : 0);
+}
+
+const problems = [];
+const warnings = [];
+// The book carries the app version (package.json); `npm version` keeps them equal.
+try {
+  const pkg = JSON.parse(readFileSync("package.json", "utf8"));
+  if (!book.version) problems.push(`book.json has no "version" (run: node scripts/sync-book-version.mjs)`);
+  else if (book.version !== pkg.version) problems.push(`book.json version ${book.version} differs from package.json ${pkg.version} (run: node scripts/sync-book-version.mjs)`);
+} catch { warnings.push("package.json not found next to the book; version not checked"); }
+const result = checkBook(book, problems, warnings);
+// Referenced foundation pictures must stay within the reader budget (full-size masters live in art/).
+for (const p of book.pages ?? []) {
+  for (const file of [p.image?.file, p.coloring?.file]) {
+    if (!file) continue;
+    try {
+      const size = statSync(join(root, file)).size;
+      if (size > READER_MAX_BYTES) problems.push(`page ${p.number}: ${file} is ${Math.ceil(size / 1024)} KB (over the 400 KB reader budget; run npm run art:copies)`);
+    } catch { /* not made yet: already warned */ }
+  }
+}
+report("", problems, warnings, result);
+
+let orderProblems = 0;
+const ordersDir = join(root, "orders");
+if (existsSync(ordersDir)) {
+  for (const d of readdirSync(ordersDir).sort()) {
+    if (existsSync(join(ordersDir, d, "book.json"))) orderProblems += checkOrder(d, book) ? 1 : 0;
+  }
+}
+process.exit(problems.length || orderProblems ? 1 : 0);

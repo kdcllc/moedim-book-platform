@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Sign in to make your family book</title>
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#5b3a1e">
+</head>
+<body>
+  <main id="app">
+    <h1>Sign in or create a free account to make your book</h1>
+    <div id="account-help">
+      <ul class="account-points">
+        <li>Use any email address you already have — Gmail, Outlook, Proton, iCloud, work or school all work.</li>
+        <li>There is no password. We email you a short code each time you sign in.</li>
+        <li>New here? On the next page choose “No account? Create one”, then enter your email.</li>
+        <li>Can't find the code? Look in your Spam or Junk folder.</li>
+      </ul>
+      <p class="account-actions">
+        <a class="signin-btn signin-create" href="/.auth/login/familyid?post_login_redirect_uri=/create.html">Create a free account</a>
+        <a class="signin-btn signin-link" href="/.auth/login/familyid?post_login_redirect_uri=/create.html">I already have an account — Sign in</a>
+      </p>
+    </div>
+    <p class="signed-out-links"><a href="/">Read the Hanukkah book</a></p>
+  </main>
+  <script type="module" src="/src/sign-in.ts"></script>
+</body>
+</html>

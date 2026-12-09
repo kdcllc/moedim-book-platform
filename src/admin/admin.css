@@ -1,0 +1,58 @@
+#app { max-width: 64rem; }
+.adm-sub { margin: 0 0 1rem; color: var(--ink-soft); font-family: var(--sans); }
+.adm-section { margin: 0 0 2rem; font-family: var(--sans); }
+.adm-section h2 { font-family: var(--serif); }
+.adm-totals { margin: 0 0 .5rem; color: var(--ink-soft); }
+.adm-status { min-height: 1.5rem; margin: .5rem 0; font-family: var(--sans); font-weight: 600; color: var(--ink-soft); }
+.table-wrap { max-width: 100%; overflow-x: auto; border: 2px solid var(--paper-edge); border-radius: .5rem; background: #fffaf0; }
+table.adm-table { width: 100%; border-collapse: collapse; font-family: var(--sans); font-size: .95rem; }
+.adm-table caption { text-align: left; padding: .5rem .75rem; font-weight: 700; }
+.adm-table th, .adm-table td { padding: .5rem .75rem; text-align: left; vertical-align: middle; border-bottom: 1px solid var(--paper-edge); }
+.adm-table td.num, .adm-table th.num, .adm-table td.nowrap { white-space: nowrap; }
+.adm-table a + a, .adm-table a + .btn { margin-left: .25rem; }
+.adm-table td.num, .adm-table th.num { text-align: right; }
+.adm-table tbody tr:last-child td, .adm-table tfoot td { border-bottom: 0; }
+.adm-table tfoot td { font-weight: 700; }
+.adm-link, .adm-table a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 .25rem; color: var(--accent); font-weight: 600; }
+.adm-table .btn { min-height: 44px; padding: .25rem .75rem; }
+button.adm-person { min-height: 44px; padding: 0 .25rem; border: 0; background: none; font: inherit; font-weight: 700; color: var(--accent); text-decoration: underline; cursor: pointer; text-align: left; }
+.badge { display: inline-block; margin-left: .35rem; padding: .05rem .5rem; border-radius: 1rem; background: var(--paper-edge); color: var(--ink); font-size: .8rem; font-weight: 600; }
+.badge.warn { background: #fff3ea; border: 1px solid var(--accent); }
+.adm-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .5rem 1rem; margin: 0 0 1rem; }
+.adm-form .field { flex: 1 1 14rem; margin: 0; }
+.adm-form .btn { flex: none; }
+.adm-stack .field { max-width: 24rem; }
+input[type=number], input[type=email] {
+  width: 100%; min-height: 44px; padding: .5rem .75rem; font: inherit; color: var(--ink);
+  background: #fffaf0; border: 2px solid var(--ink-soft); border-radius: .5rem;
+}
+input[type=number][aria-invalid=true], input[type=email][aria-invalid=true] { border-color: var(--accent); }
+.adm-list { list-style: none; margin: 0 0 1rem; padding: 0; }
+.adm-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .25rem 1rem; padding: .25rem 0; border-bottom: 1px solid var(--paper-edge); overflow-wrap: anywhere; }
+.adm-list .btn { min-height: 44px; }
+.adm-detail { padding: 1rem; border: 2px solid var(--paper-edge); border-radius: .75rem; margin: 0 0 1rem; }
+.adm-detail h3 { margin: 0 0 .5rem; font-size: 1.1rem; overflow-wrap: anywhere; }
+.adm-msg { min-height: 1.5rem; margin: 0 0 .75rem; font-family: var(--sans); font-weight: 600; color: var(--ink-soft); overflow-wrap: anywhere; }
+.adm-msg.bad { color: var(--accent); }
+.adm-msg:empty { min-height: 0; margin: 0; }
+
+/* Support inbox and thread */
+.adm-section h2 { scroll-margin-top: 1rem; }
+.adm-filter { display: flex; flex-wrap: wrap; gap: .5rem; margin: 0 0 .75rem; }
+.badge.unread { background: var(--accent); color: #fff; }
+.badge.open { background: #e9f3e4; border: 1px solid var(--ink-soft); }
+.adm-support td.subject { min-width: 12rem; overflow-wrap: anywhere; }
+.adm-links { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; }
+.adm-links a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 .25rem; font-weight: 600; }
+.adm-thread { list-style: none; margin: 0 0 1rem; padding: 0; }
+.adm-entry { margin: 0 0 .75rem; padding: .75rem 1rem; border: 2px solid var(--paper-edge); border-radius: .5rem; background: #fffaf0; font-family: var(--sans); overflow-wrap: anywhere; }
+.adm-entry.reply { border-left: 8px solid var(--ink-soft); }
+.adm-entry.note { border: 2px dashed var(--accent); background: #fff3ea; }
+.adm-entry-meta { margin: 0; color: var(--ink-soft); }
+.adm-entry-meta strong { color: var(--ink); }
+.adm-entry.note .adm-entry-meta strong { color: var(--accent); }
+.adm-entry-body { margin: .35rem 0 0; white-space: pre-wrap; }
+.adm-box { margin: 0 0 1rem; padding: .75rem 1rem; border: 2px solid var(--paper-edge); border-radius: .75rem; }
+.adm-box.note { border-style: dashed; border-color: var(--accent); }
+.adm-box .actions { margin: 0 0 .5rem; }
+.adm-detail .badge { vertical-align: middle; }

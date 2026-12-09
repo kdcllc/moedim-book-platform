@@ -1,0 +1,307 @@
+# Plan or apply every stack of the dev environment in tier order (1 > 2 > 3 > 4 > 5; tier 3 includes communication).
+#
+# The first run on an empty environment must be "apply": a plan fails from tier 2 on, because the resource
+# group does not exist yet. Use image_tag "placeholder" (empty) for the first run; the Key Vault secret values
+# are set before the Container App. Destroy is not offered here: destroy one stack at a time, in reverse tier
+# order, with the per-stack workflows (terraform-<domain>.yaml) and their confirm_destroy box.
+# Nothing runs on push or pull request.
+#
+# Reads: environment (dev, dev-plan) secrets AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID, FOUNDRY_API_KEY, AZURE_IMAGE_API_KEY;
+# variables TFSTATE_RESOURCE_GROUP, TFSTATE_STORAGE_ACCOUNT, TFSTATE_CONTAINER, BUDGET_ALERT_EMAIL,
+# FOUNDRY_RESOURCE, IMAGE_ENDPOINT, ACR_NAME, OTP_TENANT_ID, OTP_EXTENSION_APP_ID, ADMIN_OWNER (names only).
+name: Terraform dev (all stacks)
+
+on:
+  workflow_dispatch:
+    inputs:
+      terraform_action:
+        description: 'Terraform action (the first run on an empty environment must be apply)'
+        required: true
+        type: choice
+        options:
+          - plan
+          - apply
+        default: plan
+      image_tag:
+        description: 'Image tag of famb-api (empty = newest in the registry, else placeholder)'
+        required: false
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  inputs-check:
+    # OTP_TENANT_ID, OTP_EXTENSION_APP_ID and ADMIN_OWNER are not required here: empty values plan fine (the API answers 503 by design; the admin portal then has no owner).
+    # Fails fast when a repository variable the stacks need is missing (skipped when no state storage is set).
+    if: ${{ vars.TFSTATE_STORAGE_ACCOUNT != '' }}
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Require the repository variables
+        env:
+          BUDGET_ALERT_EMAIL: ${{ vars.BUDGET_ALERT_EMAIL }}
+          FOUNDRY_RESOURCE: ${{ vars.FOUNDRY_RESOURCE }}
+          IMAGE_ENDPOINT: ${{ vars.IMAGE_ENDPOINT }}
+        run: |
+          test -n "$BUDGET_ALERT_EMAIL" || { echo "::error::Repository variable BUDGET_ALERT_EMAIL is not set"; exit 1; }
+          test -n "$FOUNDRY_RESOURCE" || { echo "::error::Repository variable FOUNDRY_RESOURCE is not set"; exit 1; }
+          test -n "$IMAGE_ENDPOINT" || { echo "::error::Repository variable IMAGE_ENDPOINT is not set"; exit 1; }
+
+  resource-group:
+    needs: inputs-check
+    if: ${{ !failure() && !cancelled() }}
+    permissions:
+      id-token: write
+      contents: read
+    uses: ./.github/workflows/tf-deploy-base.yaml
+    with:
+      working_directory: resources/resource-group
+      tfvars_file: envs/dev.tfvars
+      terraform_action: ${{ inputs.terraform_action }}
+      environment: dev
+      backend_state_key: ${{ vars.TFSTATE_STORAGE_ACCOUNT != '' && 'tfstate.fbook.resource-group.dev' || '' }}
+      confirm_destroy: false
+
+  budgets:
+    needs: resource-group
+    if: ${{ !failure() && !cancelled() }}
+    permissions:
+      id-token: write
+      contents: read
+    uses: ./.github/workflows/tf-deploy-base.yaml
+    with:
+      working_directory: resources/budgets
+      tfvars_file: envs/dev.tfvars
+      terraform_action: ${{ inputs.terraform_action }}
+      environment: dev
+      backend_state_key: ${{ vars.TFSTATE_STORAGE_ACCOUNT != '' && 'tfstate.fbook.budgets.dev' || '' }}
+      confirm_destroy: false
+      extra_var_args: -var=owner_email=${{ vars.BUDGET_ALERT_EMAIL }}
+
+  identity:
+    needs: resource-group
+    if: ${{ !failure() && !cancelled() }}
+    permissions:
+      id-token: write
+      contents: read
+    uses: ./.github/workflows/tf-deploy-base.yaml
+    with:
+      working_directory: resources/identity
+      tfvars_file: envs/dev.tfvars
+      terraform_action: ${{ inputs.terraform_action }}
+      environment: dev
+      backend_state_key: ${{ vars.TFSTATE_STORAGE_ACCOUNT != '' && 'tfstate.fbook.identity.dev' || '' }}
+      confirm_destroy: false
+
+  observability:
+    needs: resource-group
+    if: ${{ !failure() && !cancelled() }}
+    permissions:
+      id-token: write
+      contents: read
+    uses: ./.github/workflows/tf-deploy-base.yaml
+    with:
+      working_directory: resources/observability
+      tfvars_file: envs/dev.tfvars
+      terraform_action: ${{ inputs.terraform_action }}
+      environment: dev
+      backend_state_key: ${{ vars.TFSTATE_STORAGE_ACCOUNT != '' && 'tfstate.fbook.observability.dev' || '' }}
+      confirm_destroy: false
+
+  key-vaults:
+    needs: [budgets, identity, observability]
+    if: ${{ !failure() && !cancelled() }}
+    permissions:
+      id-token: write
+      contents: read
+    uses: ./.github/workflows/tf-deploy-base.yaml
+    with:
+      working_directory: resources/key-vaults
+      tfvars_file: envs/dev.tfvars
+      terraform_action: ${{ inputs.terraform_action }}
+      environment: dev
+      backend_state_key: ${{ vars.TFSTATE_STORAGE_ACCOUNT != '' && 'tfstate.fbook.key-vaults.dev' || '' }}
+      confirm_destroy: false
+
+  container-registry:
+    needs: [budgets, identity, observability]
+    if: ${{ !failure() && !cancelled() }}
+    permissions:
+      id-token: write
+      contents: read
+    uses: ./.github/workflows/tf-deploy-base.yaml
+    with:
+      working_directory: resources/container-registry
+      tfvars_file: envs/dev.tfvars
+      terraform_action: ${{ inputs.terraform_action }}
+      environment: dev
+      backend_state_key: ${{ vars.TFSTATE_STORAGE_ACCOUNT != '' && 'tfstate.fbook.container-registry.dev' || '' }}
+      confirm_destroy: false
+
+  storage:
+    needs: [budgets, identity, observability]
+    if: ${{ !failure() && !cancelled() }}
+    permissions:
+      id-token: write
+      contents: read
+    uses: ./.github/workflows/tf-deploy-base.yaml
+    with:
+      working_directory: resources/storage
+      tfvars_file: envs/dev.tfvars
+      terraform_action: ${{ inputs.terraform_action }}
+      environment: dev
+      backend_state_key: ${{ vars.TFSTATE_STORAGE_ACCOUNT != '' && 'tfstate.fbook.storage.dev' || '' }}
+      confirm_destroy: false
+
+  databases:
+    needs: [budgets, identity, observability]
+    if: ${{ !failure() && !cancelled() }}
+    permissions:
+      id-token: write
+      contents: read
+    uses: ./.github/workflows/tf-deploy-base.yaml
+    with:
+      working_directory: resources/databases
+      tfvars_file: envs/dev.tfvars
+      terraform_action: ${{ inputs.terraform_action }}
+      environment: dev
+      backend_state_key: ${{ vars.TFSTATE_STORAGE_ACCOUNT != '' && 'tfstate.fbook.databases.dev' || '' }}
+      confirm_destroy: false
+
+  key-vault-secrets:
+    # Sets the Foundry and image key values in the Key Vault before the Container App refers to them (apply only).
+    needs: key-vaults
+    if: ${{ !failure() && !cancelled() && inputs.terraform_action == 'apply' }}
+    runs-on: ubuntu-latest
+    environment: dev
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - name: Azure Login
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Set the Key Vault secret values
+        env:
+          FOUNDRY_KEY: ${{ secrets.FOUNDRY_API_KEY }}
+          IMAGE_KEY: ${{ secrets.AZURE_IMAGE_API_KEY }}
+        run: |
+          set -uo pipefail
+          test -n "$FOUNDRY_KEY" || { echo "::error::Secret FOUNDRY_API_KEY is not set"; exit 1; }
+          test -n "$IMAGE_KEY" || { echo "::error::Secret AZURE_IMAGE_API_KEY is not set"; exit 1; }
+          vault=$(az keyvault list -g rg-famb-fbook-dev --query '[0].name' -o tsv)
+          test -n "$vault" || { echo "::error::No Key Vault found in the resource group (apply key-vaults first)"; exit 1; }
+          # The role that lets this pipeline write secrets may need a while to propagate: retry 6 x 20 s.
+          umask 077
+          secret_file=$(mktemp)
+          trap 'rm -f "$secret_file"' EXIT
+          set_secret() {
+            printf '%s' "$2" > "$secret_file"
+            for attempt in 1 2 3 4 5 6; do
+              az keyvault secret set --vault-name "$vault" --name "$1" --file "$secret_file" --encoding utf-8 -o none && return 0
+              echo "Attempt $attempt failed for $1; waiting for the role to propagate"
+              sleep 20
+            done
+            return 1
+          }
+          set_secret foundry-api-key "$FOUNDRY_KEY" || { echo "::error::Could not set foundry-api-key"; exit 1; }
+          set_secret image-api-key "$IMAGE_KEY" || { echo "::error::Could not set image-api-key"; exit 1; }
+          echo "Both Key Vault secret values are set." >> "$GITHUB_STEP_SUMMARY"
+
+  image-tag:
+    # Picks the image tag: the dispatch input, else the newest tag of famb-api in the registry, else placeholder.
+    needs: container-registry
+    if: ${{ !failure() && !cancelled() && vars.TFSTATE_STORAGE_ACCOUNT != '' }}
+    runs-on: ubuntu-latest
+    environment: dev-plan
+    permissions:
+      id-token: write
+      contents: read
+    outputs:
+      tag: ${{ steps.pick.outputs.tag }}
+    steps:
+      - name: Azure Login
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Pick the image tag
+        id: pick
+        env:
+          INPUT_TAG: ${{ inputs.image_tag }}
+          ACR_VAR: ${{ vars.ACR_NAME }}
+        run: |
+          set -uo pipefail
+          tag=placeholder
+          if [ -n "$INPUT_TAG" ]; then
+            tag="$INPUT_TAG"
+          else
+            acr="$ACR_VAR"
+            if [ -z "$acr" ]; then
+              acr=$(az acr list -g rg-famb-fbook-dev --query '[0].name' -o tsv 2>/dev/null || true)
+            fi
+            if [ -n "$acr" ]; then
+              newest=$(az acr repository show-tags -n "$acr" --repository famb-api --orderby time_desc --top 1 -o tsv 2>/dev/null || true)
+              if [ -n "$newest" ]; then tag="$newest"; fi
+            fi
+          fi
+          if ! [[ "$tag" =~ ^[A-Za-z0-9._-]+$ ]]; then
+            echo "::error::image tag has characters that are not allowed"
+            exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "Image tag: $tag" >> "$GITHUB_STEP_SUMMARY"
+
+  communication:
+    needs: [budgets, identity, observability]
+    if: ${{ !failure() && !cancelled() }}
+    permissions:
+      id-token: write
+      contents: read
+    uses: ./.github/workflows/tf-deploy-base.yaml
+    with:
+      working_directory: resources/communication
+      tfvars_file: envs/dev.tfvars
+      terraform_action: ${{ inputs.terraform_action }}
+      environment: dev
+      backend_state_key: ${{ vars.TFSTATE_STORAGE_ACCOUNT != '' && 'tfstate.fbook.communication.dev' || '' }}
+      confirm_destroy: false
+
+  container-apps:
+    needs: [key-vaults, container-registry, storage, databases, communication, key-vault-secrets, image-tag]
+    if: ${{ !failure() && !cancelled() }}
+    permissions:
+      id-token: write
+      contents: read
+    uses: ./.github/workflows/tf-deploy-base.yaml
+    with:
+      working_directory: resources/container-apps
+      tfvars_file: envs/dev.tfvars
+      terraform_action: ${{ inputs.terraform_action }}
+      environment: dev
+      backend_state_key: ${{ vars.TFSTATE_STORAGE_ACCOUNT != '' && 'tfstate.fbook.container-apps.dev' || '' }}
+      confirm_destroy: false
+      extra_var_args: -var=foundry_resource=${{ vars.FOUNDRY_RESOURCE }} -var=image_endpoint=${{ vars.IMAGE_ENDPOINT }} -var=image_tag=${{ needs.image-tag.outputs.tag || 'placeholder' }} -var=otp_tenant_id=${{ vars.OTP_TENANT_ID }} -var=otp_extension_app_id=${{ vars.OTP_EXTENSION_APP_ID }} -var=admin_owner=${{ vars.ADMIN_OWNER }} -var=site_url=${{ vars.SITE_URL }}
+
+  static-web-apps:
+    needs: container-apps
+    if: ${{ !failure() && !cancelled() }}
+    permissions:
+      id-token: write
+      contents: read
+    uses: ./.github/workflows/tf-deploy-base.yaml
+    with:
+      working_directory: resources/static-web-apps
+      tfvars_file: envs/dev.tfvars
+      terraform_action: ${{ inputs.terraform_action }}
+      environment: dev
+      backend_state_key: ${{ vars.TFSTATE_STORAGE_ACCOUNT != '' && 'tfstate.fbook.static-web-apps.dev' || '' }}
+      confirm_destroy: false

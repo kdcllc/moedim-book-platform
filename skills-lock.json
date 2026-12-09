@@ -1,0 +1,77 @@
+{
+  "version": 2,
+  "skills": {
+    "agent-kit": {
+      "source": "kdcllc/skills",
+      "commit": "9c83939650a50ab3473c270cf1067ebcd161dc7e",
+      "sourceType": "github",
+      "skillPath": "skills/agent-kit/SKILL.md",
+      "computedHash": "8d277ba1728573283bae7e410bce1fce3af0c5b98dd77adac0b694ada2844d53"
+    },
+    "browser-use": {
+      "source": "browser-use/browser-use",
+      "commit": "4b5b1b0aa0ab45a1d6a2a31984d37d3e748c0134",
+      "sourceType": "github",
+      "skillPath": "skills/browser-use/SKILL.md",
+      "computedHash": "a0ff9f179f814a49b2f28a3985c1192dcfcc9eda6d4e7def4f7b9a7f7e20418f"
+    },
+    "orchestration-advisor": {
+      "source": "kdcllc/skills",
+      "sourceType": "github",
+      "skillPath": "skills/orchestration-advisor/SKILL.md",
+      "computedHash": "14902e925c8f6c8268832b95687222f1017bace9628609ed90f09ad57c2bd077"
+    },
+    "pwa-development": {
+      "source": "alinaqi/maggy",
+      "sourceType": "github",
+      "skillPath": "skills/pwa-development/SKILL.md",
+      "computedHash": "dfff1cfb9ced1ba365ac56c65d52eac9aed14783674e76374da3751d6ac8c251"
+    },
+    "terraform-azure": {
+      "source": "kdcllc/skills",
+      "commit": "9c83939650a50ab3473c270cf1067ebcd161dc7e",
+      "sourceType": "github",
+      "skillPath": "skills/terraform-azure/SKILL.md",
+      "computedHash": "3a011774d1ef95e6bcdc5ed62f1b0af22dac9149ce7084542506211ca0bbf7f6"
+    },
+    "terraform-azure-modules": {
+      "source": "kdcllc/skills",
+      "commit": "9c83939650a50ab3473c270cf1067ebcd161dc7e",
+      "sourceType": "github",
+      "skillPath": "skills/terraform-azure-modules/SKILL.md",
+      "computedHash": "202c3bd9bc46e84f082ff6b425c1f8d98c2609d90d4ad6971a850d2933e0a429"
+    },
+    "terraform-azure-pipelines": {
+      "source": "kdcllc/skills",
+      "commit": "9c83939650a50ab3473c270cf1067ebcd161dc7e",
+      "sourceType": "github",
+      "skillPath": "skills/terraform-azure-pipelines/SKILL.md",
+      "computedHash": "4cfa0cc5399b38c77a510a10ddace142ceaec171f3b64242d5bb96a37db56c85"
+    },
+    "terraform-azure-upgrade": {
+      "source": "kdcllc/skills",
+      "commit": "9c83939650a50ab3473c270cf1067ebcd161dc7e",
+      "sourceType": "github",
+      "skillPath": "skills/terraform-azure-upgrade/SKILL.md",
+      "computedHash": "758219ad1bb2b9763514853d3a6459ad6a7e3384ae1f6f7cda97ad55df3332c7"
+    },
+    "typescript-advanced-types": {
+      "source": "wshobson/agents",
+      "sourceType": "github",
+      "skillPath": "plugins/javascript-typescript/skills/typescript-advanced-types/SKILL.md",
+      "computedHash": "34c5b3863fde1fc85981ac583ecaf0140471b374d0b7002ac5bc0bea2cf38b24"
+    },
+    "ui-ux-pro-max": {
+      "source": "nextlevelbuilder/ui-ux-pro-max-skill",
+      "sourceType": "github",
+      "skillPath": ".claude/skills/ui-ux-pro-max/SKILL.md",
+      "computedHash": "9700c4f6c9460810a4158f3a6d3238d8ee58bc682e0aa7190c2c333cf6c666b1"
+    },
+    "web-design-guidelines": {
+      "source": "vercel-labs/agent-skills",
+      "sourceType": "github",
+      "skillPath": "skills/web-design-guidelines/SKILL.md",
+      "computedHash": "4f68ae07187fb0d1fb78c88b503d089da4cf5a9d9625d1f2e425b1590bf96d92"
+    }
+  }
+}

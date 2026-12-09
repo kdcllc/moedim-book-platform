@@ -1,0 +1,112 @@
+export interface PageImage {
+  /** Picture file, e.g. "images/p12.jpg". */
+  file: string;
+  alt: string;
+  /** Ids from Book.cast whose descriptions are added to the image prompt. */
+  cast?: string[];
+  /** The scene to draw. Used by scripts/generate-images.sh, not by the app. */
+  prompt?: string;
+  /** Fingerprint of the page's words the scene was written for (scripts/write-prompts.mjs). */
+  forText?: string;
+}
+
+export interface ColoringPage {
+  /** Black-and-white line art, e.g. "coloring/p12.png". */
+  file: string;
+  /** Optional scene for the coloring page; the picture's scene is used when this is missing. */
+  prompt?: string;
+}
+
+export interface Page {
+  number: number;
+  title: string;
+  /** The story text, one entry per paragraph. */
+  text: string[];
+  /** Questions to talk about (the Q&A page). */
+  questions?: string[];
+  references?: string[];
+  image: PageImage;
+  coloring?: ColoringPage;
+  /** Family order books only: the picture hides a little Maccabee mouse; `hint` says where (not read aloud). */
+  hiddenMouse?: HiddenMouse;
+}
+
+/** Where the hidden Maccabee mouse is on a family picture (at most 160 characters). */
+export interface HiddenMouse {
+  hint: string;
+}
+
+export interface GlossaryEntry {
+  term: string;
+  definition: string;
+}
+
+export interface BibleVersion {
+  /** bible.com version number, e.g. 314 for the Tree of Life Version. */
+  id: number;
+  /** bible.com version code, e.g. "TLV". */
+  abbr: string;
+}
+
+/** Which online Bible the "Read it yourself" links open. */
+export interface LinkSettings {
+  bible?: BibleVersion;
+  /** Version used for 1 and 2 Maccabees (must include the Apocrypha). */
+  apocrypha?: BibleVersion;
+}
+
+export interface SourceLink {
+  label: string;
+  url: string;
+}
+
+export interface Publisher {
+  name: string;
+  /** https link to the publisher's site. */
+  url: string;
+}
+
+/** One person of a family book order (no photos or appearance text). */
+export interface PersonalizationPerson {
+  id: string;
+  name: string;
+  role: string;
+  ageGroup: string;
+  mode: "reference" | "described";
+}
+
+/** Present only in a family order book: who the book was made for and who appears on which page. */
+export interface Personalization {
+  orderId: string;
+  foundationVersion: string;
+  createdAt: string;
+  titleLine?: string;
+  dedication?: string;
+  people: PersonalizationPerson[];
+  pages: { number: number; members: string[] }[];
+}
+
+export interface Book {
+  title: string;
+  subtitle?: string;
+  /** Same as "version" in package.json (written by scripts/sync-book-version.mjs); shown to readers. */
+  version?: string;
+  /** Who publishes the book; shown on the cover and in the contents drawer. */
+  publisher?: Publisher;
+  language?: string;
+  /** Show the short page titles above the story text (default true). */
+  showPageTitles?: boolean;
+  /** Used by scripts/generate-images.sh only. */
+  imageStyle?: string;
+  coloringStyle?: string;
+  /** Rules for the chat model that writes picture scenes (scripts/write-prompts.mjs only). */
+  promptRules?: string[];
+  cast?: Record<string, string>;
+  glossary?: GlossaryEntry[];
+  links?: LinkSettings;
+  /** Whole books to read online, listed in the contents drawer. */
+  sources?: SourceLink[];
+  pages: Page[];
+  /** Set only in a family order book (scripts/family/order.mjs). */
+  personalization?: Personalization;
+}

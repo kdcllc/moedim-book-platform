@@ -1,0 +1,162 @@
+# Terraform stack resources/container-apps (tier 4): one caller of the shared tf-deploy-base.yaml.
+#
+# Pull requests (paths below, forks and Dependabot included) run the offline check only: fmt, init without backend, validate,
+# with no secret and no deploy variable. Manual runs
+# plan by default; apply and destroy ask for the protected "dev" environment, destroy also needs the
+# confirm_destroy box. Nothing runs on push. Tier order and first-run notes: resources/README.md.
+#
+# Reads: environment secrets AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID (job image-tag; the base reads them itself); variables TFSTATE_RESOURCE_GROUP, TFSTATE_STORAGE_ACCOUNT, TFSTATE_CONTAINER, FOUNDRY_RESOURCE, IMAGE_ENDPOINT, ACR_NAME, OTP_TENANT_ID, OTP_EXTENSION_APP_ID, ADMIN_OWNER, SITE_URL, TF_CONTAINER_APPS_ACS_ENDPOINT (names only).
+name: Terraform Container Apps
+
+on:
+  pull_request:
+    paths:
+      - 'resources/container-apps/**'
+      - 'modules/**'
+      - '.github/workflows/tf-deploy-base.yaml'
+      - '.github/workflows/terraform-container-apps.yaml'
+  workflow_dispatch:
+    inputs:
+      terraform_action:
+        description: 'Terraform action'
+        required: true
+        type: choice
+        options:
+          - plan
+          - apply
+          - destroy
+        default: plan
+      confirm_destroy:
+        description: 'DESTROY: tick to confirm teardown of this stack (required when action = destroy)'
+        required: false
+        type: boolean
+        default: false
+      environment:
+        description: 'Environment'
+        required: true
+        type: choice
+        options:
+          - dev
+        default: dev
+      image_tag:
+        description: 'Image tag of famb-api (empty = newest in the registry, else placeholder)'
+        required: false
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  # Every pull request (forks and Dependabot included): offline checks inline, no secret, no variable, no reusable call.
+  offline:
+    if: ${{ github.event_name == 'pull_request' }}
+    name: Terraform offline check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: resources/container-apps
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4
+        with:
+          terraform_version: '1.15.8'
+          terraform_wrapper: false
+
+      - name: Terraform Format Check
+        run: terraform fmt -check -recursive
+
+      - name: Terraform Init (no backend)
+        run: terraform init -backend=false
+
+      - name: Terraform Validate
+        run: terraform validate
+
+      - name: Terraform Test
+        run: terraform test
+
+  inputs-check:
+    # OTP_TENANT_ID, OTP_EXTENSION_APP_ID and ADMIN_OWNER are not required here: empty values plan fine (the API answers 503 by design; the admin portal then has no owner).
+    # Fails fast when the Foundry or image endpoint settings are missing (manual runs only).
+    if: ${{ github.event_name == 'workflow_dispatch' && vars.TFSTATE_STORAGE_ACCOUNT != '' }}
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Require FOUNDRY_RESOURCE and IMAGE_ENDPOINT
+        env:
+          FOUNDRY_RESOURCE: ${{ vars.FOUNDRY_RESOURCE }}
+          IMAGE_ENDPOINT: ${{ vars.IMAGE_ENDPOINT }}
+        run: |
+          test -n "$FOUNDRY_RESOURCE" || { echo "::error::Repository variable FOUNDRY_RESOURCE is not set"; exit 1; }
+          test -n "$IMAGE_ENDPOINT" || { echo "::error::Repository variable IMAGE_ENDPOINT is not set"; exit 1; }
+
+  image-tag:
+    # Picks the image tag: the dispatch input, else the newest tag of famb-api in the registry, else placeholder.
+    # Manual runs only: it logs in to Azure.
+    needs: inputs-check
+    if: ${{ github.event_name == 'workflow_dispatch' && vars.TFSTATE_STORAGE_ACCOUNT != '' && !failure() && !cancelled() }}
+    runs-on: ubuntu-latest
+    environment: dev-plan
+    permissions:
+      id-token: write
+      contents: read
+    outputs:
+      tag: ${{ steps.pick.outputs.tag }}
+    steps:
+      - name: Azure Login
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Pick the image tag
+        id: pick
+        env:
+          INPUT_TAG: ${{ inputs.image_tag }}
+          ACR_VAR: ${{ vars.ACR_NAME }}
+        run: |
+          set -uo pipefail
+          tag=placeholder
+          if [ -n "$INPUT_TAG" ]; then
+            tag="$INPUT_TAG"
+          else
+            acr="$ACR_VAR"
+            if [ -z "$acr" ]; then
+              acr=$(az acr list -g rg-famb-fbook-dev --query '[0].name' -o tsv 2>/dev/null || true)
+            fi
+            if [ -n "$acr" ]; then
+              newest=$(az acr repository show-tags -n "$acr" --repository famb-api --orderby time_desc --top 1 -o tsv 2>/dev/null || true)
+              if [ -n "$newest" ]; then tag="$newest"; fi
+            fi
+          fi
+          if ! [[ "$tag" =~ ^[A-Za-z0-9._-]+$ ]]; then
+            echo "::error::image tag has characters that are not allowed"
+            exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "Image tag: $tag" >> "$GITHUB_STEP_SUMMARY"
+
+  # Manual runs only. The base reads the Azure secrets from the environment it runs in.
+  terraform:
+    needs: [inputs-check, image-tag]
+    if: ${{ github.event_name == 'workflow_dispatch' && !failure() && !cancelled() }}
+    permissions:
+      id-token: write
+      contents: read
+    uses: ./.github/workflows/tf-deploy-base.yaml
+    with:
+      working_directory: resources/container-apps
+      tfvars_file: envs/${{ inputs.environment || 'dev' }}.tfvars
+      terraform_action: ${{ inputs.terraform_action || 'plan' }}
+      environment: ${{ inputs.environment || 'dev' }}
+      # Empty when no state storage is configured: the run is then offline.
+      backend_state_key: ${{ vars.TFSTATE_STORAGE_ACCOUNT != '' && format('tfstate.fbook.container-apps.{0}', inputs.environment || 'dev') || '' }}
+      confirm_destroy: ${{ inputs.confirm_destroy || false }}
+      extra_var_args: -var=foundry_resource=${{ vars.FOUNDRY_RESOURCE }} -var=image_endpoint=${{ vars.IMAGE_ENDPOINT }} -var=image_tag=${{ needs.image-tag.outputs.tag || 'placeholder' }} -var=otp_tenant_id=${{ vars.OTP_TENANT_ID }} -var=otp_extension_app_id=${{ vars.OTP_EXTENSION_APP_ID }} -var=admin_owner=${{ vars.ADMIN_OWNER }} -var=site_url=${{ vars.SITE_URL }}

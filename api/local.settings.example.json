@@ -1,0 +1,29 @@
+{
+  "IsEncrypted": false,
+  "Values": {
+    "FUNCTIONS_WORKER_RUNTIME": "node",
+    "AzureWebJobsStorage": "UseDevelopmentStorage=true",
+    "STORE": "fs",
+    "STORE_FS_ROOT": "../.api-data",
+    "AUTH_MODE": "dev",
+    "FAMILY_ORDER_CAP": "20",
+    "OWNER_EMAIL": "",
+    "USER_CAP_USD": "20",
+    "DEV_USER_EMAIL": "",
+    "REQUESTS_PER_MINUTE": "600",
+    "ANTHROPIC_FOUNDRY_BASE_URL": "http://127.0.0.1:7199",
+    "ANTHROPIC_FOUNDRY_API_KEY": "",
+    "AZURE_CHAT_DEPLOYMENT": "",
+    "AZURE_IMAGE_ENDPOINT": "http://127.0.0.1:7199",
+    "AZURE_IMAGE_API_KEY": "",
+    "AZURE_IMAGE_DEPLOYMENT": "",
+    "AZURE_IMAGE_API_VERSION": "",
+    "AZURE_AUTH": "api-key",
+    "EMAIL_MODE": "fake",
+    "EMAIL_SENDER": "noreply@moedim.dev",
+    "ACS_ENDPOINT": "",
+    "SITE_URL": "",
+    "OTP_TENANT_ID": "",
+    "OTP_EXTENSION_APP_ID": ""
+  }
+}

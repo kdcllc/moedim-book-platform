@@ -1,0 +1,53 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      npm-root:
+        update-types: [minor, patch]
+  - package-ecosystem: npm
+    directory: /api
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      npm-api:
+        update-types: [minor, patch]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      github-actions:
+        update-types: [minor, patch]
+  - package-ecosystem: docker
+    directory: /api
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      docker:
+        update-types: [minor, patch]
+  - package-ecosystem: terraform
+    directories:
+      - /resources/budgets
+      - /resources/communication
+      - /resources/container-apps
+      - /resources/container-registry
+      - /resources/databases
+      - /resources/identity
+      - /resources/key-vaults
+      - /resources/observability
+      - /resources/resource-group
+      - /resources/static-web-apps
+      - /resources/storage
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      terraform:
+        update-types: [minor, patch]

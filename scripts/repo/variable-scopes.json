@@ -1,0 +1,361 @@
+[
+  {
+    "name": "AZURE_CLIENT_ID",
+    "kind": "secret",
+    "scope": "env",
+    "environments": [
+      "dev",
+      "dev-plan"
+    ],
+    "required": true,
+    "consumers": [
+      ".github/workflows/deploy-dev.yml",
+      ".github/workflows/terraform-container-apps.yaml",
+      ".github/workflows/terraform-dev-all.yaml",
+      ".github/workflows/tf-deploy-base.yaml",
+      ".github/workflows/tfstate-bootstrap.yaml"
+    ],
+    "description": "Application (client) id of the Entra app used for Azure OIDC login"
+  },
+  {
+    "name": "AZURE_TENANT_ID",
+    "kind": "secret",
+    "scope": "env",
+    "environments": [
+      "dev",
+      "dev-plan"
+    ],
+    "required": true,
+    "consumers": [
+      ".github/workflows/deploy-dev.yml",
+      ".github/workflows/terraform-container-apps.yaml",
+      ".github/workflows/terraform-dev-all.yaml",
+      ".github/workflows/tf-deploy-base.yaml",
+      ".github/workflows/tfstate-bootstrap.yaml"
+    ],
+    "description": "Entra tenant id used for Azure OIDC login"
+  },
+  {
+    "name": "AZURE_SUBSCRIPTION_ID",
+    "kind": "secret",
+    "scope": "env",
+    "environments": [
+      "dev",
+      "dev-plan"
+    ],
+    "required": true,
+    "consumers": [
+      ".github/workflows/deploy-dev.yml",
+      ".github/workflows/terraform-container-apps.yaml",
+      ".github/workflows/terraform-dev-all.yaml",
+      ".github/workflows/tf-deploy-base.yaml",
+      ".github/workflows/tfstate-bootstrap.yaml"
+    ],
+    "description": "Azure subscription id the stacks deploy into"
+  },
+  {
+    "name": "FOUNDRY_API_KEY",
+    "kind": "secret",
+    "scope": "env",
+    "environments": [
+      "dev",
+      "dev-plan"
+    ],
+    "required": false,
+    "consumers": [
+      ".github/workflows/deploy-dev.yml",
+      ".github/workflows/terraform-dev-all.yaml"
+    ],
+    "description": "API key of the Claude (Foundry) resource; written to Key Vault by the key-vault-secrets steps"
+  },
+  {
+    "name": "AZURE_IMAGE_API_KEY",
+    "kind": "secret",
+    "scope": "env",
+    "environments": [
+      "dev",
+      "dev-plan"
+    ],
+    "required": false,
+    "consumers": [
+      ".github/workflows/deploy-dev.yml",
+      ".github/workflows/terraform-dev-all.yaml"
+    ],
+    "description": "API key of the image deployment; written to Key Vault by the key-vault-secrets steps"
+  },
+  {
+    "name": "FAMILYID_CLIENT_ID",
+    "kind": "secret",
+    "scope": "env",
+    "environments": [
+      "dev",
+      "dev-plan"
+    ],
+    "required": true,
+    "consumers": [
+      ".github/workflows/deploy-dev.yml"
+    ],
+    "description": "Client id of the sign-in app registration (dev site)"
+  },
+  {
+    "name": "FAMILYID_CLIENT_SECRET",
+    "kind": "secret",
+    "scope": "env",
+    "environments": [
+      "dev",
+      "dev-plan"
+    ],
+    "required": true,
+    "consumers": [
+      ".github/workflows/deploy-dev.yml"
+    ],
+    "description": "Client secret of the sign-in app registration (dev site)"
+  },
+  {
+    "name": "FAMILYID_OPENID_CONFIG_URL",
+    "kind": "secret",
+    "scope": "env",
+    "environments": [
+      "dev",
+      "dev-plan"
+    ],
+    "required": true,
+    "consumers": [
+      ".github/workflows/deploy-dev.yml"
+    ],
+    "description": "OpenID configuration URL of the sign-in tenant"
+  },
+  {
+    "name": "AZURE_STATIC_WEB_APPS_API_TOKEN",
+    "kind": "secret",
+    "scope": "repo",
+    "required": true,
+    "consumers": [
+      ".github/workflows/azure-static-web-apps.yml"
+    ],
+    "description": "Deployment token of the foundation Static Web App (no OIDC, no environment)"
+  },
+  {
+    "name": "TFSTATE_RESOURCE_GROUP",
+    "kind": "variable",
+    "scope": "repo",
+    "required": true,
+    "consumers": [
+      ".github/workflows/tf-deploy-base.yaml",
+      ".github/workflows/tfstate-bootstrap.yaml"
+    ],
+    "description": "Resource group of the Terraform state storage"
+  },
+  {
+    "name": "TFSTATE_STORAGE_ACCOUNT",
+    "kind": "variable",
+    "scope": "repo",
+    "required": true,
+    "consumers": [
+      ".github/workflows/deploy-dev.yml",
+      ".github/workflows/terraform-dev-all.yaml",
+      ".github/workflows/tf-deploy-base.yaml",
+      ".github/workflows/tfstate-bootstrap.yaml",
+      ".github/workflows/terraform-budgets.yaml",
+      ".github/workflows/terraform-communication.yaml",
+      ".github/workflows/terraform-container-apps.yaml",
+      ".github/workflows/terraform-container-registry.yaml",
+      ".github/workflows/terraform-databases.yaml",
+      ".github/workflows/terraform-identity.yaml",
+      ".github/workflows/terraform-key-vaults.yaml",
+      ".github/workflows/terraform-observability.yaml",
+      ".github/workflows/terraform-resource-group.yaml",
+      ".github/workflows/terraform-static-web-apps.yaml",
+      ".github/workflows/terraform-storage.yaml"
+    ],
+    "description": "Storage account of the Terraform state; empty makes stack runs offline"
+  },
+  {
+    "name": "TFSTATE_CONTAINER",
+    "kind": "variable",
+    "scope": "repo",
+    "required": false,
+    "consumers": [
+      ".github/workflows/tf-deploy-base.yaml",
+      ".github/workflows/tfstate-bootstrap.yaml"
+    ],
+    "description": "Blob container of the state (default tfstate)"
+  },
+  {
+    "name": "AZURE_LOCATION",
+    "kind": "variable",
+    "scope": "repo",
+    "required": false,
+    "consumers": [
+      ".github/workflows/tfstate-bootstrap.yaml"
+    ],
+    "description": "Azure region for the state storage (default eastus2)"
+  },
+  {
+    "name": "BUDGET_ALERT_EMAIL",
+    "kind": "variable",
+    "scope": "repo",
+    "required": true,
+    "consumers": [
+      ".github/workflows/terraform-budgets.yaml",
+      ".github/workflows/terraform-dev-all.yaml"
+    ],
+    "description": "Address that receives the budget alert mail"
+  },
+  {
+    "name": "FOUNDRY_RESOURCE",
+    "kind": "variable",
+    "scope": "repo",
+    "required": true,
+    "consumers": [
+      ".github/workflows/deploy-dev.yml",
+      ".github/workflows/terraform-container-apps.yaml",
+      ".github/workflows/terraform-dev-all.yaml"
+    ],
+    "description": "Foundry resource name for Claude; Terraform variable foundry_resource of container-apps; empty fails plan"
+  },
+  {
+    "name": "IMAGE_ENDPOINT",
+    "kind": "variable",
+    "scope": "repo",
+    "required": true,
+    "consumers": [
+      ".github/workflows/deploy-dev.yml",
+      ".github/workflows/terraform-container-apps.yaml",
+      ".github/workflows/terraform-dev-all.yaml"
+    ],
+    "description": "Image deployment endpoint; Terraform variable image_endpoint of container-apps; empty fails plan"
+  },
+  {
+    "name": "ACR_NAME",
+    "kind": "variable",
+    "scope": "repo",
+    "required": false,
+    "consumers": [
+      ".github/workflows/deploy-dev.yml",
+      ".github/workflows/terraform-container-apps.yaml",
+      ".github/workflows/terraform-dev-all.yaml"
+    ],
+    "description": "Container registry name (default: found in the resource group)"
+  },
+  {
+    "name": "OTP_TENANT_ID",
+    "kind": "variable",
+    "scope": "repo",
+    "required": false,
+    "consumers": [
+      ".github/workflows/deploy-dev.yml",
+      ".github/workflows/terraform-container-apps.yaml",
+      ".github/workflows/terraform-dev-all.yaml"
+    ],
+    "description": "Entra tenant id of the sign-in callout (empty = the sign-in email endpoint answers 503)"
+  },
+  {
+    "name": "OTP_EXTENSION_APP_ID",
+    "kind": "variable",
+    "scope": "repo",
+    "required": false,
+    "consumers": [
+      ".github/workflows/deploy-dev.yml",
+      ".github/workflows/terraform-container-apps.yaml",
+      ".github/workflows/terraform-dev-all.yaml"
+    ],
+    "description": "Application id of the Entra custom extension app (empty = 503)"
+  },
+  {
+    "name": "ADMIN_OWNER",
+    "kind": "variable",
+    "scope": "repo",
+    "required": false,
+    "consumers": [
+      ".github/workflows/deploy-dev.yml",
+      ".github/workflows/terraform-container-apps.yaml",
+      ".github/workflows/terraform-dev-all.yaml"
+    ],
+    "description": "Sign-in email or id of the first admin (empty = no owner)"
+  },
+  {
+    "name": "SITE_URL",
+    "kind": "variable",
+    "scope": "repo",
+    "required": false,
+    "consumers": [
+      ".github/workflows/deploy-dev.yml",
+      ".github/workflows/terraform-container-apps.yaml",
+      ".github/workflows/terraform-dev-all.yaml"
+    ],
+    "description": "Public origin of the dev site, for links in support emails (empty = no link)"
+  },
+  {
+    "name": "TF_COMMUNICATION_ACS_RESOURCE_GROUP",
+    "kind": "variable",
+    "scope": "repo",
+    "required": true,
+    "consumers": [
+      ".github/workflows/tf-deploy-base.yaml"
+    ],
+    "terraform_variable": "acs_resource_group",
+    "stack": "communication",
+    "description": "Resource group of the reused Communication Service and Email Service; empty fails plan"
+  },
+  {
+    "name": "TF_COMMUNICATION_ACS_NAME",
+    "kind": "variable",
+    "scope": "repo",
+    "required": true,
+    "consumers": [
+      ".github/workflows/tf-deploy-base.yaml"
+    ],
+    "terraform_variable": "acs_name",
+    "stack": "communication",
+    "description": "Name of the reused Communication Service; empty fails plan"
+  },
+  {
+    "name": "TF_COMMUNICATION_ACS_HOST",
+    "kind": "variable",
+    "scope": "repo",
+    "required": true,
+    "consumers": [
+      ".github/workflows/tf-deploy-base.yaml"
+    ],
+    "terraform_variable": "acs_host",
+    "stack": "communication",
+    "description": "Data-plane host name of the Communication Service; empty fails plan"
+  },
+  {
+    "name": "TF_COMMUNICATION_EMAIL_SERVICE_NAME",
+    "kind": "variable",
+    "scope": "repo",
+    "required": true,
+    "consumers": [
+      ".github/workflows/tf-deploy-base.yaml"
+    ],
+    "terraform_variable": "email_service_name",
+    "stack": "communication",
+    "description": "Name of the reused Email Communication Service; empty fails plan"
+  },
+  {
+    "name": "TF_CONTAINER_APPS_ACS_ENDPOINT",
+    "kind": "variable",
+    "scope": "repo",
+    "required": true,
+    "consumers": [
+      ".github/workflows/tf-deploy-base.yaml"
+    ],
+    "terraform_variable": "acs_endpoint",
+    "stack": "container-apps",
+    "description": "Communication Service endpoint (https:// plus the host above); empty fails plan"
+  },
+  {
+    "name": "TF_STATIC_WEB_APPS_CUSTOM_DOMAINS",
+    "kind": "variable",
+    "scope": "repo",
+    "required": false,
+    "consumers": [
+      ".github/workflows/tf-deploy-base.yaml"
+    ],
+    "terraform_variable": "custom_domains",
+    "stack": "static-web-apps",
+    "description": "JSON list of custom host names for the dev site, e.g. [\"site.example.org\"]; unset = []"
+  }
+]

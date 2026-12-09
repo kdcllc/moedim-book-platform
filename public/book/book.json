@@ -1,0 +1,639 @@
+{
+  "title": "The Story of Hanukkah",
+  "subtitle": "Judah the Maccabee and God's Holy Temple",
+  "version": "1.3.9",
+  "publisher": {
+    "name": "moedim.dev",
+    "url": "https://moedim.dev"
+  },
+  "language": "en",
+  "showPageTitles": true,
+  "imageStyle": "Traditional watercolor children's storybook illustration. Soft washes with visible paper texture, fine ink linework, warm earthy palette (olive green, ochre, terracotta, sky blue, cream, indigo, touches of gold), gentle natural light, friendly expressive faces, calm and hopeful mood. Portrait orientation. The same art style and the same character designs on every page of the book. No text, letters, numbers or writing anywhere in the picture. No one is hurt and no one is being struck. Not photorealistic.",
+  "coloringStyle": "Black-and-white line art for a children's coloring book. Clean, bold, closed black outlines of even thickness on a pure white background. No shading, no gray, no color, no hatching, no texture fills. No text, letters or numbers. Simplify the scene: the main figures large and in front, at most four people with faces, a simple background, large shapes that are easy to color. Portrait orientation with a white margin all around.",
+  "promptRules": [
+    "Show ONE clear moment that matches what this page's words are about. If the words list several things (for example several Bible stories), small vignettes floating like soft clouds are fine.",
+    "Use the right time and place for the page: Abraham's and King David's times for the opening pages, Judea around 165 BC for the Maccabees, Jerusalem around AD 30 for Yeshua, and a modern home today for how we celebrate now.",
+    "When a recurring character or place appears, list its cast id and call it by the same name. Do not describe what they look like; that is added automatically.",
+    "Be historically accurate: the Temple lampstand (menorah) has exactly seven lamps on seven branches and belongs to historical and Temple scenes; a Hanukkah menorah (hanukkiyah) has exactly nine lights: eight in one straight row at the same height, plus one shamash (helper light) set apart and higher than the others, never seven lights, and it appears only on modern pages, never on a historical page; every statue is fully covered, draped in cloth or robed from neck to feet, never bare; in the Maccabees' time the Temple is the modest Second Temple, not Herod's huge one; the king's soldiers are Greek (Seleucid), never Roman or medieval.",
+    "Keep it gentle for children. Never show anyone hurt, wounds, executions, fire burning books or people, or animals being sacrificed. Show danger through worried faces, soldiers in the distance, or what was left behind. Never use the words kill, blood, dead, attack, stab or torture.",
+    "Never show Yeshua's face: show him from behind or far away, with a soft warm glow. Never show God; show His presence only as light.",
+    "No words, letters, numbers or readable writing anywhere in the picture (scrolls and decrees show no readable writing).",
+    "At most four people with clearly visible faces in the front of the picture.",
+    "Do not repeat the composition of the scenes on the pages next to this one."
+  ],
+  "cast": {
+    "judea": "SETTING: the land of Israel about 165 BC. Rocky hills with terraces of olive trees and grapevines, flat-roofed stone houses. Judean people wear belted knee-length or ankle-length tunics of wool or linen in cream, brown, rust red and indigo, with a large rectangular wool mantle over the shoulders and leather sandals; the men have beards; the women draw the mantle over their hair.",
+    "temple": "THE TEMPLE: the modest Second Temple in Jerusalem before King Herod. A plain rectangular sanctuary of pale cut stone with tall wooden doors and a hanging curtain, a walled stone courtyard, and a large square altar of rough uncut stones with a ramp. It stands on a hill above the small city. It is NOT a huge marble complex.",
+    "lampstand": "THE LAMPSTAND: the golden Temple lampstand with exactly SEVEN branches, each topped with a small oil lamp and a little flame. No candles.",
+    "antiochus": "KING ANTIOCHUS: a Greek king about 40 years old, clean-shaven, short curly brown hair, proud raised chin, haughty but not monstrous. He wears a white ribbon diadem tied around his head, a purple cloak pinned at one shoulder, and a white tunic trimmed with gold.",
+    "soldiers": "THE KING'S SOLDIERS: Greek soldiers with bronze helmets with cheek guards, white linen armor over short red tunics, small round bronze shields and very long spears held upright. Stern but not frightening. Not Roman, not medieval.",
+    "mattathias": "MATTATHIAS: an elderly Jewish priest about 70, long white beard, kind deep-set brown eyes, cream wool tunic with a thin brown stripe, a large rust-red wool mantle, a simple cream head covering, a wooden walking staff.",
+    "judah": "JUDAH THE MACCABEE: a strong, broad-shouldered Jewish man about 35, short dark curly beard, brave warm brown eyes, cream tunic with a red stripe, a deep red wool mantle, a simple bronze helmet and a small round shield.",
+    "brothers": "JUDAH'S FOUR BROTHERS: bearded Judean men aged 30 to 45 in plain belted tunics of brown, oatmeal, ochre and gray with green, indigo and brown mantles.",
+    "priests": "THE PRIESTS: Jewish priests in long white linen tunics, white woven sashes and simple white linen turbans, barefoot.",
+    "family": "A JUDEAN FAMILY: a father in an oatmeal tunic and brown mantle, a mother in a rust-red tunic with an indigo mantle over her hair, a girl about 7 and a boy about 10 in simple belted tunics.",
+    "modern": "A MODERN FAMILY TODAY: a warm, cozy home at night in the present day; grandparents, parents, a girl about 7 and a boy about 10 in everyday modern clothes."
+  },
+  "links": {
+    "bible": {
+      "id": 314,
+      "abbr": "TLV"
+    },
+    "apocrypha": {
+      "id": 3523,
+      "abbr": "NRSVUE"
+    }
+  },
+  "sources": [
+    {
+      "label": "1 Maccabees",
+      "url": "https://www.bible.com/bible/3523/1MA.1.NRSVUE"
+    },
+    {
+      "label": "2 Maccabees",
+      "url": "https://www.bible.com/bible/3523/2MA.1.NRSVUE"
+    },
+    {
+      "label": "Daniel",
+      "url": "https://www.bible.com/bible/314/DAN.8.TLV"
+    },
+    {
+      "label": "John 10",
+      "url": "https://www.bible.com/bible/314/JHN.10.TLV"
+    }
+  ],
+  "glossary": [
+    {
+      "term": "Shabbat",
+      "definition": "The Sabbath: the seventh day of the week, a day of rest and worship that God gave His people."
+    },
+    {
+      "term": "Passover",
+      "definition": "The spring festival that remembers how God brought the people of Israel out of slavery in Egypt."
+    },
+    {
+      "term": "matza",
+      "definition": "Flat bread made without yeast, eaten at Passover."
+    },
+    {
+      "term": "Temple",
+      "definition": "God's holy house in Jerusalem, where the priests served and the people came to worship."
+    },
+    {
+      "term": "subjects",
+      "definition": "The people a king rules over."
+    },
+    {
+      "term": "abolished",
+      "definition": "Ended by law; not allowed any more."
+    },
+    {
+      "term": "idol",
+      "definition": "A statue of a false god that people bow down to."
+    },
+    {
+      "term": "altars",
+      "definition": "Tables of stone where offerings are given. God's Temple had one altar for the God of Israel."
+    },
+    {
+      "term": "altar",
+      "definition": "A table of stone where offerings are given to God."
+    },
+    {
+      "term": "Revolt",
+      "definition": "When people rise up and fight against a ruler."
+    },
+    {
+      "term": "sanctuary",
+      "definition": "The holy building at the heart of the Temple."
+    },
+    {
+      "term": "profaned",
+      "definition": "Treated as if it were not holy; made unclean."
+    },
+    {
+      "term": "defiled",
+      "definition": "Made unclean and unfit for worshiping God."
+    },
+    {
+      "term": "sacred vessels",
+      "definition": "The holy bowls, cups and tools used for worship in the Temple."
+    },
+    {
+      "term": "Kislev",
+      "definition": "A month in the Hebrew calendar that falls in November or December."
+    },
+    {
+      "term": "rededication",
+      "definition": "Giving something back to God again, with prayer and celebration."
+    },
+    {
+      "term": "hanukkiyah",
+      "definition": "The Hanukkah menorah. It holds nine candles: one for each of the eight nights and one helper candle to light the others."
+    },
+    {
+      "term": "latkes",
+      "definition": "Potato pancakes fried in oil."
+    },
+    {
+      "term": "dreidel",
+      "definition": "A four-sided spinning top with a Hebrew letter on each side."
+    }
+  ],
+  "pages": [
+    {
+      "number": 0,
+      "title": "Cover",
+      "text": [],
+      "image": {
+        "file": "images/p00.jpg",
+        "alt": "Judah the Maccabee and his family look up at the glowing Temple on its hill at dusk.",
+        "cast": [
+          "judea",
+          "temple",
+          "lampstand",
+          "judah",
+          "brothers",
+          "family"
+        ],
+        "prompt": "A book cover picture with no title lettering. Dusk in winter. On its hill stands the Temple, its open doors glowing with the warm light of the golden lampstand inside. In the foreground, seen from behind and to the side, Judah and his brothers and the Judean family with palm branches walk up the road toward it, looking up with joy. The top third of the picture is soft, empty evening sky."
+      }
+    },
+    {
+      "number": 1,
+      "title": "The Promised Land",
+      "text": [
+        "Long, long ago, before your parents, before your grandparents’ and even before your grandparents’ grandparents’ grandparents were alive, the Jewish people lived joyfully and at peace in the land of Israel - the land that God had promised to Father Abraham, then to his son, Isaac, then to his son, Jacob and eventually God raised up King David, a man after His own heart."
+      ],
+      "references": [],
+      "image": {
+        "file": "images/p01-85499b.jpg",
+        "alt": "Sunlit hills of Israel with olive terraces and a peaceful village, while soft cloud vignettes show Abraham under the stars and young King David with his harp.",
+        "cast": [],
+        "prompt": "A wide, peaceful landscape of the land of Israel in early morning light: rolling rocky hills with terraces of olive trees and grapevines, a small village of flat-roofed stone houses, and a shepherd boy leading sheep along a winding path in the distance. Floating above the hills like soft clouds are gentle vignettes. In one, Abraham, an old bearded man in a simple wool robe beside a goat-hair tent, gazes up at a sky full of stars. In another, Isaac and Jacob stand among grazing flocks. In the last, young King David in a simple tunic and a plain gold circlet sits on a hillside playing a small wooden lyre. The mood is calm, joyful and timeless, glowing with golden light.",
+        "forText": "85499bf4"
+      },
+      "coloring": {
+        "file": "coloring/p01-85499b.png"
+      }
+    },
+    {
+      "number": 2,
+      "title": "A House for the Lord",
+      "text": [
+        "King David loved the Lord with all of his heart and he was instrumental in building a House to the Lord, a Temple, in the City of Jerusalem. People from all over the world would come to see this beautiful House where the Lord was pleased to see His people come together to worship and give thanksgiving and praise to Him."
+      ],
+      "references": [],
+      "image": {
+        "file": "images/p02-78a12c.jpg",
+        "alt": "King David stands on a sunny Jerusalem hilltop beside piles of cut stone and cedar beams as workers and faraway travelers arrive.",
+        "cast": [],
+        "prompt": "On a sunny hilltop above the small city of Jerusalem, King David, now a grown man with a graying beard, a simple gold circlet and a blue mantle, stands beside neat stacks of pale cut stones and long cedar beams. With one hand on his heart and the other lifted toward the open sky, he gazes upward with joy. A soft beam of golden light streams down from the clouds onto the hilltop. Nearby, two workers in plain tunics carry a cedar beam on their shoulders, and a stonemason rests his hands on a smooth block. Far off along a winding road, tiny travelers from distant lands arrive with camels and donkeys. Rooftops of flat stone houses lie below. The mood is hopeful, warm and full of praise.",
+        "forText": "78a12c78"
+      },
+      "coloring": {
+        "file": "coloring/p02-78a12c.png"
+      }
+    },
+    {
+      "number": 3,
+      "title": "God's People",
+      "text": [
+        "Like you and I live our lives today, the Jewish people back then tried to live their lives according to the customs and traditions of the Bible. Like us, they celebrated Shabbat every week going to the Temple to sing and give praise to the Lord."
+      ],
+      "references": [
+        "Exodus 20:8–11",
+        "Deuteronomy 6:4–9"
+      ],
+      "image": {
+        "file": "images/p02.jpg",
+        "alt": "A Judean family sits around a low table at sunset with oil lamps, bread and an open scroll.",
+        "cast": [
+          "judea",
+          "family"
+        ],
+        "prompt": "Inside a simple stone house at sunset, the Judean family sits together around a low wooden table set for the Sabbath evening meal: two small clay oil lamps burning, flat round bread, a cup, a bowl of olives. The father holds an open scroll and the children listen with happy faces. Warm golden light.",
+        "forText": "30e4820c"
+      },
+      "coloring": {
+        "file": "coloring/p02.png"
+      }
+    },
+    {
+      "number": 4,
+      "title": "Stories We Love",
+      "text": [
+        "They studied the stories of the Bible; the creation of Adam and Eve and of all the animals in the beautiful garden of Eden, the miraculous story of Moses leading the Israelites from slavery in Egypt to freedom in their Promised Land, of the Lord shutting the mouths of the lions when Daniel was thrown into the lion’s den, and of brave, young David defeating the mighty giant Goliath with only his slingshot and the five shiny stones he had collected from the riverbed. All of these stories and many more, the people of Israel celebrated year-round."
+      ],
+      "references": [],
+      "image": {
+        "file": "images/p04-8d664c.jpg",
+        "alt": "A Judean mother tells Bible stories to her two children on a rooftop, while dreamy cloud scenes of Eden, Moses, Daniel and David float above.",
+        "cast": [
+          "family",
+          "judea"
+        ],
+        "prompt": "On the flat stone rooftop of their house in the late afternoon, the mother from the Judean family sits on a woven mat with a rolled scroll open on her lap, its lines soft and unreadable. The girl leans against her shoulder and the boy lies on his tummy, chin in his hands, both gazing upward in wonder. Above them, small dreamy vignettes float like soft golden clouds: Adam and Eve, modestly hidden among leafy branches, in a garden with deer, birds and a gentle lion; Moses with his staff raised as the sea parts; Daniel sitting calmly beside sleepy lions in a beam of light; young David with his sling facing a towering giant far off. Olive terraces and rocky hills stretch behind under a peach-colored sky. The mood is cozy, curious and full of wonder.",
+        "forText": "8d664ca4"
+      },
+      "coloring": {
+        "file": "coloring/p04-8d664c.png"
+      }
+    },
+    {
+      "number": 5,
+      "title": "God's Holy Temple",
+      "text": [
+        "Most importantly, they loved to spend time with the Lord and talk and pray with Him every single day. They were even able to travel by foot to worship Him in His Holy Temple, in the city of Jerusalem. This Temple was the Holiest of holy places, it’s the center of our faith and the place where they would go to celebrate and honor the Lord God of the Bible."
+      ],
+      "references": [
+        "Deuteronomy 16:16",
+        "Psalm 122"
+      ],
+      "image": {
+        "file": "images/p03.jpg",
+        "alt": "Families walk up a hill road toward the Temple in Jerusalem, singing.",
+        "cast": [
+          "judea",
+          "temple",
+          "family"
+        ],
+        "prompt": "Seen from behind and to the side, the Judean family walks up a winding road through olive trees with other pilgrims carrying baskets of fruit. Ahead of them on its hill stands the Temple, pale stone glowing in the morning sun, a thin line of smoke rising from the altar. The people are singing and pointing joyfully.",
+        "forText": "a7ff9020"
+      },
+      "coloring": {
+        "file": "coloring/p03.png"
+      }
+    },
+    {
+      "number": 6,
+      "title": "A Harsh New King",
+      "text": [
+        "But there came a time when the Jewish people were under the rule of a very wicked king named Antiochus. He was a harsh ruler. He was not from the land of Israel and he didn’t care about the God of the Bible. He was very determined to make everyone in his new kingdom act like the Greeks, the people from his country from another land. He believed this would make his growing empire even stronger."
+      ],
+      "references": [
+        "1 Maccabees 1:10",
+        "Daniel 8:23–25"
+      ],
+      "image": {
+        "file": "images/p06-b63b2f.jpg",
+        "alt": "King Antiochus stands proudly in a Greek city square full of statues as his soldiers march out the gate toward faraway lands.",
+        "cast": [
+          "antiochus",
+          "soldiers"
+        ],
+        "prompt": "King Antiochus stands at the top of wide marble steps in a sunny Greek city square, chin raised, one hand resting on his hip as he watches his orders carried out. Around the square stand a round open-air theater, a columned building with a red tile roof, and a few tall white statues on pedestals in the distance. Every statue is completely covered: wrapped in heavy plain cloth robes tied with cord from the neck all the way down to the feet, with no bare chest, shoulders, arms or legs showing on any statue. Below him, workers load wooden crates, rolled cloth bundles and painted Greek vases onto ox carts. A column of his soldiers, long spears upright, marches out through a stone city gate onto a dusty road winding toward distant lands. Ordinary people in the square glance at one another uneasily. The light is bright and hard, with long sharp shadows, and the mood is proud, busy and a little cold.",
+        "forText": "3da52a54"
+      },
+      "coloring": {
+        "file": "coloring/p06-b63b2f.png"
+      }
+    },
+    {
+      "number": 7,
+      "title": "Not Free to Pray",
+      "text": [
+        "During this terrible time, King Antiochus counted the Jews in Israel among his subjects. He wanted to rule over Israel as his kingdom and to force everyone to follow his gods, his religion and his way of life. He wanted all the people of his land to live the way he lived and pray the way he prayed – according to Greek customs. He worshiped many many fake gods – and he would not let Israel and the Jewish people have freedom."
+      ],
+      "references": [
+        "1 Maccabees 1:41–43",
+        "Daniel 11:21"
+      ],
+      "image": {
+        "file": "images/p07-2b9ffe.jpg",
+        "alt": "In a Judean hill village, the king's soldiers set up a Greek statue while a worried family watches from their doorway.",
+        "cast": [
+          "judea",
+          "soldiers",
+          "family"
+        ],
+        "prompt": "In a small Judean village among terraced olive hills, the king's soldiers haul a white marble statue of a Greek god, fully robed in long draped cloth from neck to feet, on a wooden cart into the village square and raise it onto a stone pedestal by the well. Seen mostly from behind, one soldier points his long spear toward the statue, as if telling the villagers to bow. In the foreground, the Judean family stands in the doorway of their flat-roofed stone house. The father puts a protective arm around the boy and girl, and the mother draws her mantle close. Their faces are worried and sad. Other villagers turn quietly away. Late afternoon light is soft and golden on the hills, but a long cool shadow from the statue falls across the square. The mood is uneasy and hushed.",
+        "forText": "371b1184"
+      },
+      "coloring": {
+        "file": "coloring/p07-2b9ffe.png"
+      }
+    },
+    {
+      "number": 8,
+      "title": "One Stroke of a Pen",
+      "text": [
+        "King Antiochus wrote letters to his entire kingdom that all should be one people and that everyone should give up their faith. He wanted the Jewish people to forget God’s laws and only do as his new laws commanded. He made it illegal to practice their faith – even punishable by death if they disobeyed. With one stroke of his pen, he abolished everything God had commanded. All the nations accepted the command of the king. Many even from Israel obeyed him and adopted his new religion; they even sacrificed pigs to his fake idols and profaned the Sabbath."
+      ],
+      "references": [],
+      "image": {
+        "file": "images/p08-be443e.jpg",
+        "alt": "King Antiochus presses his seal onto a blank scroll in his palace while scribes roll letters and riders gallop off through a window.",
+        "cast": [
+          "antiochus",
+          "soldiers"
+        ],
+        "prompt": "Inside a lamp-lit Greek palace hall, King Antiochus sits at a wide cedar table, pressing his signet ring into a blob of red wax on an unrolled scroll. A reed pen and ink pot rest beside him. The scroll shows only faint blank lines, with no readable writing. Two young scribes in plain tunics roll finished scrolls and tie them with cord, stacking them in a woven basket. Near the doorway, one of the king's soldiers waits to carry the basket away. Through a tall arched window behind the king, tiny messengers on horseback gallop out along a road toward far hills at dusk. Warm oil-lamp light glows on the king's proud face, while deep shadows gather in the corners. The mood is quiet, serious and heavy.",
+        "forText": "d82b7032"
+      },
+      "coloring": {
+        "file": "coloring/p08-be443e.png"
+      }
+    },
+    {
+      "number": 9,
+      "title": "The Temple Is Robbed",
+      "text": [
+        "Any books of the Bible that the King and his soldiers found were swiftly torn to pieces and burned with fire. Anyone found possessing these books or anyone who adhered to God’s law was immediately condemned to death by decree of the king. Then King Antiochus arrogantly marched into God’s Holy House. He stole away the golden altar, the golden lampstand for light, and all its utensils. He tore down the curtains, the crowns, and the gold decorations on the front of the Temple; he stripped it all off."
+      ],
+      "references": [],
+      "image": {
+        "file": "images/p09-b64275.jpg",
+        "alt": "King Antiochus strides proudly through the Temple courtyard while his soldiers carry away the golden lampstand and the torn curtain as priests watch sadly.",
+        "cast": [
+          "temple",
+          "lampstand",
+          "antiochus",
+          "soldiers",
+          "priests"
+        ],
+        "prompt": "In the stone courtyard of the Temple, King Antiochus strides proudly across the pale paving with his chin raised, one hand sweeping toward the open wooden doors of the sanctuary. Behind him, two of the king's soldiers carry the golden lampstand down the steps between them, its seven lamps dark and empty. Another soldier drags the long hanging curtain out through the doorway, and a fourth carries a basket heaped with gold vessels and small gold ornaments pried from the front of the sanctuary. Along the far courtyard wall, a few of the priests stand close together in the background, hands pressed to their hearts, watching with sad, quiet faces. Gray winter clouds dim the sky, and a pale, cool light falls over the bare sanctuary front. The mood is sorrowful and still.",
+        "forText": "b642753e"
+      },
+      "coloring": {
+        "file": "coloring/p09-b64275.png"
+      }
+    },
+    {
+      "number": 10,
+      "title": "An Idol in God's House",
+      "text": [
+        "He took the silver and the gold and all the costly vessels; he took also the hidden treasures that he found. Taking them all, he went and stored them in his own land. He shed much blood and spoke with great arrogance. Then he erected a ginormous Greek idol of Zeus right there in the middle of God’s Temple in the Holy City of Jerusalem. This evil king had turned God’s Temple into a place that became unholy and uninhabitable."
+      ],
+      "references": [],
+      "image": {
+        "file": "images/p10-77fe25.jpg",
+        "alt": "A Judean family on a rooftop sadly watches a huge Greek statue loom over the Temple while soldiers' carts carry treasure away.",
+        "cast": [
+          "judea",
+          "temple",
+          "soldiers",
+          "family"
+        ],
+        "prompt": "At dusk, a Judean family stands on the flat roof of their stone house at the edge of Jerusalem, looking across toward the Temple on its hill. Above the Temple's courtyard wall now rises a huge pale marble Greek statue of a bearded god, fully robed in draped cloth from neck to feet, far taller than the modest sanctuary beside it, casting a long cold shadow. The father holds the boy's shoulder, the mother draws the girl close, and their faces are quiet and sad. Down below, on a winding road leading out of the city toward far hills, a long line of ox carts piled with covered chests and gleaming silver and gold vessels rolls away, guarded by small figures of the king's soldiers with tall spears. The sky fades from gray to dim violet, and the mood is lonely and sorrowful.",
+        "forText": "77fe254e"
+      },
+      "coloring": {
+        "file": "coloring/p10-77fe25.png"
+      }
+    },
+    {
+      "number": 11,
+      "title": "We Will Not Bow",
+      "text": [
+        "The Jews were very upset by all of these changes. They were afraid for their lives, and many felt forced to follow the king’s orders. But one group of brave souls decided that they would not submit to the evil king; they would not worship his fake gods or give up reading their Bible every day or stop living their lives according to what God’s Word said. They were known as the Maccabees."
+      ],
+      "references": [
+        "1 Maccabees 2:19–22",
+        "Daniel 11:32"
+      ],
+      "image": {
+        "file": "images/p11-52b94e.jpg",
+        "alt": "In a village square, Mattathias holds a scroll to his chest and turns from a Greek idol while worried villagers and soldiers stand nearby.",
+        "cast": [
+          "judea",
+          "mattathias",
+          "judah",
+          "brothers",
+          "soldiers"
+        ],
+        "prompt": "In the small stone square of a Judean hill village, a pale Greek statue fully draped in cloth from neck to feet on a little stone pedestal stands in the middle distance, guarded by two of the king's soldiers holding tall spears upright. A few villagers shuffle toward it with bowed heads and worried faces, small in the background. In the foreground, Mattathias stands firm with his wooden staff in one hand and a rolled scroll hugged close to his chest, turning his back on the statue. Judah stands at his side, chin lifted, one hand resting on his shield. Behind them, Judah's four brothers gather, seen from behind and in profile, turning away with their father. Gray clouds hang over the village, but one warm beam of sunlight falls on Mattathias and his sons. The mood is tense yet quietly brave.",
+        "forText": "3eaff785"
+      },
+      "coloring": {
+        "file": "coloring/p11-52b94e.png"
+      }
+    },
+    {
+      "number": 12,
+      "title": "Judah the Hammer",
+      "text": [
+        "The Maccabees were first led by a man named Mattathias, and later by his son Judah. Judah was the most famous leader and he was 1st called “the Maccabee”. Do you know what Maccabee means? It means the Hammer! Judah the “Maccabee” had been a mighty warrior since his youth and was indeed a very brave and skilled military leader. He and his brothers led the Jewish army against the evil king’s powerful forces."
+      ],
+      "references": [
+        "1 Maccabees 2:66",
+        "1 Maccabees 3:1–9"
+      ],
+      "image": {
+        "file": "images/p12-3d4399.jpg",
+        "alt": "Old Mattathias blesses his son Judah under an olive tree as Judah's brothers and a small band of Judean men wait nearby.",
+        "cast": [
+          "judea",
+          "mattathias",
+          "judah",
+          "brothers"
+        ],
+        "prompt": "On a terraced Judean hillside in golden late-afternoon light, old Mattathias sits on a flat stone beneath a gnarled olive tree, resting both hands gently on the head of Judah, who kneels before him with his round shield at his side and a sturdy iron hammer tucked in his belt. Mattathias's face is tender and proud; Judah's eyes are lifted, brave and ready. A few steps behind, Judah's four brothers stand watching, two in profile and two seen from behind, their mantles stirred by the wind. Farther down the slope, a small band of Judean men with shields and staffs waits in the long shadows, tiny figures looking up. Warm sunlight spills across the hills, and the mood is hopeful, solemn and courageous.",
+        "forText": "9dec0364"
+      },
+      "coloring": {
+        "file": "coloring/p12-3d4399.png"
+      }
+    },
+    {
+      "number": 13,
+      "title": "Small but Brave",
+      "text": [
+        "This small, faithful group had decided that they would not give up their faith. They chose to fight for their God and to fight for their freedom. This fight is known as the Maccabean Revolt. The Maccabees were ALWAYS outnumbered by the king’s huge army. They may have been small in number but they were fierce in their faith in the Lord and used clever tactics and fought with great courage."
+      ],
+      "references": [
+        "1 Maccabees 3:16–19",
+        "2 Maccabees 5:27",
+        "1 Maccabees 4:6"
+      ],
+      "image": {
+        "file": "images/p13-b4b5f8.jpg",
+        "alt": "Judah and his brothers hide behind boulders above a misty ravine as a long column of the king's soldiers approaches far below.",
+        "cast": [
+          "judea",
+          "judah",
+          "brothers",
+          "soldiers"
+        ],
+        "prompt": "Early morning mist fills a narrow, winding ravine between steep rocky Judean hills dotted with olive trees. Up close in the foreground, Judah crouches behind a large boulder, one finger raised to his lips, his other hand signaling to his brothers. Judah's four brothers and a handful of Judean men hide among the rocks and bushes on both slopes, two brothers' faces visible, alert and determined, the others seen from behind. Far below and small in the distance, a very long column of the king's soldiers marches into the ravine, their tall spears bristling upright like a forest. The hidden band is tiny compared with the endless army, yet they wait calmly with shields ready. Cool blue-gray light with a first touch of gold on the ridge; the mood is quiet, clever and courageous. No fighting is shown.",
+        "forText": "d50c2695"
+      },
+      "coloring": {
+        "file": "coloring/p13-b4b5f8.png"
+      }
+    },
+    {
+      "number": 14,
+      "title": "Safe in the Caves",
+      "text": [
+        "Oftentimes they lived in the caves in the forests to protect and keep safe their families and their livestock. They even forged their own weapons and trained in hiding. They always prayed to the Lord, the God of Heaven, to be with them. And, the Lord heard their cry and He answered their prayers and with His help, this small group of faithful believers won many surprising victories."
+      ],
+      "references": [
+        "1 Maccabees 4:8–11",
+        "1 Maccabees 4:24–25"
+      ],
+      "image": {
+        "file": "images/p14-f1ec86.jpg",
+        "alt": "Judah prays at a forest cave mouth while a family tends goats, one brother forges at an anvil, and young men train nearby.",
+        "cast": [
+          "judea",
+          "judah",
+          "brothers",
+          "family"
+        ],
+        "prompt": "Evening at the wide mouth of a rocky cave hidden among tall oak and pine trees on a Judean hillside. In front of the cave, Judah stands with both hands lifted toward the sky in prayer, a soft golden beam of light falling through the treetops onto him. Inside the cave, warm oil-lamp light glows: the Judean family sits together, the girl hugging a little lamb and the boy feeding a goat, with a few sheep resting nearby. To one side, one of Judah's brothers, seen in profile, shapes a spear tip on a small stone anvil beside a glowing forge. Among the trees in the background, small figures of young men practice with wooden staffs and round shields. The mood is cozy, hidden, safe and full of quiet faith.",
+        "forText": "80184630"
+      },
+      "coloring": {
+        "file": "coloring/p14-f1ec86.png"
+      }
+    },
+    {
+      "number": 15,
+      "title": "Back to Jerusalem",
+      "text": [
+        "After 3 very long years, these victories finally helped the Maccabees take back control of Jerusalem and take back God’s Holy Temple. But when they walked through the courtyard leading up to the Temple, they were heartbroken to discover that King Antiochus had left God’s Holy House damaged and neglected, the altar profaned, and the gates burned. Weeds and wild shrubs had sprung up everywhere, thick as a thicket So, they immediately got to work cleaning and purifying everything."
+      ],
+      "references": [
+        "1 Maccabees 4:36–40"
+      ],
+      "image": {
+        "file": "images/p12.jpg",
+        "alt": "Judah and his men stand sadly at the Temple gate, looking at weeds and broken doors.",
+        "cast": [
+          "temple",
+          "judah",
+          "brothers"
+        ],
+        "prompt": "Judah and his brothers stand in the gateway of the Temple courtyard, looking in with sad faces. Tall weeds and bushes grow between the courtyard stones, the wooden gates are scorched and broken, and the statue of the Greek god, fully draped in cloth from neck to feet, still stands in the middle. One brother covers his face with his hand; Judah kneels and touches the ground. Gray-green colors with one ray of light.",
+        "forText": "7d4962f0"
+      },
+      "coloring": {
+        "file": "coloring/p12.png"
+      }
+    },
+    {
+      "number": 16,
+      "title": "Cleaning God's House",
+      "text": [
+        "They removed all the foreign idols the king had set up. They tore down that defiled altar and stored its stones away from the Holy place. They built to the Lord a new altar of special stones according to what the Bible commands, and they replaced all of the sacred vessels and furnishings such as the golden lampstand and the special table it sat on. They lovingly cleansed every inch of that Temple! And finally, they were able to resume proper sacrifices of thanksgiving to their God, once again."
+      ],
+      "references": [
+        "1 Maccabees 4:41–51"
+      ],
+      "image": {
+        "file": "images/p16-0167a5.jpg",
+        "alt": "Judah, priests and a family clean the Temple courtyard, carry out the idol, build a new stone altar and polish the lampstand.",
+        "cast": [
+          "temple",
+          "lampstand",
+          "judah",
+          "priests",
+          "family"
+        ],
+        "prompt": "Bright morning sun in the courtyard of the Temple, full of joyful, busy work. In the front, Judah carries a rough uncut stone toward the new square altar the priests are building. Beside him, the boy and girl of the Judean family carry a basket of pulled weeds, while their father and mother scrub the pale paving stones with water and brushes. In the middle distance, small figures seen from behind carry the old toppled statue out through the gate, hidden completely inside a sack of plain cloth tied with rope, so no part of it shows, and others stack the stones of the old altar neatly in a far corner. Through the wide-open Temple doors, the whole golden lampstand stands in the middle of the doorway, fully in view and not cut off by the door frame: one straight center stem with three curved branches on each side, seven small oil lamps with seven little flames in one even row. A priest stands beside it, not in front of it, polishing its base, next to its little golden table. Glittering water, fresh light and hopeful smiles fill the morning.",
+        "forText": "ebdac005"
+      },
+      "coloring": {
+        "file": "coloring/p16-0167a5.png"
+      }
+    },
+    {
+      "number": 17,
+      "title": "Hanukkah Means Dedication",
+      "text": [
+        "And on the 25th day of the month of Kislev, the exact same day it had been profaned just 3 years prior, the Maccabees held a glorious rededication ceremony. Judah Maccabee and all the assembly of Israel determined that every year at that season the days of dedication should be observed with joy and gladness for eight days. The word “Hanukkah” means “dedication,” and comes from the moment when the Temple was triumphantly returned to the Jewish people and rededicated back to God."
+      ],
+      "references": [
+        "1 Maccabees 4:52–59",
+        "2 Maccabees 10:5–8",
+        "John 10:22–23"
+      ],
+      "image": {
+        "file": "images/p14.jpg",
+        "alt": "The golden lampstand glows in the Temple while the people celebrate with music and branches.",
+        "cast": [
+          "temple",
+          "lampstand",
+          "priests",
+          "judah",
+          "family"
+        ],
+        "prompt": "Twilight in winter at the clean, restored Temple. Through the open doors the golden lampstand glows with seven small flames. In the courtyard the priests blow silver trumpets, musicians play harps and cymbals, and joyful families wave leafy palm branches and dance. Judah lifts his hands in thanks. Smoke rises from the new altar. Bright, festive, worshipful.",
+        "forText": "1bc684c4"
+      },
+      "coloring": {
+        "file": "coloring/p14.png"
+      }
+    },
+    {
+      "number": 18,
+      "title": "Yeshua at the Temple",
+      "text": [
+        "When Yeshua was here on earth, did you know that He too celebrated Hanukkah? The Bible tells us that when the time came for Hanukkah; it was winter in Jerusalem and Yeshua was walking around there in the Temple. Did you know that Yeshua also told us in His Word that He is “The Light of the World”. Today, we light eight candles on the hanukkiyah (one candle the first night, two the second night, and so on). Our celebration of Hanukkah lasts eight days, too, in honor of the great victories and the miracles God gave to our people so many years ago."
+      ],
+      "references": [
+        "John 8:12",
+        "John 10:22–30"
+      ],
+      "image": {
+        "file": "images/p18-e14ee1.jpg",
+        "alt": "In wintry Jerusalem, Yeshua, seen from behind with a soft warm glow, walks along a columned Temple porch among people in mantles.",
+        "cast": [],
+        "prompt": "A cold winter afternoon in Jerusalem around AD 30. Under a pale gray sky, a long covered porch of tall stone columns runs along the great Temple courtyard, Solomon's Porch, its paving dusted with light frost. Yeshua walks slowly down the middle of the colonnade, seen only from behind, wrapped in a plain wool mantle, surrounded by a soft warm golden glow that spills gently across the cold stones. Small groups of Judean people in heavy mantles stand between the columns, turning toward Him with curious, hopeful faces; a father holds a small boy's hand. Beyond the porch, little oil lamps flicker in the windows of the stone city below. The mood is quiet, wintry and peaceful, with warm light pushing back the gray chill.",
+        "forText": "aa96216b"
+      },
+      "coloring": {
+        "file": "coloring/p18-e14ee1.png"
+      }
+    },
+    {
+      "number": 19,
+      "title": "A Great Miracle",
+      "text": [
+        "When we spin the dreidel, the letters on the four sides remind us “Nes Gadol Haya Sham,” “A great miracle happened there.” But the most important message of all is: Yeshua is the Light of the World - the Greatest Maccabee of all time! He is our Leader and we must rise up in the face of evil, carrying forth His Light in our lives, fighting, like those Maccabees, to keep the Light of Yeshua burning for all time."
+      ],
+      "references": [],
+      "image": {
+        "file": "images/p19-780fe7.jpg",
+        "alt": "Two children spin a plain wooden top on a kitchen table while a Hanukkah menorah (hanukkiyah) with nine lights, eight in a row plus a raised shamash, all lit, glows warmly in a dark winter window.",
+        "cast": [
+          "modern"
+        ],
+        "prompt": "Night in the modern family's cozy kitchen. Close to the table, a small wooden spinning top with plain, unmarked sides whirls in a blur on the wooden tabletop, surrounded by a few gold-wrapped chocolate coins. The girl and the boy lean in on their elbows, eyes wide and delighted, while the mother kneels beside them, smiling. Behind them, on a deep window ledge, a Hanukkah menorah (hanukkiyah) with nine lights, eight in a row plus a raised shamash, burns with all nine lights lit. Its golden light fills the room and spills out through the glass onto the dark, snowy street, where neighboring windows begin to glow too, as if the light is gently pushing the darkness back. Mood: joyful, warm, hopeful.",
+        "forText": "6136f64f"
+      },
+      "coloring": {
+        "file": "coloring/p19-780fe7.png"
+      }
+    },
+    {
+      "number": 20,
+      "title": "Remembering the Story",
+      "text": [],
+      "questions": [
+        "What does Maccabee mean?",
+        "For how many years did the Maccabbees have to fight to defend their faith?",
+        "For how many nights do we celebrate Hanukkah?",
+        "What does Hanukkah mean?",
+        "What do the 4 letters on the sides of the dreidel remind us?"
+      ],
+      "references": [],
+      "image": {
+        "file": "images/p20-cb03dd.jpg",
+        "alt": "A grandfather and two children sit on a rug with a storybook as dreamy clouds show Judah, the rededicated Temple and its lampstand.",
+        "cast": [
+          "modern",
+          "judah",
+          "temple",
+          "lampstand"
+        ],
+        "prompt": "Night in the modern family's cozy living room. The grandfather sits cross-legged on a soft rug with the girl and the boy snuggled on either side, an open storybook with blank pages across his lap. The boy raises his hand eagerly to answer a question; the girl counts on her fingers, smiling. Above them, soft clouds drift like daydreams: in one, Judah stands proudly beside a small forge, holding up a sturdy blacksmith's hammer; in another, the Temple gleams on its hill as tiny far-off figures carry in the glowing lampstand. A small wooden spinning top with plain, unmarked sides rests by the boy's knee. Warm lamplight fills the room, and the mood is playful, curious and proud.",
+        "forText": "4095e564"
+      },
+      "coloring": {
+        "file": "coloring/p20-cb03dd.png"
+      }
+    }
+  ]
+}

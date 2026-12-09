@@ -1,0 +1,247 @@
+// Frozen ports of the hosted family-book API. Every other module builds against these names.
+// Existing members keep their names and shapes; new members may be added. No runtime import of src/ (type-only, via the project reference).
+
+export type {
+  RunRequest,
+  OrderView,
+  ShareView,
+  EstimateView,
+  RunView,
+  RunCurrent,
+  WizardStep,
+  ApiError,
+} from "../../src/create/api-types.js";
+
+import type { RunRequest, RunCurrent } from "../../src/create/api-types.js";
+import type { SupportStatus } from "../../src/create/api-types.js";
+export type { EmailSender } from "./email/ports.js";
+
+/** The signed-in user. */
+export interface Principal {
+  userId: string;
+  email: string | null;
+}
+
+/** A transport-neutral request: the Functions adapter and the tests both build one. */
+export interface CoreRequest {
+  method: string;
+  path: string;
+  query: Record<string, string>;
+  headers: Record<string, string>;
+  body: Uint8Array | null;
+  remoteHost: string;
+}
+
+export interface CoreResponse {
+  status: number;
+  headers: Record<string, string>;
+  body: Uint8Array | string | null;
+}
+
+/** The family document; its shape is validated by validateFamily (scripts/family/order.mjs). */
+export interface FamilyDoc {
+  people: unknown[];
+  titleLine?: string;
+  dedication?: string;
+}
+
+export interface RunRecord {
+  state: "idle" | "running" | "stopped" | "done" | "failed";
+  /** The pipeline's state.json status, e.g. "stopped: spend cap". */
+  status: string | null;
+  until: string | null;
+  startedAt: string | null;
+  finishedAt: string | null;
+  redoPages: number[] | null;
+  capUsd: number | null;
+  spentUsd: number;
+  error: string | null;
+  instanceId: string | null;
+  /** The item the run is working on now; absent or null = none. */
+  current?: RunCurrent | null;
+}
+
+export interface OrderRecord {
+  id: string;
+  ownerId: string;
+  createdAt: string;
+  updatedAt: string;
+  step: string;
+  consent: { adult: true; at: string };
+  family: FamilyDoc | null;
+  descriptions: Record<string, string>;
+  run: RunRecord;
+  sheetRedos: Record<string, number>;
+  pageRedos: Record<string, number>;
+  /** The read-only share link (token in plaintext); absent or null when none exists. Deleting the order deletes it. */
+  share?: { token: string; createdAt: string } | null;
+  etag?: string;
+}
+
+export interface OrderStore {
+  create(o: OrderRecord): Promise<OrderRecord>;
+  get(id: string): Promise<OrderRecord | null>;
+  /** Optimistic: rejects with ConflictError when o.etag is stale. */
+  put(o: OrderRecord): Promise<OrderRecord>;
+  delete(id: string): Promise<void>;
+  /** Every order of one owner (any run state). */
+  listByOwner(ownerId: string): Promise<OrderRecord[]>;
+  /** The order whose `share.token` equals `token`, or null (unknown or revoked). Callers validate the token with SHARE_TOKEN first. */
+  findByShareToken(token: string): Promise<OrderRecord | null>;
+}
+
+export type FileArea = "photos" | "work" | "orders" | "pdf";
+
+export interface StoredFile {
+  path: string;
+  size: number;
+  modifiedAt: string;
+  contentType: string;
+}
+
+/** `path` is relative, `/`-separated, never absolute, never containing `..`. */
+export interface FileStore {
+  put(area: FileArea, orderId: string, path: string, bytes: Uint8Array, contentType: string): Promise<StoredFile>;
+  get(area: FileArea, orderId: string, path: string): Promise<{ file: StoredFile; bytes: Uint8Array } | null>;
+  list(area: FileArea, orderId: string, prefix?: string): Promise<StoredFile[]>;
+  delete(area: FileArea, orderId: string, path: string): Promise<void>;
+  deleteOrder(orderId: string): Promise<void>;
+}
+
+export interface CostEntry {
+  orderId: string;
+  at: string;
+  kind: "claude" | "image";
+  model: string | null;
+  inputTokens?: number;
+  outputTokens?: number;
+  images?: number;
+  latencyMs: number | null;
+  outcome: "ok" | "refused" | "error";
+  usd: number;
+}
+
+export interface CostLog {
+  add(e: CostEntry): Promise<void>;
+  listByOrder(orderId: string): Promise<CostEntry[]>;
+  /** Sum of `usd` over the given orders' entries; 0 for an empty list. */
+  sumByOrders(orderIds: string[]): Promise<number>;
+}
+
+/** No names, emails or photos. */
+export interface AuditEntry {
+  at: string;
+  action: string;
+  orderId: string | null;
+  userHash: string | null;
+  /** Support audits only: the thread id (never message text). */
+  threadId?: string | null;
+}
+
+export interface AuditLog {
+  add(e: AuditEntry): Promise<void>;
+}
+
+/** One signed-in person. `id` is the userId. Kept so the admin portal can list people and their spend. */
+export interface AccountRecord {
+  id: string;
+  email: string | null;
+  firstSeen: string;
+  lastSeen: string;
+  /** Every order the person ever made, including deleted ones (their spend still counts). */
+  orderIds: string[];
+  /** Replaces the global per-person allowance for this person; null = use the global one. */
+  capOverrideUsd: number | null;
+  etag?: string;
+}
+
+export interface AccountStore {
+  get(userId: string): Promise<AccountRecord | null>;
+  /** Creates when `a.etag` is absent, else an optimistic replace; ConflictError on a stale etag or a create that already exists. */
+  put(a: AccountRecord): Promise<AccountRecord>;
+  list(): Promise<AccountRecord[]>;
+}
+
+/** The single settings document (id "global"). */
+export interface SettingsRecord {
+  id: "global";
+  userCapUsd: number;
+  orderCapUsd: number;
+  /** Lower-cased emails (entries containing "@") or exact userIds. The owner (OWNER_EMAIL) is not stored here. */
+  admins: string[];
+  updatedAt: string;
+  updatedBy: string | null;
+  etag?: string;
+}
+
+export interface SettingsStore {
+  get(): Promise<SettingsRecord | null>;
+  /** Same create/replace rule as AccountStore.put. */
+  put(s: SettingsRecord): Promise<SettingsRecord>;
+}
+
+/** One message or internal note in a support thread. `authorId`/`authorEmail` are null for the customer's own messages. */
+export interface SupportEntryRecord {
+  id: string;
+  at: string;
+  kind: "customer" | "reply" | "note";
+  authorId: string | null;
+  authorEmail: string | null;
+  body: string;
+}
+
+/** One support conversation. `id` matches SUPPORT_THREAD_ID; partitioned by id. */
+export interface SupportThreadRecord {
+  id: string;
+  ownerId: string;
+  ownerEmail: string | null;
+  subject: string;
+  orderId: string | null;
+  status: SupportStatus;
+  createdAt: string;
+  updatedAt: string;
+  entries: SupportEntryRecord[];
+  customerReadAt: string | null;
+  adminReadAt: string | null;
+  assignee: string | null;
+  etag?: string;
+}
+
+export interface SupportStore {
+  /** Creates the thread; ConflictError when the id exists. */
+  create(t: SupportThreadRecord): Promise<SupportThreadRecord>;
+  get(id: string): Promise<SupportThreadRecord | null>;
+  /** Optimistic replace: ConflictError on a stale etag, NotFoundError when missing. */
+  put(t: SupportThreadRecord): Promise<SupportThreadRecord>;
+  listByOwner(ownerId: string): Promise<SupportThreadRecord[]>;
+  listAll(): Promise<SupportThreadRecord[]>;
+}
+
+export interface Stores {
+  orders: OrderStore;
+  files: FileStore;
+  costs: CostLog;
+  audit: AuditLog;
+  accounts: AccountStore;
+  settings: SettingsStore;
+  support: SupportStore;
+}
+
+export interface Workflow {
+  start(orderId: string, req: RunRequest): Promise<{ instanceId: string }>;
+  status(instanceId: string): Promise<"running" | "done" | "failed" | "unknown">;
+}
+
+export class ConflictError extends Error {
+  constructor(message = "conflict") {
+    super(message);
+    this.name = "ConflictError";
+  }
+}
+
+export class NotFoundError extends Error {
+  constructor(message = "not found") {
+    super(message);
+    this.name = "NotFoundError";
+  }
+}
