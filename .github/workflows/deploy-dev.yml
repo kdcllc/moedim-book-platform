@@ -134,6 +134,7 @@ jobs:
       backend_state_key: ${{ vars.TFSTATE_STORAGE_ACCOUNT != '' && 'tfstate.fbook.container-apps.dev' || '' }}
       confirm_destroy: false
       extra_var_args: -var=foundry_resource=${{ vars.FOUNDRY_RESOURCE }} -var=image_endpoint=${{ vars.IMAGE_ENDPOINT }} -var=image_tag=dev-${{ github.run_number }} -var=otp_tenant_id=${{ vars.OTP_TENANT_ID }} -var=otp_extension_app_id=${{ vars.OTP_EXTENSION_APP_ID }} -var=admin_owner=${{ vars.ADMIN_OWNER }} -var=site_url=${{ vars.SITE_URL }}
+    secrets: inherit
 
   site:
     name: Build and publish the dev site

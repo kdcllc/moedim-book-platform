@@ -11,8 +11,9 @@
 #
 # Public-repo safety: the offline job (fmt, init without backend, validate) has no secret and no deploy variable and
 # runs for every pull request. The online job runs only for push and workflow_dispatch, in the environment
-# (dev-plan for plan, dev for apply and destroy) that holds the Azure secrets: the callers pass none, and this job reads
-# them from the environment. Callers pass no secret at all.
+# (dev-plan for plan, dev for apply and destroy) that holds the Azure secrets. A called workflow sees environment
+# secrets only when its caller passes `secrets: inherit`, so the dispatch-only callers (terraform-dev-all, deploy-dev)
+# do; the per-stack callers also run on pull_request and pass none, so their dispatch runs cannot log in to Azure.
 #
 # Reads: environment secrets AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID (environments dev and dev-plan);
 # repository variables TFSTATE_RESOURCE_GROUP, TFSTATE_STORAGE_ACCOUNT, TFSTATE_CONTAINER and the Terraform values
