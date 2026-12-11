@@ -3,10 +3,10 @@
   "skills": {
     "agent-kit": {
       "source": "kdcllc/skills",
-      "commit": "9c83939650a50ab3473c270cf1067ebcd161dc7e",
+      "commit": "3daedf981b2212a5318d9970c77acd942fbfb94a",
       "sourceType": "github",
       "skillPath": "skills/agent-kit/SKILL.md",
-      "computedHash": "8d277ba1728573283bae7e410bce1fce3af0c5b98dd77adac0b694ada2844d53"
+      "computedHash": "6bd5b0b9a031f8aab34b91518c544cb3a45216c6596535adca891300d30c0847"
     },
     "browser-use": {
       "source": "browser-use/browser-use",

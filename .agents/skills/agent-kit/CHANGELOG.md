@@ -6,6 +6,23 @@ The kit version is `metadata.version` in [SKILL.md](SKILL.md); the emitter write
 
 ## [Unreleased]
 
+## [2.5.0] - 2026-12-10
+
+### Added
+
+- **Token usage in the hook log** — Claude Code `Stop` and `SubagentStop` lines in `_memory/work/hooks/events.jsonl` now carry five usage fields (`usage_input`, `usage_cache_write`, `usage_cache_read`, `usage_output`, `usage_messages`), read from the event's transcript (path and text are never logged). `_kit/hook-log.sh summary` gains an optional `--since TS` and ends with a `usage:` section by agent type with a cache hit rate; the orchestrator appends ` · at=<UTC ts>` and ` · real in=… cw=… cr=… out=… hit=…` to each phase note when hook telemetry is on. Needs `jq`: without it, or for an unreadable or Windows drive-letter transcript path, the fields are `null` and the section is omitted (` · real unknown`). Cursor, Copilot and Codex are unaffected (Cursor lines carry `null` usage).
+
+## [2.4.2] - 2026-12-09
+
+### Changed
+
+- **Prompt cleanup for current models** — removed changelog-style wording from the auto-loop skill ("exactly as today", "now fails SAFE instead of…", "instead of dying in minutes", "default remains opt-in as today"), from the align-docs small-change fold and from the goal-criteria Phase 3 note, so each states the current rule. The align-docs guardrails and the feature skill's re-evaluation rule keep every constraint at normal volume (no all-caps labels). The evidence-collector report drops its 25-line cap; details still go to `smoke.md` and `index.md`.
+- **SKILL.md** — the description now says what the kit installs and when to use it (674 characters, down from 1,000; it still names all seven subagents); the heading reads `Agent Kit` instead of the retired `Setup` name; the note about this repository's own self-install script is removed (maintainers have it in the repo's `AGENTS.md`).
+
+### Fixed
+
+- **align-docs scope** — the documentation surface map no longer puts the emitted `.claude/` (or other harness) agents and skills in scope. Kit-owned files listed in the manifest are excluded, because the next emit overwrites them and the autonomous loop treats them as protected paths; the project's own skill and agent files stay in scope.
+
 ## [2.4.1] - 2026-11-11
 
 ### Changed
