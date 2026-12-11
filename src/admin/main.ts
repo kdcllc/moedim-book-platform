@@ -1,7 +1,7 @@
 // Admin portal for the hosted dev site: people and spend, their books and cost logs, settings, admins.
 import "../create/create.css";
 import "./admin.css";
-import { loadAccount, SIGN_OUT_HREF } from "../create/account";
+import { loadAccount, signInPageHref, signOut } from "../create/account";
 import type {
   AdminAdmins, AdminBook, AdminCost, AdminMe, AdminPerson, AdminSettings, AdminSupportEntry, AdminSupportThreadSummary, AdminSupportThreadView,
 } from "../create/api-types";
@@ -10,8 +10,8 @@ import { AdminApiError, adminApi } from "./api";
 
 const MAX_USD = 500;
 const SUPPORT_POLL_MS = 30_000;
-/** The sign-in link keeps the current hash (a `#support/<tid>` deep link), URL-encoded, so sign-in returns to it. */
-const signInHref = (): string => `/.auth/login/familyid?post_login_redirect_uri=/admin.html${encodeURIComponent(location.hash)}`;
+/** The site's sign-in page; it returns to this page with its hash (a `#support/<tid>` deep link). */
+const signInHref = (): string => signInPageHref(location.pathname + location.search + location.hash);
 
 const app = document.getElementById("app") as HTMLElement;
 const account = h("div", { class: "wiz-account" });
@@ -725,9 +725,14 @@ function signIn(): void {
 }
 
 async function start(): Promise<void> {
-  void loadAccount().then((name) => {
-    if (!name) return;
-    account.replaceChildren(h("span", {}, `Signed in as ${name}`), h("a", { class: "signout-link", href: SIGN_OUT_HREF }, "Sign out"));
+  void loadAccount().then((email) => {
+    if (!email) return;
+    const out = button("Sign out", () => {
+      out.disabled = true;
+      void signOut().then(() => location.assign("/signed-out.html"));
+    });
+    out.className = "signout-link";
+    account.replaceChildren(h("span", {}, `Signed in as ${email}`), out);
     account.hidden = false;
   });
   say("Loading…");

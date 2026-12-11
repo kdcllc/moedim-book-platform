@@ -10,7 +10,7 @@ import { HOSTED, wizardText } from "./hosted";
 import { button, errorBox, h, setHelpOrder, signInPanel, type StepContext, type StepModule } from "./ui";
 import { renderSupport, setBadge, unreadCount } from "./support";
 import { waitForRun } from "./run-wait";
-import { SIGN_OUT_HREF, loadAccount } from "./account";
+import { loadAccount, signOut } from "./account";
 
 const loaders: Record<WizardStep, () => Promise<{ step: StepModule }>> = {
   start: () => import("./steps/start"),
@@ -56,7 +56,7 @@ let renderToken = 0;
 const live = h("div", { class: "sr-only", "aria-live": "polite", role: "status" });
 const header = h("header", { class: "wiz-head" });
 const body = h("div", { class: "wiz-body" });
-// "Signed in as … · Sign out" on the hosted site; hidden where there is no /.auth (the local dev server).
+// "Signed in as … · Sign out" on the hosted site; hidden where /api/auth/me gives nobody (the local dev server).
 const account = h("div", { class: "wiz-account" });
 account.hidden = true;
 // A keyboard user can jump over the ten step buttons to the page's own content (a button, not "#…": the hash is the router's).
@@ -65,12 +65,14 @@ const skip = button("Skip to this step", () => {
 }, { nav: true });
 skip.classList.add("wiz-skip");
 app.append(skip, account, header, body, live);
-void loadAccount().then((name) => {
-  if (!name) return;
-  account.replaceChildren(
-    h("span", {}, `Signed in as ${name}`),
-    h("a", { class: "signout-link", href: SIGN_OUT_HREF }, "Sign out"),
-  );
+void loadAccount().then((email) => {
+  if (!email) return;
+  const out = button("Sign out", () => {
+    out.disabled = true;
+    void signOut().then(() => location.assign("/signed-out.html"));
+  }, { nav: true });
+  out.className = "signout-link";
+  account.replaceChildren(h("span", {}, `Signed in as ${email}`), out);
   account.hidden = false;
 });
 

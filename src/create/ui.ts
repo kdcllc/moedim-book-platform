@@ -4,6 +4,7 @@ import { ApiRequestError, type createApiClient } from "./api";
 import type { OrderView, WizardStep } from "./api-types";
 import type { ProgressInfo } from "./run-progress";
 import { ACCOUNT_HEADING, accountHelp } from "../account-help";
+import { signInPageHref } from "./account";
 
 export interface StepContext {
   api: ReturnType<typeof createApiClient>;
@@ -150,10 +151,9 @@ export function focusFirstInvalid(root: ParentNode): void {
   root.querySelector<HTMLElement>("[aria-invalid=true]")?.focus();
 }
 
-/** The sign-in link for the hosted site; comes back to the page the person was on. */
+/** The site's sign-in page; it comes back to the page the person was on (path, query and the step's hash). */
 export function signInHref(): string {
-  const back = location.pathname + location.hash;
-  return `/.auth/login/familyid?post_login_redirect_uri=${encodeURIComponent(back)}`;
+  return signInPageHref(location.pathname + location.search + location.hash);
 }
 
 /** The one panel shown for any 401: focus moves to its heading once it is on the page. */

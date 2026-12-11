@@ -1,5 +1,6 @@
-// The wizard's sign-in pieces for the hosted site: ApiRequestError.signInNeeded, the sign-in link, and the service
-// worker leaving the API, the sign-in paths and the wizard page to the network. No network, no browser.
+// The wizard's sign-in pieces for the hosted site: ApiRequestError.signInNeeded, the sign-in link and where a sign-in
+// may return (safeNext), and the service worker leaving the API, the sign-in paths and the wizard page to the network.
+// No network, no browser.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import vm from "node:vm";
@@ -7,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiRequestError, createApiClient } from "../../src/create/api";
 import { ACCOUNT_POINTS, READER_SIGNIN_POINTS } from "../../src/account-help";
 import { signInHref } from "../../src/create/ui";
+import { DEFAULT_NEXT, safeNext, signInPageHref } from "../../src/create/account";
 
 const REPO = join(__dirname, "..", "..");
 
@@ -38,15 +40,15 @@ describe("ApiRequestError.signInNeeded", () => {
 });
 
 describe("signInHref", () => {
-  const withLocation = (pathname: string, hash: string) => vi.stubGlobal("location", { pathname, hash });
+  const withLocation = (pathname: string, hash: string, search = "") => vi.stubGlobal("location", { pathname, search, hash });
   afterEach(() => vi.unstubAllGlobals());
 
-  it("goes to the familyid login and returns to the page, with the path and hash URL-encoded", () => {
+  it("goes to the site's sign-in page and returns to the page, with the path and hash URL-encoded", () => {
     withLocation("/create.html", "#/family");
     const href = signInHref();
-    expect(href).toBe("/.auth/login/familyid?post_login_redirect_uri=%2Fcreate.html%23%2Ffamily");
-    expect(href.startsWith("/.auth/login/familyid?post_login_redirect_uri=")).toBe(true);
-    const back = new URL(href, "http://localhost").searchParams.get("post_login_redirect_uri");
+    expect(href).toBe("/sign-in.html?next=%2Fcreate.html%23%2Ffamily");
+    expect(href.startsWith("/sign-in.html?next=")).toBe(true);
+    const back = new URL(href, "http://localhost").searchParams.get("next");
     expect(back).toBe("/create.html#/family");
   });
 
@@ -55,12 +57,55 @@ describe("signInHref", () => {
     const href = signInHref();
     expect(href.split("?")).toHaveLength(2);
     expect(href.split("&")).toHaveLength(1);
-    expect(new URL(href, "http://localhost").searchParams.get("post_login_redirect_uri")).toBe("/create.html#/a b&x=1?y#z");
+    expect(new URL(href, "http://localhost").searchParams.get("next")).toBe("/create.html#/a b&x=1?y#z");
   });
 
-  it("works without a hash", () => {
+  it("works without a hash and keeps a query", () => {
     withLocation("/create.html", "");
-    expect(signInHref()).toBe("/.auth/login/familyid?post_login_redirect_uri=%2Fcreate.html");
+    expect(signInHref()).toBe("/sign-in.html?next=%2Fcreate.html");
+    withLocation("/create.html", "#/photos", "?x=1");
+    expect(new URL(signInHref(), "http://localhost").searchParams.get("next")).toBe("/create.html?x=1#/photos");
+  });
+
+  it("signInPageHref encodes any path", () => {
+    expect(signInPageHref("/admin.html#support/abc")).toBe("/sign-in.html?next=%2Fadmin.html%23support%2Fabc");
+  });
+});
+
+describe("safeNext", () => {
+  const ORIGIN = "https://site.example";
+
+  it("keeps a same-origin path with its query and hash", () => {
+    expect(safeNext("/create.html", ORIGIN)).toBe("/create.html");
+    expect(safeNext("/create.html#/family", ORIGIN)).toBe("/create.html#/family");
+    expect(safeNext("/admin.html?x=1#support/abc", ORIGIN)).toBe("/admin.html?x=1#support/abc");
+    expect(safeNext("/?order=fam-aaaaaaaa#p3", ORIGIN)).toBe("/?order=fam-aaaaaaaa#p3");
+  });
+
+  it("falls back to the wizard for anything that could leave the site or is not a plain path", () => {
+    const bad = [
+      null, undefined, "",
+      "//evil.example", "//evil", "https://x", "https://evil.example/create.html", "javascript:alert(1)",
+      "/\\x", "/\\evil.example", "/\\x",
+      "/\t/evil.example", "/\n/evil.example", "/\r/evil.example", "/\u0000x", "/\u007fx",
+      "/create.html with space", " /create.html", "/create.html\u00a0",
+      "create.html", "#/family", "?next=/x",
+      `/${"a".repeat(300)}`,
+    ];
+    for (const raw of bad) expect(safeNext(raw as string | null | undefined, ORIGIN), JSON.stringify(raw)).toBe(DEFAULT_NEXT);
+    expect(DEFAULT_NEXT).toBe("/create.html");
+  });
+
+  it("accepts a path of exactly 300 characters and not one more", () => {
+    const ok = `/${"a".repeat(299)}`;
+    expect(safeNext(ok, ORIGIN)).toBe(ok);
+    expect(safeNext(`${ok}a`, ORIGIN)).toBe(DEFAULT_NEXT);
+  });
+
+  it("normalises dot segments, and never gives back a path that a browser would read as another host", () => {
+    expect(safeNext("/a/../create.html", ORIGIN)).toBe("/create.html");
+    // these resolve to a path starting "//", which location.replace would take to evil.example
+    for (const raw of ["/..//evil.example", "/.//evil.example", "/%2e%2e//evil.example"]) expect(safeNext(raw, ORIGIN), raw).toBe(DEFAULT_NEXT);
   });
 });
 
@@ -110,10 +155,14 @@ describe("service worker: private paths go to the network", () => {
 });
 
 describe("sign-in wording", () => {
-  it("the account points say any email works, there is no password, and how to create one", () => {
+  it("the account points say any email works, there is no password, a 6-digit code, and the first sign-in makes the account", () => {
     expect(ACCOUNT_POINTS).toHaveLength(4);
     expect(ACCOUNT_POINTS.some(p => p.includes("any email address"))).toBe(true);
-    expect(ACCOUNT_POINTS.some(p => p.includes("No account? Create one"))).toBe(true);
+    expect(ACCOUNT_POINTS.some(p => p.includes("no password"))).toBe(true);
+    expect(ACCOUNT_POINTS.some(p => p.includes("6-digit code"))).toBe(true);
+    expect(ACCOUNT_POINTS.some(p => p.includes("first time you sign in"))).toBe(true);
+    expect(ACCOUNT_POINTS.some(p => p.includes("Spam or Junk"))).toBe(true);
+    for (const p of ACCOUNT_POINTS) expect(p).not.toContain("Create one");
   });
 
   it("the returning-reader points never offer to create an account", () => {

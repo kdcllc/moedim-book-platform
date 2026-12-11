@@ -610,13 +610,13 @@ test("(s) a 401 from the API shows one sign-in panel, whichever call got it, and
   await expect(heading).toBeFocused();
   await expect(page.locator(".signin-panel")).toHaveCount(1);
   await expect(page.locator(".signin-panel").getByText("any email address")).toBeVisible();
-  await expect(page.locator(".signin-panel").getByText("No account? Create one")).toBeVisible();
-  const link = page.locator(".signin-panel").getByRole("link", { name: "I already have an account — Sign in" });
-  const create = page.locator(".signin-panel").getByRole("link", { name: "Create a free account" });
-  await expect(create).toBeVisible();
-  expect((await create.getAttribute("href"))!.startsWith("/.auth/login/familyid?post_login_redirect_uri=")).toBe(true);
+  await expect(page.locator(".signin-panel").getByText("6-digit code")).toBeVisible();
+  await expect(page.locator(".signin-panel").getByText("No account? Create one")).toHaveCount(0);
+  const link = page.locator(".signin-panel").getByRole("link", { name: "Sign in or create a free account" });
+  await expect(link).toBeVisible();
+  await expect(page.locator(".signin-panel").getByRole("link")).toHaveCount(1);
   const href = (await link.getAttribute("href"))!;
-  expect(href.startsWith("/.auth/login/familyid?post_login_redirect_uri=")).toBe(true);
+  expect(href.startsWith("/sign-in.html?next=")).toBe(true);
   expect(href.endsWith("%23%2Ffamily")).toBe(true);   // comes back to the step it was on
   await expect(page.getByText(/not reachable/)).toHaveCount(0);
   expect(apiCalls.length).toBeGreaterThan(0);

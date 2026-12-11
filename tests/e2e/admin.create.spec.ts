@@ -1,5 +1,5 @@
 // The admin portal (/admin.html) against the Vite dev server (see playwright.config.ts, the create projects). The
-// hosted admin API does not exist there, so every /api/admin/** and /.auth/me request is answered by this file with
+// hosted admin API does not exist there, so every /api/admin/** and /api/auth/me request is answered by this file with
 // page.route; nothing leaves localhost. Synthetic people only.
 import { expect, test, type Page, type Route } from "@playwright/test";
 import type { AdminAdmins, AdminBook, AdminCost, AdminPerson, AdminSettings, AdminSupportEntry, AdminSupportThreadView } from "../../src/create/api-types";
@@ -64,7 +64,7 @@ const summaryOf = ({ entries, readerUrl: _r, pdfUrl: _p, ...rest }: AdminSupport
 const json = (route: Route, status: number, body: unknown) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
 
 async function mockAdmin(page: Page, m: Mock): Promise<void> {
-  await page.route("**/.auth/me", (route) => json(route, 200, { clientPrincipal: { userDetails: "owner@example.com", userId: "u-owner" } }));
+  await page.route("**/api/auth/me", (route) => json(route, 200, { email: "owner@example.com" }));
   await page.route("**/api/admin/**", async (route) => {
     const req = route.request();
     const method = req.method();
@@ -167,9 +167,9 @@ test.describe("who sees the portal", () => {
     m.meStatus = 401;
     await open(page, m);
     await expect(page.getByRole("heading", { name: "Please sign in" })).toBeVisible();
-    const href = await page.getByRole("link", { name: "Sign in" }).getAttribute("href");
-    expect(href).toContain("/.auth/login/familyid");
-    expect(href).toContain("post_login_redirect_uri=/admin.html");
+    const href = (await page.getByRole("link", { name: "Sign in" }).getAttribute("href"))!;
+    expect(href.startsWith("/sign-in.html?next=")).toBe(true);
+    expect(new URL(href, "http://localhost").searchParams.get("next")).toBe("/admin.html");
   });
 
   test("an error from the server is shown in an alert and the person list stays empty", async ({ page }) => {
