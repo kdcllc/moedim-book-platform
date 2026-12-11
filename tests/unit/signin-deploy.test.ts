@@ -1,5 +1,5 @@
-// The public sign-in page and how it is deployed: read as text/JSON, no build. A wrong 401 redirect, a missing
-// bundle entry or an offline-cached sign-in page would each break sign-in on the hosted site.
+// The public sign-in page and how it is deployed: read as text/JSON, no build. A leftover Static Web Apps provider or
+// role guard, a missing bundle entry or an offline-cached sign-in page would each break sign-in on the hosted site.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -11,34 +11,45 @@ const routes: Array<{ route: string; allowedRoles?: string[]; statusCode?: numbe
 const routeOf = (path: string) => routes.find(r => r.route === path);
 
 describe("infra/swa-dev/staticwebapp.config.json", () => {
-  it("sends a 401 to /sign-in.html with a 302", () => {
-    expect(swa.responseOverrides["401"]).toEqual({ redirect: "/sign-in.html", statusCode: 302 });
+  it("declares no sign-in provider (no auth block)", () => {
+    expect(swa.auth).toBeUndefined();
+    expect(text("infra/swa-dev/staticwebapp.config.json")).not.toMatch(/familyid|FAMILYID/);
   });
-  it("does not send a 401 to the identity provider's own login path", () => {
-    const target = JSON.stringify(swa.responseOverrides["401"]);
-    expect(target).not.toMatch(/\.auth\/login/);
-    expect(target).not.toMatch(/aad|entra|microsoftonline/i);
+  it("guards no route with a role", () => {
+    expect(routes.filter(r => r.allowedRoles).map(r => r.route)).toEqual([]);
+    expect(routeOf("/create.html"), "route /create.html").toBeDefined();
+    expect(routeOf("/create"), "route /create").toBeDefined();
   });
-  it("keeps /sign-in.html out of the navigation fallback, so it is not rewritten to the reader", () => {
+  it("has no 401 response override", () => {
+    expect(swa.responseOverrides?.["401"]).toBeUndefined();
+  });
+  it("still answers 404 for the built-in providers' login paths", () => {
+    for (const p of ["/.auth/login/github", "/.auth/login/aad", "/.auth/login/twitter"]) expect(routeOf(p)?.statusCode, p).toBe(404);
+  });
+  it("keeps /sign-in.html and /signed-out.html out of the navigation fallback, so they are not rewritten to the reader", () => {
     expect(swa.navigationFallback.exclude).toContain("/sign-in.html");
+    expect(swa.navigationFallback.exclude).toContain("/signed-out.html");
     expect(swa.navigationFallback.rewrite).toBe("/index.html");
   });
-  it("has a /sign-in.html route that anyone can open (no allowedRoles)", () => {
-    const r = routeOf("/sign-in.html");
-    expect(r, "route /sign-in.html").toBeDefined();
-    expect(r!.allowedRoles).toBeUndefined();
+  it("has /sign-in.html and /signed-out.html routes that anyone can open", () => {
+    for (const p of ["/sign-in.html", "/signed-out.html"]) {
+      expect(routeOf(p), `route ${p}`).toBeDefined();
+      expect(routeOf(p)!.allowedRoles).toBeUndefined();
+    }
   });
-  it("still requires sign-in for /create.html and /create", () => {
-    expect(routeOf("/create.html")!.allowedRoles).toEqual(["authenticated"]);
-    expect(routeOf("/create")!.allowedRoles).toEqual(["authenticated"]);
+});
+
+describe(".github/workflows/deploy-dev.yml", () => {
+  const wf = text(".github/workflows/deploy-dev.yml");
+  it("neither reads nor sets the FAMILYID secrets or settings", () => {
+    expect(wf).not.toMatch(/FAMILYID/);
+    expect(wf).not.toContain("appsettings set");
   });
-  it("no public route requires a role other than the wizard's", () => {
-    const guarded = routes.filter(r => r.allowedRoles).map(r => r.route).sort();
-    expect(guarded).toEqual(["/create", "/create.html"]);
-  });
-  it("the signed-out page is also open", () => {
-    expect(swa.navigationFallback.exclude).toContain("/signed-out.html");
-    expect(routeOf("/signed-out.html")?.allowedRoles).toBeUndefined();
+  it("still looks up the dev site and writes SWA_NAME, failing when there is none", () => {
+    expect(wf).toContain("az staticwebapp list -g rg-famb-fbook-dev --query '[0].name' -o tsv");
+    expect(wf).toContain('echo "SWA_NAME=$swa" >> "$GITHUB_ENV"');
+    expect(wf).toContain('test -n "$swa" || { echo "::error::No Static Web App found (apply static-web-apps first)"; exit 1; }');
+    expect(wf).toMatch(/az staticwebapp secrets list -n "\$SWA_NAME"/);
   });
 });
 
