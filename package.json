@@ -1,7 +1,7 @@
 {
   "name": "maccabees-book-app",
   "private": true,
-  "version": "1.3.9",
+  "version": "1.3.10",
   "type": "module",
   "description": "A swipeable, installable picture-book app telling the story of Hanukkah, with a coloring page for every page.",
   "scripts": {
