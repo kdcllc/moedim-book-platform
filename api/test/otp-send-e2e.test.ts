@@ -14,7 +14,7 @@ import {
 } from "../src/email/ports.js";
 import { createEntraTokenVerifier } from "../src/email/verify-token.js";
 import { handleOtpSend } from "../src/functions/otp-send.js";
-import { readSwaPrincipal } from "../src/core/auth.js";
+import { createSessionReader } from "../src/core/auth.js";
 import { createCoreHandler } from "../src/core/handler.js";
 import { foundation, makeHarness } from "./helpers.js";
 import type { Stores, Workflow } from "../src/ports.js";
@@ -155,7 +155,7 @@ describe("handleOtpSend end to end", () => {
   });
 });
 
-describe("case 6: /api/auth/otp-send is not an order route (forged SWA principal)", () => {
+describe("case 6: /api/auth/otp-send is not a core route (forged SWA principal)", () => {
   it.each(["GET", "PUT", "DELETE"])("%s answers 404 and touches no store", async method => {
     const touched: string[] = [];
     const trap = (name: string) =>
@@ -165,7 +165,7 @@ describe("case 6: /api/auth/otp-send is not an order route (forged SWA principal
       start: async () => { touched.push("workflow.start"); throw new Error("workflow touched"); },
       status: async () => { touched.push("workflow.status"); throw new Error("workflow touched"); },
     };
-    const handler = createCoreHandler({ stores, workflow, foundation, readPrincipal: readSwaPrincipal });
+    const handler = createCoreHandler({ stores, workflow, foundation, readPrincipal: createSessionReader(stores) });
     const principal = Buffer.from(
       JSON.stringify({ identityProvider: "familyid", userId: "forged-user", userDetails: ADDRESS, userRoles: ["authenticated"] }),
     ).toString("base64");
@@ -181,18 +181,18 @@ describe("case 6: /api/auth/otp-send is not an order route (forged SWA principal
     expect(touched).toEqual([]);
   });
 
-  it("the control: the same forged header on a real order route is accepted as a user (so 404 above is the path)", async () => {
+  it("the control: the same forged header on a real order route is not a user (401), so the 404 above is the auth path", async () => {
     const stores = makeHarness().stores;
     const handler = createCoreHandler({
       stores,
       workflow: { start: async () => ({ instanceId: "x" }), status: async () => "unknown" },
       foundation,
-      readPrincipal: readSwaPrincipal,
+      readPrincipal: createSessionReader(stores),
     });
     const principal = Buffer.from(JSON.stringify({ identityProvider: "familyid", userId: "u1", userRoles: ["authenticated"] })).toString("base64");
     const res = await handler({ method: "GET", path: "/api/orders/nope", query: {}, headers: { "x-ms-client-principal": principal }, body: null, remoteHost: "10.0.0.1" });
-    expect(res.status).toBe(404);
-    const noHeader = await handler({ method: "GET", path: "/api/orders/nope", query: {}, headers: {}, body: null, remoteHost: "10.0.0.1" });
-    expect(noHeader.status).toBe(401);
+    expect(res.status).toBe(401);
+    const otp = await handler({ method: "GET", path: "/api/auth/otp-send", query: {}, headers: { "x-ms-client-principal": principal }, body: null, remoteHost: "10.0.0.1" });
+    expect(otp.status).toBe(404);
   });
 });
