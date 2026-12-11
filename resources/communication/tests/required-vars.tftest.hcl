@@ -11,6 +11,22 @@ mock_provider "azurerm" {
   }
 }
 
+# The modules below carry their own azurerm provider block, which mock_provider does not reach, so the test
+# stands them in with fixed outputs. Without this the plan tries to sign in to Azure.
+override_module {
+  target = module.email_sender_username
+  outputs = {
+    id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-example/providers/Microsoft.Communication/emailServices/email-example/domains/example/senderUsernames/example"
+  }
+}
+
+override_module {
+  target = module.acs_email_sender_role
+  outputs = {
+    id = "/subscriptions/00000000-0000-0000-0000-000000000000/providers/Microsoft.Authorization/roleAssignments/00000000-0000-0000-0000-000000000000"
+  }
+}
+
 variables {
   organization_name  = "famb"
   resource           = "fbook"

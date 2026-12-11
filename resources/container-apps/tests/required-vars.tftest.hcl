@@ -17,6 +17,25 @@ mock_provider "azurerm" {
   }
 }
 
+# The modules below carry their own azurerm provider block, which mock_provider does not reach, so the test
+# stands them in with fixed outputs. Without this the plan tries to sign in to Azure.
+override_module {
+  target = module.container_app_environment
+  outputs = {
+    id   = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-example/providers/Microsoft.App/managedEnvironments/cae-example"
+    name = "cae-example"
+  }
+}
+
+override_module {
+  target = module.container_app
+  outputs = {
+    id   = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-example/providers/Microsoft.App/containerApps/ca-example"
+    name = "ca-example"
+    fqdn = "ca-example.example.invalid"
+  }
+}
+
 variables {
   organization_name = "famb"
   resource          = "fbook"
