@@ -16,7 +16,7 @@ part of `npm run build` and is never deployed.
 The same contract has a second implementation, the hosted API (Phase 2a) in `api/` (Azure Functions; core in
 `api/src/core/`; see `docs/family-book/backend.md`). It is deployed only by the GitHub workflows behind the `dev` environment. `VITE_CREATE=1` builds `create.html`
 into the site (`vite.config.ts`); the default build is unchanged. When the hosted API answers 401, the wizard shows
-one sticky sign-in panel linking to `/.auth/login/familyid` (`signInNeeded` in `src/create/api.ts`, `src/create/main.ts`, `src/create/ui.ts`; its wording is shared in `src/account-help.ts`). On the dev site the Static Web Apps 401 override sends a signed-out visitor to the public `/sign-in.html` (`sign-in.html`, `src/sign-in.ts`).
+one sticky sign-in panel linking to the site's own sign-in page `/sign-in.html?next=<this page>` (`signInNeeded` in `src/create/api.ts`, `src/create/main.ts`, `src/create/ui.ts`; the link from `signInPageHref` and the `next` check `safeNext` in `src/create/account.ts`; its wording is shared in `src/account-help.ts`). That page (`sign-in.html`, `src/sign-in.ts`) asks for an email, has the API email a 6-digit code (`POST /api/auth/start`), takes the code (`POST /api/auth/verify`, which sets the session cookie `__Host-fb_session`) and returns to `next`. The hosted wizard shows "Signed in as … · Sign out" from `GET /api/auth/me` (`loadAccount`); Sign out calls `POST /api/auth/logout` (`signOut`) and opens `/signed-out.html`. There is no Static Web Apps sign-in provider or 401 override any more; the sign-in routes are in `docs/family-book/ux-api.md` ("Sign-in (hosted only)"). The local dev API has no `/api/auth`, so the account line stays hidden there.
 
 ## Run it
 
