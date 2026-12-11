@@ -29,9 +29,10 @@ variable "database_name" {
 }
 
 variable "containers" {
-  description = "SQL containers of the database: name => partition key path"
+  description = "SQL containers of the database: name => partition key path and optional default TTL (null = TTL off, -1 = on with per-item ttl)"
   type = map(object({
     partition_key_path = string
+    default_ttl        = optional(number)
   }))
   default = {}
 }

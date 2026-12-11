@@ -9,12 +9,17 @@ import {
   type AccountStore,
   type AuditEntry,
   type AuditLog,
+  type CodeStore,
   type CostEntry,
   type CostLog,
   type FileArea,
   type FileStore,
+  type LoginCodeRecord,
   type OrderRecord,
   type OrderStore,
+  type RateRecord,
+  type SessionRecord,
+  type SessionStore,
   type SettingsRecord,
   type SettingsStore,
   type SupportStore,
@@ -59,6 +64,22 @@ function withLock<T>(file: string, fn: () => Promise<T>): Promise<T> {
 
 function isMissing(e: unknown): boolean {
   return (e as NodeJS.ErrnoException)?.code === "ENOENT";
+}
+
+/** Ids of login codes, rate windows and sessions: no dots or slashes, so no path escapes. */
+const AUTH_ID = /^[a-z0-9-]{1,80}$/;
+
+/** A code, rate window or session whose `expiresAt` has passed. */
+function expired(r: { expiresAt?: unknown } | null): boolean {
+  return !!r && typeof r.expiresAt === "string" && Date.parse(r.expiresAt) <= Date.now();
+}
+
+/** findByEmail's pick among several accounts with one email: most orderIds, then the earliest firstSeen. */
+function pickAccount(list: AccountRecord[]): AccountRecord | null {
+  const sorted = [...list].sort(
+    (a, b) => (b.orderIds?.length ?? 0) - (a.orderIds?.length ?? 0) || String(a.firstSeen).localeCompare(String(b.firstSeen)),
+  );
+  return sorted[0] ?? null;
 }
 
 export function createFsStores(rootDir: string): Stores {
@@ -199,6 +220,92 @@ export function createFsStores(rootDir: string): Stores {
         if (a) out.push(a);
       }
       return out;
+    },
+    async findByEmail(email) {
+      const want = email.toLowerCase();
+      const hits = (await accounts.list()).filter((a) => typeof a.email === "string" && a.email.toLowerCase() === want);
+      return pickAccount(hits);
+    },
+  };
+
+  // Login codes, rate windows and sessions: auth/<codes|sessions>/<id>.json, same lock and etag rule as accounts.
+  const authFile = (kind: "codes" | "sessions", id: string) => {
+    if (typeof id !== "string" || !AUTH_ID.test(id)) throw new Error("bad id");
+    return inside(root, path.join(root, "auth", kind, `${id}.json`));
+  };
+
+  /** Reads a record; an expired one reads as null and its file is deleted (re-checked under the lock). */
+  async function readLive<T extends { expiresAt?: unknown }>(file: string): Promise<T | null> {
+    const r = await readRecord<T>(file);
+    if (!expired(r)) return r;
+    await withLock(file, async () => {
+      if (expired(await readRecord<T>(file))) await fsp.rm(file, { force: true });
+    });
+    return null;
+  }
+
+  /** putRecord's etag rule, except that an expired record does not block a create. */
+  async function putAuth<T extends { expiresAt: string; etag?: string }>(file: string, rec: T, keepEtag: boolean): Promise<T> {
+    return withLock(file, async () => {
+      const cur = await readRecord<T>(file);
+      if (!rec.etag) {
+        if (cur && !expired(cur)) throw new ConflictError();
+      } else {
+        if (!cur) throw new NotFoundError();
+        if (rec.etag !== cur.etag) throw new ConflictError();
+      }
+      const { etag, ...rest } = rec;
+      void etag;
+      const saved = (keepEtag ? { ...rest, etag: randomUUID() } : rest) as T;
+      await atomicWrite(file, JSON.stringify(saved));
+      return saved;
+    });
+  }
+
+  const codes: CodeStore = {
+    get: async (id) => readLive<LoginCodeRecord | RateRecord>(authFile("codes", id)),
+    put: async (r) => putAuth(authFile("codes", r.id), r, true),
+    async delete(id) {
+      const file = authFile("codes", id);
+      await withLock(file, () => fsp.rm(file, { force: true }));
+    },
+  };
+
+  const sessions: SessionStore = {
+    get: async (id) => readLive<SessionRecord>(authFile("sessions", id)),
+    create: async (s) => putAuth(authFile("sessions", s.id), { ...s, etag: undefined }, false),
+    async delete(id) {
+      const file = authFile("sessions", id);
+      await withLock(file, () => fsp.rm(file, { force: true }));
+    },
+    async deleteByUser(userId) {
+      const dir = inside(root, path.join(root, "auth", "sessions"));
+      let names: string[];
+      try {
+        names = await fsp.readdir(dir);
+      } catch (e) {
+        if (isMissing(e)) return 0;
+        throw e;
+      }
+      let n = 0;
+      for (const name of names) {
+        if (!name.endsWith(".json") || !AUTH_ID.test(name.slice(0, -5))) continue;
+        const file = authFile("sessions", name.slice(0, -5));
+        const gone = await withLock(file, async () => {
+          let s: SessionRecord | null;
+          try {
+            s = await readRecord<SessionRecord>(file);
+          } catch (e) {
+            if (e instanceof SyntaxError) return false;   // a corrupt file is skipped
+            throw e;
+          }
+          if (!s || s.userId !== userId) return false;
+          await fsp.rm(file, { force: true });
+          return true;
+        });
+        if (gone) n++;
+      }
+      return n;
     },
   };
 
@@ -386,5 +493,5 @@ export function createFsStores(rootDir: string): Stores {
     listAll: readThreads,
   };
 
-  return { orders, files, costs, audit, accounts, settings, support };
+  return { orders, files, costs, audit, accounts, settings, support, codes, sessions };
 }

@@ -1,4 +1,5 @@
-// Azure Cosmos DB stores: orders (/id, _etag concurrency), costs (/orderId), audit (/action).
+// Azure Cosmos DB stores: orders (/id, _etag concurrency), costs (/orderId), audit (/action);
+// codes and sessions (/id, per-item ttl in seconds, so Cosmos removes them).
 import { randomUUID } from "node:crypto";
 import { CosmosClient } from "@azure/cosmos";
 import type { TokenCredential } from "@azure/identity";
@@ -9,10 +10,15 @@ import {
   type AccountStore,
   type AuditEntry,
   type AuditLog,
+  type CodeStore,
   type CostEntry,
   type CostLog,
+  type LoginCodeRecord,
   type OrderRecord,
   type OrderStore,
+  type RateRecord,
+  type SessionRecord,
+  type SessionStore,
   type SettingsRecord,
   type SettingsStore,
   type SupportStore,
@@ -33,6 +39,27 @@ function strip<T extends object>(doc: Record<string, unknown>): T {
   return out as T;
 }
 
+/** Ids of login codes, rate windows and sessions. */
+const AUTH_ID = /^[a-z0-9-]{1,80}$/;
+
+function checkAuthId(id: string): string {
+  if (typeof id !== "string" || !AUTH_ID.test(id)) throw new Error("bad id");
+  return id;
+}
+
+/** A code, rate window or session whose `expiresAt` has passed (Cosmos removes it by ttl, not at once). */
+function expired(r: { expiresAt?: unknown } | null): boolean {
+  return !!r && typeof r.expiresAt === "string" && Date.parse(r.expiresAt) <= Date.now();
+}
+
+/** findByEmail's pick among several accounts with one email: most orderIds, then the earliest firstSeen. */
+function pickAccount(list: AccountRecord[]): AccountRecord | null {
+  const sorted = [...list].sort(
+    (a, b) => (b.orderIds?.length ?? 0) - (a.orderIds?.length ?? 0) || String(a.firstSeen).localeCompare(String(b.firstSeen)),
+  );
+  return sorted[0] ?? null;
+}
+
 export function createCosmosStores(endpoint: string, database: string, credential: TokenCredential) {
   const db = new CosmosClient({ endpoint, aadCredentials: credential }).database(database);
   const ordersC = db.container("orders");
@@ -41,6 +68,8 @@ export function createCosmosStores(endpoint: string, database: string, credentia
   const accountsC = db.container("accounts");
   const settingsC = db.container("settings");
   const supportC = db.container("support");
+  const codesC = db.container("codes");
+  const sessionsC = db.container("sessions");
 
   const toDoc = (o: OrderRecord) => {
     const { etag, ...rest } = o;
@@ -145,6 +174,83 @@ export function createCosmosStores(endpoint: string, database: string, credentia
       const { resources } = await accountsC.items.query({ query: "SELECT * FROM c" }).fetchAll();
       return resources.map((r) => strip<AccountRecord>(r as unknown as Record<string, unknown>));
     },
+    async findByEmail(email) {
+      const { resources } = await accountsC.items
+        .query({ query: "SELECT * FROM c WHERE LOWER(c.email) = @e", parameters: [{ name: "@e", value: email.toLowerCase() }] })
+        .fetchAll();
+      return pickAccount(resources.map((r) => strip<AccountRecord>(r as unknown as Record<string, unknown>)));
+    },
+  };
+
+  /** readDoc, except that an expired record reads as null. */
+  async function readLive<T extends { expiresAt?: unknown }>(c: typeof accountsC, id: string): Promise<T | null> {
+    const r = await readDoc<T>(c, checkAuthId(id));
+    return expired(r) ? null : r;
+  }
+
+  /** putDoc, except that a create over an expired record (not yet removed by ttl) replaces it. */
+  async function putLive<T extends { id: string; expiresAt: string; etag?: string }>(c: typeof accountsC, r: T): Promise<T> {
+    checkAuthId(r.id);
+    try {
+      return await putDoc(c, r);
+    } catch (e) {
+      if (r.etag || !(e instanceof ConflictError)) throw e;
+      const cur = await readDoc<T>(c, r.id);
+      if (cur && !expired(cur)) throw e;
+      try {
+        return await putDoc(c, { ...r, etag: cur?.etag });
+      } catch (e2) {
+        if (e2 instanceof NotFoundError) throw new ConflictError();
+        throw e2;
+      }
+    }
+  }
+
+  async function deleteDoc(c: typeof accountsC, id: string): Promise<boolean> {
+    try {
+      await c.item(id, id).delete();
+      return true;
+    } catch (e) {
+      if (code(e) === 404) return false;
+      throw e;
+    }
+  }
+
+  const noEtag = (s: SessionRecord): SessionRecord => {
+    const { etag, ...rest } = s as SessionRecord & { etag?: string };
+    void etag;
+    return rest;
+  };
+
+  const codes: CodeStore = {
+    get: async (id) => readLive<LoginCodeRecord | RateRecord>(codesC, id),
+    put: async (r) => putLive(codesC, r),
+    async delete(id) {
+      await deleteDoc(codesC, checkAuthId(id));
+    },
+  };
+
+  const sessions: SessionStore = {
+    async get(id) {
+      const s = await readLive<SessionRecord>(sessionsC, id);
+      return s ? noEtag(s) : null;
+    },
+    async create(s) {
+      return noEtag(await putLive(sessionsC, { ...s, etag: undefined }));
+    },
+    async delete(id) {
+      await deleteDoc(sessionsC, checkAuthId(id));
+    },
+    async deleteByUser(userId) {
+      const { resources } = await sessionsC.items
+        .query({ query: "SELECT c.id FROM c WHERE c.userId = @u", parameters: [{ name: "@u", value: userId }] })
+        .fetchAll();
+      let n = 0;
+      for (const r of resources as Array<{ id?: unknown }>) {
+        if (typeof r.id === "string" && (await deleteDoc(sessionsC, r.id))) n++;
+      }
+      return n;
+    },
   };
 
   const settings: SettingsStore = {
@@ -210,5 +316,5 @@ export function createCosmosStores(endpoint: string, database: string, credentia
     },
   };
 
-  return { orders, costs, audit, accounts, settings, support };
+  return { orders, costs, audit, accounts, settings, support, codes, sessions };
 }
