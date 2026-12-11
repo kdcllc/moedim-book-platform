@@ -1,5 +1,5 @@
 // The hosted API's core: every route of docs/family-book/ux-api.md over the ports, transport-neutral.
-// Sign-in comes from readPrincipal; an order of another user answers like an unknown one.
+// Sign-in comes from readPrincipal (awaited); the /api/auth/* routes run before it. An order of another user answers like an unknown one.
 import { createHash, randomBytes } from "node:crypto";
 import {
   MAX_PAGE_REDOS,
@@ -22,6 +22,9 @@ import {
   type Stores,
   type Workflow,
 } from "../ports.js";
+import { handleAuth, type AuthContext } from "../auth/routes.js";
+import { siteUrlOf } from "../email/support.js";
+import type { PrincipalReader } from "./auth.js";
 import { handleAdmin } from "./admin.js";
 import { handleSupport, type SupportContext } from "./support.js";
 import { HttpError, emptyResponse, errorResponse, fileResponse, isObject, jsonResponse } from "./http.js";
@@ -43,14 +46,14 @@ import { floorCents, isAdmin, loadSettings, personCap, personSpent, roundCents, 
 export interface CoreDeps {
   stores: Stores;
   workflow: Workflow;
-  readPrincipal: (req: CoreRequest) => Principal | null;
+  readPrincipal: PrincipalReader;
   now?: () => number;
   env?: Record<string, string | undefined>;
   /** The parsed public/book/book.json. */
   foundation: unknown;
   /** Called with the cause of an unexpected error (the answer is a plain 500); the Functions trigger logs it. */
   onError?: (e: unknown) => void;
-  /** Sends the support notices (best-effort); absent = no email. The link base is SITE_URL from env. */
+  /** Sends the support notices (best-effort) and the sign-in codes; absent = no email (sign-in answers 503). The link base is SITE_URL from env. */
   email?: EmailSender;
 }
 
@@ -665,6 +668,37 @@ export function createCoreHandler(deps: CoreDeps): (req: CoreRequest) => Promise
     return emptyResponse(204);
   }
 
+  // ------------------------------------------------------------ sign-in and origin
+
+  const authCtx: AuthContext = { stores, env, now, iso, jsonBody, email: deps.email, readPrincipal, userHash: userHashOf, reportError };
+
+  /**
+   * True when a changing request (not GET/HEAD) carries an Origin header that differs from SITE_URL's origin.
+   * Skipped when SITE_URL is unset or AUTH_MODE=dev. An unparsable SITE_URL refuses every present Origin.
+   */
+  function wrongOrigin(req: CoreRequest): boolean {
+    const method = req.method.toUpperCase();
+    if (method === "GET" || method === "HEAD") return false;
+    if (env.AUTH_MODE === "dev") return false;
+    const site = siteUrlOf(env);
+    if (!site) return false;
+    const origin = req.headers["origin"];
+    if (origin === undefined) return false;
+    let want: string;
+    try {
+      want = new URL(site).origin;
+    } catch {
+      return true;
+    }
+    let got: string;
+    try {
+      got = new URL(origin).origin;
+    } catch {
+      got = origin;
+    }
+    return got !== want;
+  }
+
   // ------------------------------------------------------------ dispatch
 
   async function route(req: CoreRequest, who: Principal): Promise<CoreResponse> {
@@ -709,6 +743,7 @@ export function createCoreHandler(deps: CoreDeps): (req: CoreRequest) => Promise
 
   return async function handle(req: CoreRequest): Promise<CoreResponse> {
     if (req.path !== "/api" && !req.path.startsWith("/api/")) return errorResponse(404, "not found");
+    if (wrongOrigin(req)) return errorResponse(403, "wrong origin");
     if (req.path === "/api/share" || req.path.startsWith("/api/share/")) {
       // The only anonymous route: handled before the sign-in check; every miss is the same 404.
       try {
@@ -726,7 +761,28 @@ export function createCoreHandler(deps: CoreDeps): (req: CoreRequest) => Promise
         return errorResponse(500, "something went wrong");
       }
     }
-    const who = readPrincipal(req);
+    if (req.path === "/api/auth" || req.path.startsWith("/api/auth/")) {
+      // Sign-in routes: handled before the sign-in check.
+      try {
+        return await handleAuth(authCtx, req);
+      } catch (e) {
+        if (e instanceof HttpError) return errorResponse(e.status, e.message, e.problems);
+        // Never pass the raw error: a store or sender message might echo the email or the code.
+        const safe = new Error("auth route failed");
+        if (e instanceof Error) safe.name = e.name;
+        reportError(safe);
+        return errorResponse(500, "something went wrong");
+      }
+    }
+    let who: Principal | null;
+    try {
+      who = await readPrincipal(req);
+    } catch (e) {
+      const safe = new Error("sign-in check failed");
+      if (e instanceof Error) safe.name = e.name;
+      reportError(safe);
+      return errorResponse(500, "something went wrong");
+    }
     if (!who) return errorResponse(401, "sign in first");
     try {
       if (req.path === "/api/orders" || req.path.startsWith("/api/orders/")) await trackAccount(who);

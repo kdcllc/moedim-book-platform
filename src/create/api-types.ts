@@ -213,6 +213,11 @@ export interface AdminMe {
   owner: boolean;
 }
 
+/** GET /api/auth/me: the signed-in person. */
+export interface AuthMeView {
+  email: string;
+}
+
 // ---- Support messaging (see docs/family-book/ux-api.md § Support) ----
 
 export type SupportStatus = "open" | "closed";

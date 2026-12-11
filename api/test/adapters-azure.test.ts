@@ -85,6 +85,8 @@ vi.mock("@azure/cosmos", () => {
                   const hit = all.filter(x => (wanted as string[]).includes(x.orderId));
                   resources = hit.length ? [hit.reduce((n, x) => n + Number(x.usd), 0)] : [];
                 } else if (text.includes("c.share.token")) resources = all.filter(x => x.share?.token === wanted);
+                else if (text.includes("LOWER(c.email)")) resources = all.filter(x => typeof x.email === "string" && x.email.toLowerCase() === wanted);
+                else if (text.includes("c.userId")) resources = all.filter(x => x.userId === wanted);
                 else if (text.includes("c.ownerId")) resources = all.filter(x => x.ownerId === wanted);
                 else if (!spec.parameters) resources = all;
                 else resources = all.filter(x => x.orderId === wanted).sort((a, b) => String(a.at).localeCompare(String(b.at)));
@@ -128,7 +130,7 @@ vi.mock("@azure/identity", () => ({
 import { createAzureStores, createStores } from "../src/adapters/index.js";
 import { createBlobFileStore } from "../src/adapters/blob.js";
 import { createCosmosStores } from "../src/adapters/cosmos.js";
-import { ConflictError, NotFoundError, type AccountRecord, type OrderRecord, type SettingsRecord, type SupportThreadRecord } from "../src/ports.js";
+import { ConflictError, NotFoundError, type AccountRecord, type LoginCodeRecord, type OrderRecord, type RateRecord, type SessionRecord, type SettingsRecord, type SupportThreadRecord } from "../src/ports.js";
 import { PNG, dec, enc, seedOrder } from "./helpers.js";
 
 const cred = { getToken: async () => null } as never;
@@ -463,7 +465,7 @@ describe("createStores / createAzureStores", () => {
 
   it("STORE=azure builds from the settings, the default database familybook and the managed identity client id", () => {
     const s = createStores({ STORE: "azure", STORAGE_BLOB_URL: "http://127.0.0.1:10000/devstoreaccount1", COSMOS_ENDPOINT: "http://127.0.0.1:8081", AZURE_CLIENT_ID: "client-1" });
-    expect(Object.keys(s).sort()).toEqual(["accounts", "audit", "costs", "files", "orders", "settings", "support"]);
+    expect(Object.keys(s).sort()).toEqual(["accounts", "audit", "codes", "costs", "files", "orders", "sessions", "settings", "support"]);
     expect(az.cosmosArgs[0]!.database).toBe("familybook");
     expect(az.credentialArgs).toEqual([{ managedIdentityClientId: "client-1" }]);
   });
@@ -550,5 +552,144 @@ describe("cosmos support store", () => {
     expect(all.map(t => t.id).sort()).toEqual([A, B]);
     expect(az.queries[0]).toMatchObject({ container: "support", spec: { query: "SELECT * FROM c" } });
     for (const t of all) expect(Object.keys(t).filter(k => k.startsWith("_"))).toEqual([]);
+  });
+});
+
+describe("cosmos codes, sessions and accounts.findByEmail", () => {
+  const stores = () => createCosmosStores("http://127.0.0.1:8081", "familybook", cred);
+  const later = () => new Date(Date.now() + 600_000).toISOString();
+  const earlier = () => new Date(Date.now() - 1_000).toISOString();
+  const CODE_ID = "c-" + "a".repeat(64);
+  const code = (over: Partial<LoginCodeRecord> = {}): LoginCodeRecord => ({
+    id: CODE_ID, codeHash: "h1", salt: "s1", expiresAt: later(), tries: 0, ttl: 600, ...over,
+  });
+  const rate = (over: Partial<RateRecord> = {}): RateRecord => ({
+    id: "r-email-" + "b".repeat(64), hits: [new Date().toISOString()], expiresAt: later(), ttl: 3600, ...over,
+  });
+  const SID = "d".repeat(64);
+  const session = (over: Partial<SessionRecord> = {}): SessionRecord => ({
+    id: SID, userId: "user-dana-1", email: "dana@example.com", createdAt: new Date().toISOString(), expiresAt: later(), ttl: 2_592_000, ...over,
+  });
+  const account = (over: Partial<AccountRecord> = {}): AccountRecord => ({
+    id: "user-dana-1", email: "dana@example.com", firstSeen: "2026-01-01T00:00:00.000Z", lastSeen: "t1", orderIds: [], capOverrideUsd: null, ...over,
+  });
+
+  it("codes: create stores the record with its ttl in the codes container and exposes the etag; get reads it back", async () => {
+    const s = stores();
+    const made = await s.codes.put(code());
+    expect(made.etag).toMatch(/^e\d+$/);
+    expect(Object.keys(made).filter(k => k.startsWith("_"))).toEqual([]);
+    const doc = az.docs.get("codes")!.get(CODE_ID)!;
+    expect(doc.ttl).toBe(600);
+    expect(doc.etag).toBeUndefined();
+    expect(await s.codes.get(CODE_ID)).toEqual(made);
+    expect(await s.codes.get("c-" + "f".repeat(64))).toBeNull();
+  });
+
+  it("codes: replace with the read etag; a stale etag and a create that exists are ConflictError", async () => {
+    const s = stores();
+    const made = await s.codes.put(code());
+    const next = await s.codes.put({ ...made, tries: 1 });
+    expect(next.etag).not.toBe(made.etag);
+    await expect(s.codes.put({ ...made, tries: 2 })).rejects.toBeInstanceOf(ConflictError);
+    await expect(s.codes.put(code({ codeHash: "h2" }))).rejects.toBeInstanceOf(ConflictError);
+    expect(await s.codes.get(CODE_ID)).toMatchObject({ tries: 1, codeHash: "h1" });
+  });
+
+  it("codes and rate records: an expired record reads as null, and a create over it (ttl not yet run) replaces it", async () => {
+    const s = stores();
+    await s.codes.put(code({ expiresAt: earlier() }));
+    await s.codes.put(rate({ expiresAt: earlier() }));
+    expect(await s.codes.get(CODE_ID)).toBeNull();
+    expect(await s.codes.get(rate().id)).toBeNull();
+    const fresh = await s.codes.put(code({ codeHash: "h2" }));
+    expect(await s.codes.get(CODE_ID)).toMatchObject({ codeHash: "h2", etag: fresh.etag });
+    const r = await s.codes.put(rate({ hits: ["x"] }));
+    expect(await s.codes.get(r.id)).toMatchObject({ hits: ["x"] });
+  });
+
+  it("codes: delete removes the record and ignores a missing one", async () => {
+    const s = stores();
+    await s.codes.put(code());
+    await s.codes.delete(CODE_ID);
+    expect(az.docs.get("codes")!.has(CODE_ID)).toBe(false);
+    await expect(s.codes.delete(CODE_ID)).resolves.toBeUndefined();
+  });
+
+  it("sessions: create stores the record with its ttl in the sessions container; get returns it without an etag", async () => {
+    const s = stores();
+    const want = session();
+    const made = await s.sessions.create(want);
+    expect(made).toEqual(want);
+    expect(az.docs.get("sessions")!.get(SID)!.ttl).toBe(2_592_000);
+    expect(await s.sessions.get(SID)).toEqual(want);
+    await expect(s.sessions.create(session())).rejects.toBeInstanceOf(ConflictError);
+    expect(await s.sessions.get("e".repeat(64))).toBeNull();
+  });
+
+  it("sessions: an expired session reads as null; delete ignores a missing one", async () => {
+    const s = stores();
+    await s.sessions.create(session({ expiresAt: earlier() }));
+    expect(await s.sessions.get(SID)).toBeNull();
+    await s.sessions.delete(SID);
+    expect(az.docs.get("sessions")!.has(SID)).toBe(false);
+    await expect(s.sessions.delete(SID)).resolves.toBeUndefined();
+  });
+
+  it("sessions.deleteByUser sends a parameterised c.userId query, deletes that user's sessions and returns how many", async () => {
+    const s = stores();
+    await s.sessions.create(session({ id: "1".repeat(64) }));
+    await s.sessions.create(session({ id: "2".repeat(64), expiresAt: earlier() }));
+    await s.sessions.create(session({ id: "3".repeat(64), userId: "user-noa-2", email: "noa@example.com" }));
+    az.queries.length = 0;
+    expect(await s.sessions.deleteByUser("user-dana-1")).toBe(2);
+    expect(az.queries).toHaveLength(1);
+    const q = az.queries[0]!;
+    expect(q.container).toBe("sessions");
+    expect(q.spec.query).toBe("SELECT c.id FROM c WHERE c.userId = @u");
+    expect(q.spec.parameters).toEqual([{ name: "@u", value: "user-dana-1" }]);
+    expect(q.spec.query).not.toContain("user-dana-1");
+    expect([...az.docs.get("sessions")!.keys()]).toEqual(["3".repeat(64)]);
+    expect(await s.sessions.deleteByUser("user-dana-1")).toBe(0);
+  });
+
+  it("accounts.findByEmail sends a parameterised LOWER(c.email) = @e query with the lower-cased email", async () => {
+    const s = stores();
+    await s.accounts.put(account({ email: "Dana@Example.com" }));
+    await s.accounts.put(account({ id: "user-noa-2", email: "noa@example.com" }));
+    await s.accounts.put(account({ id: "user-old-3", email: null }));
+    az.queries.length = 0;
+    expect((await s.accounts.findByEmail!("DANA@example.COM"))?.id).toBe("user-dana-1");
+    expect(az.queries).toHaveLength(1);
+    const q = az.queries[0]!;
+    expect(q.container).toBe("accounts");
+    expect(q.spec.query).toBe("SELECT * FROM c WHERE LOWER(c.email) = @e");
+    expect(q.spec.parameters).toEqual([{ name: "@e", value: "dana@example.com" }]);
+    expect(q.spec.query).not.toContain("dana");
+    expect(await s.accounts.findByEmail!("nobody@example.com")).toBeNull();
+  });
+
+  it("accounts.findByEmail picks the account with the most orderIds, then the earliest firstSeen", async () => {
+    const s = stores();
+    await s.accounts.put(account({ id: "user-a", firstSeen: "2026-01-01T00:00:00.000Z", orderIds: ["fam-aaaaaaaa"] }));
+    await s.accounts.put(account({ id: "user-b", email: "DANA@example.com", firstSeen: "2026-03-01T00:00:00.000Z", orderIds: ["fam-bbbbbbbb", "fam-cccccccc"] }));
+    await s.accounts.put(account({ id: "user-c", firstSeen: "2026-02-01T00:00:00.000Z", orderIds: ["fam-dddddddd", "fam-eeeeeeee"] }));
+    const hit = await s.accounts.findByEmail!("dana@example.com");
+    expect(hit?.id).toBe("user-c");
+    expect(Object.keys(hit!).filter(k => k.startsWith("_"))).toEqual([]);
+  });
+
+  it("refuses bad code and session ids before calling the SDK", async () => {
+    const s = stores();
+    for (const id of ["../x", "A", "", "a/b", "a".repeat(81)]) {
+      await expect(s.codes.get(id)).rejects.toThrow("bad id");
+      await expect(s.codes.put(code({ id }))).rejects.toThrow("bad id");
+      await expect(s.codes.delete(id)).rejects.toThrow("bad id");
+      await expect(s.sessions.get(id)).rejects.toThrow("bad id");
+      await expect(s.sessions.create(session({ id }))).rejects.toThrow("bad id");
+      await expect(s.sessions.delete(id)).rejects.toThrow("bad id");
+    }
+    expect(az.docs.get("codes")?.size ?? 0).toBe(0);
+    expect(az.docs.get("sessions")?.size ?? 0).toBe(0);
   });
 });

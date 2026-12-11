@@ -5,8 +5,8 @@ export const ACCOUNT_HEADING = "Sign in or create a free account to make your bo
 
 export const ACCOUNT_POINTS: readonly string[] = [
   "Use any email address you already have — Gmail, Outlook, Proton, iCloud, work or school all work.",
-  "There is no password. We email you a short code each time you sign in.",
-  "New here? On the next page choose “No account? Create one”, then enter your email.",
+  "There is no password. We email you a 6-digit code each time you sign in.",
+  "New here? Just enter your email. Your free account is made the first time you sign in.",
   "Can't find the code? Look in your Spam or Junk folder.",
 ];
 
@@ -21,15 +21,13 @@ function pointList(className: string, points: readonly string[]): HTMLUListEleme
   return list;
 }
 
-/** The points and the two sign-in buttons. Both go to the same sign-in route; new people choose "Create one" there. */
+/** The points and one sign-in button: the same page signs people in and, the first time, makes their account. */
 export function accountHelp(signInHref: string): HTMLElement {
   const box = el("div", "account-help");
-  const create = el("a", "signin-btn signin-create", "Create a free account");
-  create.href = signInHref;
-  const signIn = el("a", "signin-btn signin-link", "I already have an account — Sign in");
+  const signIn = el("a", "signin-btn signin-create", "Sign in or create a free account");
   signIn.href = signInHref;
   const actions = el("p", "account-actions");
-  actions.append(create, signIn);
+  actions.append(signIn);
   box.append(pointList("account-points", ACCOUNT_POINTS), actions);
   return box;
 }

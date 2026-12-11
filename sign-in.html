@@ -9,19 +9,41 @@
 </head>
 <body>
   <main id="app">
-    <h1>Sign in or create a free account to make your book</h1>
-    <div id="account-help">
-      <ul class="account-points">
-        <li>Use any email address you already have — Gmail, Outlook, Proton, iCloud, work or school all work.</li>
-        <li>There is no password. We email you a short code each time you sign in.</li>
-        <li>New here? On the next page choose “No account? Create one”, then enter your email.</li>
-        <li>Can't find the code? Look in your Spam or Junk folder.</li>
-      </ul>
-      <p class="account-actions">
-        <a class="signin-btn signin-create" href="/.auth/login/familyid?post_login_redirect_uri=/create.html">Create a free account</a>
-        <a class="signin-btn signin-link" href="/.auth/login/familyid?post_login_redirect_uri=/create.html">I already have an account — Sign in</a>
+    <h1 id="signin-heading" tabindex="-1">Sign in or create a free account to make your book</h1>
+    <ul class="account-points" id="account-points">
+      <li>Use any email address you already have — Gmail, Outlook, Proton, iCloud, work or school all work.</li>
+      <li>There is no password. We email you a 6-digit code each time you sign in.</li>
+      <li>New here? Just enter your email. Your free account is made the first time you sign in.</li>
+      <li>Can't find the code? Look in your Spam or Junk folder.</li>
+    </ul>
+
+    <div id="signin-error" class="error-box" role="alert" tabindex="-1" hidden></div>
+
+    <form id="email-form" class="signin-form" method="post" action="/sign-in.html">
+      <div class="field">
+        <label for="signin-email">Your email address</label>
+        <input id="signin-email" name="email" type="email" autocomplete="email" required maxlength="254" spellcheck="false" autocapitalize="off">
+      </div>
+      <div class="hp-field" aria-hidden="true">
+        <label for="signin-website">Leave this empty</label>
+        <input id="signin-website" name="website" type="text" tabindex="-1" autocomplete="off" aria-hidden="true">
+      </div>
+      <p class="actions"><button id="email-submit" class="btn primary" type="submit">Email me a code</button></p>
+    </form>
+
+    <form id="code-form" class="signin-form" method="post" action="/sign-in.html" hidden>
+      <p id="code-sent" class="strong" aria-live="polite"></p>
+      <div class="field">
+        <label for="signin-code">The 6-digit code</label>
+        <input id="signin-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required>
+      </div>
+      <p class="actions">
+        <button id="code-submit" class="btn primary" type="submit">Sign in</button>
+        <button id="code-resend" class="btn" type="button">Send a new code</button>
+        <button id="code-other" class="btn" type="button">Use another email</button>
       </p>
-    </div>
+    </form>
+
     <p class="signed-out-links"><a href="/">Read the Hanukkah book</a></p>
   </main>
   <script type="module" src="/src/sign-in.ts"></script>

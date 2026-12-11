@@ -323,7 +323,7 @@ it, and its local API (`scripts/create-api/`) answers only to localhost.
 The same routes also exist as a hosted API in `api/` (Azure Functions, Phase 2a). It needs a signed-in user and keeps
 each order private to its owner, except for a share link the owner makes (below). The dev site is live and shared with family and friends as a free preview; the API also runs
 locally against mocks, and the dev environment is described in Terraform. `VITE_CREATE=1 npm run build` also builds `create.html` and `admin.html` (for the dev site only). When the
-hosted API answers 401, the wizard shows one sign-in panel (free account, any email address, no password, a code by email, "No account? Create one") that links to `/.auth/login/familyid`. On the dev site a signed-out visitor to a protected page is sent to the public `/sign-in.html`, which says the same (the Static Web Apps 401 override). How to run it,
+hosted API answers 401, the wizard shows one sign-in panel (free account, any email address, no password, a 6-digit code by email) whose button "Sign in or create a free account" opens the site's own sign-in page, `/sign-in.html?next=<the page you were on>`. That page asks for an email address and has the API email a code (`POST /api/auth/start`), then takes the code (`POST /api/auth/verify`) and goes back to `next` (only a path on the same site, else `/create.html`). The reader's sign-in notice, the admin page and the signed-out page link to the same page. A first sign-in makes the free account. The API then sets the session cookie `__Host-fb_session`; the wizard and the admin page show "Signed in as … · Sign out" from `GET /api/auth/me`, and Sign out calls `POST /api/auth/logout` and lands on `/signed-out.html`. There is no outside sign-in provider: accounts, login codes and sessions live in the project's own Cosmos DB (containers `accounts`, `codes` and `sessions`; only hashes of codes and session tokens are stored). A person whose account was made under the earlier Entra sign-in is found by email (ignoring case) and keeps their userId, so they keep their books. The hosted API settings for sign-in: `SITE_URL` must be the host people use, because a changing API request (not GET or HEAD) whose `Origin` differs from it answers 403; `AUTH_SESSION_DAYS` (default 30), `AUTH_PROXY_HOPS` (default 1, which `x-forwarded-for` entry the per-IP limits count) and `AUTH_MAX_SENDS_PER_HOUR` (default 1000, the cap on sign-in emails for the whole site). The Entra leftovers (the `/api/auth/otp-send` route and its `OTP_*` settings, the FAMILYID secret names) stay until the owner removes them; see [Switching to own sign-in](resources/README.md#switching-to-own-sign-in). How to run it,
 the architecture and the decisions: [docs/family-book/backend.md](docs/family-book/backend.md).
 The sign-in code email is sent by the API from noreply@moedim.dev (stack `resources/communication/`; owner setup: [Sign-in emails from noreply@moedim.dev (manual)](resources/README.md#sign-in-emails-from-noreplymoedimdev-manual)).
 
@@ -494,7 +494,7 @@ scripts/validate-book.mjs     book checker
 scripts/check-lampstand.mjs   checks the menorah (lampstand) in book pictures and coloring pages (npm run art:lampstand)
 scripts/family/               family book scripts (the Phase 0 feasibility scripts and the Phase 1a/1b family-book command, with step H) and their README
 scripts/create-api/           the wizard's local API (Vite dev server plugin, runner, fake runner)
-api/                          the hosted API (Azure Functions v4, Phase 2a): src/core (handler, auth, admin, support, limits), src/email (sign-in code and support notice emails through Azure Communication Services), mock-foundry/, test/, Dockerfile
+api/                          the hosted API (Azure Functions v4, Phase 2a): src/core (handler, auth, admin, support, limits), src/auth (sign-in routes, login codes and limits, sessions), src/email (sign-in code and support notice emails through Azure Communication Services), mock-foundry/, test/, Dockerfile
 scripts/pdf/                  print PDF: book-pdf.mjs (the command), layout.mjs, render.mjs, check-pdf.mjs
 scripts/repo/                 public-repo guards and cutover: check-identifiers.mjs (allowlist identifier-allowlist.json), check-workflows.mjs, cutover.sh, variable-scopes.json
 prompts/family/               versioned prompts for those scripts
@@ -508,7 +508,7 @@ tests/unit/, tests/e2e/       Vitest and Playwright tests
 infra/                        Bicep for Azure Static Web Apps (main.bicep, main.bicepparam, deploy.sh)
 modules/                      reusable Terraform modules (terraform-azure skill pack)
 resources/                    one Terraform stack per kind of resource for the family-book dev environment (not applied; runbook resources/README.md)
-infra/swa-dev/                staticwebapp.config.json of the dev Static Web App (routes, familyid sign-in)
+infra/swa-dev/                staticwebapp.config.json of the dev Static Web App (routes; no sign-in provider, the API signs people in)
 .github/workflows/            validate, build and deploy to Azure Static Web Apps; secret-scan (gitleaks, check:identifiers, check:workflows on every push and pull request); Terraform workflows tfstate-bootstrap, tf-deploy-base with terraform-<domain> per stack, terraform-dev-all, and deploy-dev (run by hand; the per-stack workflows also run offline checks (fmt, validate) on pull requests; apply and destroy behind the dev environment)
 api/node_modules, api/dist, api/build, api/local.settings.json, .api-data/, .azurite/, Terraform state and plans: local and git-ignored
 ```
@@ -540,7 +540,7 @@ gh secret set AZURE_STATIC_WEB_APPS_API_TOKEN --body "$TOKEN"
 ```
 
 The family-book dev environment is separate: it is described in Terraform in `modules/` and `resources/`. The runbook
-`resources/README.md` covers the one-time OIDC setup and the Entra sign-in setup; after that GitHub Actions runs the state storage bootstrap, all
+`resources/README.md` covers the one-time OIDC setup, the sign-in email setup and switching to the site's own sign-in; after that GitHub Actions runs the state storage bootstrap, all
 stacks and `deploy-dev`. Pull requests run offline Terraform checks only. Apply and destroy run only behind the protected
 `dev` environment. The dev site is live and shared with family and friends.
 The foundation site above stays on Bicep.

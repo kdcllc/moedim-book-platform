@@ -2,6 +2,7 @@ import "./styles.css";
 import { downloadColoring, printColoring } from "./coloring";
 import { assetUrl, BookLoadError, CREATE_AVAILABLE, ORDERS_VIA_API, hashIsDedication, loadBook, needsResave, orderIdFrom, readHash, shareTokenFrom, store, writeHash, type LoadedBook } from "./data";
 import { readerSignInHelp } from "./account-help";
+import { signInPageHref } from "./create/account";
 import { byId, el } from "./dom";
 import { buildPage, DEDICATION_NUMBER, dedicationView, speechText } from "./pageView";
 import { groupVoices, resolveVoice, speechLang, speechRate, type ReadAloudSettings, type ReadSpeed } from "./readAloud";
@@ -808,7 +809,7 @@ start().catch(err => {
     h.tabIndex = -1;
     box.append(h);
     if (status === 401 && !sharedHandled) {
-      box.append(readerSignInHelp(`/.auth/login/familyid?post_login_redirect_uri=${encodeURIComponent(location.pathname + location.search)}`));
+      box.append(readerSignInHelp(signInPageHref(location.pathname + location.search + location.hash)));
     } else {
       const links = el("p", "notice-links");
       const home = el("a", "notice-btn", "Read the Hanukkah book");

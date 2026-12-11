@@ -1,6 +1,6 @@
 name: Publish the book to Azure Static Web Apps
 
-# Public-repo safety: fork and Dependabot pull requests run "build" only (install, validate, build, unit tests) with no
+# Public-repo safety: fork and Dependabot pull requests run "build" only (install, validate, build, unit, API and browser tests) with no
 # secret. Only pushes to main, manual runs and same-repo, non-Dependabot pull requests reach "version" and "deploy".
 # Reads: secret AZURE_STATIC_WEB_APPS_API_TOKEN (repository scope; the deployment token, not OIDC) and GITHUB_TOKEN.
 on:
@@ -100,6 +100,24 @@ jobs:
 
       - name: Unit tests
         run: npm test
+
+      # The API's own tests (file store, fake email; no Azure).
+      - name: API tests
+        run: npm run api:install && npm run api:test
+
+      # Browser tests: the built reader in vite preview and the wizard on the Vite dev server with the fake runner,
+      # all on this machine (playwright.config.ts). Sign-in calls are mocked in the specs; nothing reaches Azure.
+      - name: Browser tests
+        run: npx playwright test
+
+      - name: Keep the browser test traces
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-results
+          path: test-results
+          if-no-files-found: ignore
+          retention-days: 7
 
       - uses: actions/upload-artifact@v7
         with:

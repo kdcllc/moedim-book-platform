@@ -24,6 +24,9 @@ p { margin: 0 0 .75rem; overflow-wrap: anywhere; }
 .wiz-account span { overflow-wrap: anywhere; }
 .signout-link, .signed-out-links a { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent); font-weight: 600; }
 .signed-out-links { display: flex; flex-wrap: wrap; gap: 0 1.5rem; font-family: var(--sans); }
+/* "Sign out" is a button that looks like the link it replaced */
+button.signout-link { padding: 0; border: 0; background: none; font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
+button.signout-link:disabled { opacity: .55; cursor: wait; }
 .wiz-head { font-family: var(--sans); }
 .step-label { margin: 0 0 .4rem; font-weight: 600; color: var(--ink-soft); }
 /* "Skip to this step": off screen until a keyboard user reaches it */
@@ -33,7 +36,7 @@ p { margin: 0 0 .75rem; overflow-wrap: anywhere; }
 
 .field { margin: 0 0 1rem; font-family: var(--sans); }
 .field label { display: block; font-weight: 600; margin-bottom: .3rem; }
-input[type=text], select, input[type=file]:not(.sr-only) {
+input[type=text], input[type=email], select, input[type=file]:not(.sr-only) {
   width: 100%; min-height: 44px; padding: .5rem .75rem; font: inherit; color: var(--ink);
   background: #fffaf0; border: 2px solid var(--ink-soft); border-radius: .5rem;
 }
@@ -217,3 +220,13 @@ pre.log { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .85rem; mar
 @media (prefers-reduced-motion: reduce) { .support-item { transition: none; } }
 .help-badge[hidden] { display: none; }
 .back-link { padding-left: 0; }
+
+/* the sign-in page (sign-in.html): the email step, then the code step */
+.signin-form { margin: 1rem 0; }
+.signin-form[hidden] { display: none; }
+.signin-form .actions { margin: .5rem 0 0; }
+#signin-code { max-width: 12rem; font-variant-numeric: tabular-nums; letter-spacing: .15em; }
+.error-box[hidden] { display: none; }
+.error-box:focus { outline: 3px solid var(--focus); outline-offset: 2px; }
+/* the honeypot: off screen and never shown, so people never see or reach it; a bot that fills it gets no email */
+.hp-field { position: absolute; left: -10000px; top: auto; width: 1px; height: 1px; overflow: hidden; visibility: hidden; }

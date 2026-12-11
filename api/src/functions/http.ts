@@ -78,7 +78,7 @@ export async function handleHttp(request: HttpRequest, context: InvocationContex
     const handler = createCoreHandler({
       stores: stores(env),
       workflow: createWorkflow(df.getClient(context)),
-      readPrincipal: selectPrincipalReader(env),
+      readPrincipal: selectPrincipalReader(env, stores(env)),
       env,
       foundation: foundation(),
       onError: e => context.error("unexpected error in the API core", e),

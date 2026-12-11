@@ -1,35 +1,61 @@
-// Who is signed in on the hosted site, and the sign-out path. The local dev server has no /.auth, so there the
-// account line stays hidden.
+// Who is signed in on the hosted site, the site's own sign-in page, and sign-out. The local dev server has no
+// /api/auth, so there the account line stays hidden.
+import type { AuthMeView } from "./api-types";
 
-/** Leaves the site's session; /signed-out.html then also ends the sign-in provider's session. */
-export const SIGN_OUT_HREF = "/.auth/logout?post_logout_redirect_uri=/signed-out.html";
+/** Where a sign-in returns when the page it came from is missing or not a same-origin path. */
+export const DEFAULT_NEXT = "/create.html";
+const NEXT_MAX = 300;
+const CONTROL_OR_SPACE = /[\u0000-\u001f\u007f\s]/;
 
-/** The signed-in person's name from a /.auth/me body, or null when nobody is signed in or the body is not one. */
-export function accountName(body: unknown): string | null {
-  const p = (body as { clientPrincipal?: { userDetails?: unknown; userId?: unknown } } | null)?.clientPrincipal;
-  if (!p || typeof p !== "object") return null;
-  if (typeof p.userDetails === "string" && p.userDetails.trim()) return p.userDetails.trim();
-  return typeof p.userId === "string" && p.userId ? "your account" : null;
+/** The site's sign-in page, coming back to `next` (a path on this site) afterwards. */
+export function signInPageHref(next: string): string {
+  return `/sign-in.html?next=${encodeURIComponent(next)}`;
 }
 
-/** Asks the hosted site who is signed in; null on any failure (dev server, offline, not signed in). */
+/**
+ * The page a sign-in may return to: only a short path on this site (starts with "/" but not "//" or "/\", no control
+ * character, no whitespace, same origin once resolved). Gives its path, search and hash (never one that starts "//");
+ * anything else is DEFAULT_NEXT.
+ */
+export function safeNext(raw: string | null | undefined, origin: string = location.origin): string {
+  if (typeof raw !== "string" || raw.length === 0 || raw.length > NEXT_MAX) return DEFAULT_NEXT;
+  if (CONTROL_OR_SPACE.test(raw)) return DEFAULT_NEXT;
+  if (!raw.startsWith("/") || raw.startsWith("//") || raw.startsWith("/\\")) return DEFAULT_NEXT;
+  try {
+    const url = new URL(raw, origin);
+    if (url.origin !== origin) return DEFAULT_NEXT;
+    const out = `${url.pathname}${url.search}${url.hash}`;
+    // dot segments can resolve "/..//host" to "//host", which a browser reads as another site
+    return out.startsWith("//") || out.startsWith("/\\") ? DEFAULT_NEXT : out;
+  } catch {
+    return DEFAULT_NEXT;
+  }
+}
+
+/** Asks the API who is signed in: their email, or null on any failure (dev server 404, offline, 401). */
 export async function loadAccount(fetchFn: typeof fetch = fetch): Promise<string | null> {
   try {
-    const res = await fetchFn("/.auth/me", { headers: { accept: "application/json" }, cache: "no-store" });
+    const res = await fetchFn("/api/auth/me", { headers: { accept: "application/json" }, credentials: "same-origin", cache: "no-store" });
     if (!res.ok || !(res.headers.get("content-type") ?? "").includes("json")) return null;
-    return accountName(await res.json());
+    const body = (await res.json()) as Partial<AuthMeView> | null;
+    const email = typeof body?.email === "string" ? body.email.trim() : "";
+    return email || null;
   } catch {
     return null;
   }
 }
 
-/**
- * The sign-in provider's end-session address with the way back, or null when the build has none (the placeholder
- * is still there, or it is not an https address).
- */
-export function providerSignOutUrl(endpoint: string | null | undefined, origin: string): string | null {
-  if (!endpoint || !/^https:\/\/[^\s"<>]+$/.test(endpoint)) return null;
-  const url = new URL(endpoint);
-  url.searchParams.set("post_logout_redirect_uri", `${origin}/signed-out.html`);
-  return url.toString();
+/** Ends this session (or, with `everywhere`, every session of the person). Resolves even when the call fails. */
+export async function signOut(fetchFn: typeof fetch = fetch, everywhere = false): Promise<void> {
+  try {
+    await fetchFn("/api/auth/logout", {
+      method: "POST",
+      headers: { "content-type": "application/json", accept: "application/json" },
+      credentials: "same-origin",
+      cache: "no-store",
+      body: JSON.stringify({ everywhere }),
+    });
+  } catch {
+    // offline or refused: the signed-out page still shows; the cookie ends by itself
+  }
 }

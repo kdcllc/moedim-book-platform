@@ -4,7 +4,7 @@ The wizard (`src/create/`) talks to one API. Types: `src/create/api-types.ts`. C
 Every body and error is JSON unless a route says otherwise. Errors are `ApiError { error, problems? }`.
 
 The dev API (`scripts/create-api/`, Vite dev server) answers only to localhost. The hosted API (`api/`, Phase 2a)
-serves the same routes to signed-in users; see "Hosted API (Phase 2a)" below. Payment is added later.
+serves the same routes to signed-in users; see "Sign-in (hosted only)" and "Hosted API (Phase 2a)" below. Payment is added later.
 
 ## Rules for every route
 
@@ -176,15 +176,76 @@ Retention: there is no delete route and no expiry for support threads. Deleting 
 Message text is never logged and never put in audit entries or errors. Audit actions: `support.create`,
 `support.reply`, `support.note`, `support.status`, `support.assign`, each with the thread id and userHash only.
 
+## Sign-in (hosted only)
+
+The hosted API signs people in itself with emailed one-time codes (code in `api/src/auth/routes.ts`; rules and settings
+in [backend.md](backend.md), "Sign-in (own accounts)"). The local dev API has no `/api/auth` routes. Type: `AuthMeView
+{ email }` in `src/create/api-types.ts`.
+
+For every `/api/auth/*` route:
+
+- 404 `not found` for any other path or method under `/api/auth` (except the left-over `POST /api/auth/otp-send` of the
+  earlier Entra sign-in, which the Functions trigger handles before the core; see [backend.md](backend.md), decision 19).
+- 403 `wrong origin` from the Origin rule (see "Hosted API" below), before anything else.
+- 503 `sign-in is not set up` when the code or session store (or the account lookup by email) is missing.
+- A JSON body must be sent as `application/json` (415 otherwise), at most 4 KB (413) and valid JSON (400).
+- None of these routes needs a signed-in user; only `GET /api/auth/me` answers 401 when signed out.
+
+Routes:
+
+1. `POST /api/auth/start`
+   - Body: `{ email, website? }`. `email` is trimmed and lower-cased (3 to 254 characters, one `@`, no spaces). `website`
+     is the honeypot and must be empty or absent.
+   - Success: 202 `{ ok: true }`, the same whether or not an account exists. It emails a 6-digit code, valid 10 minutes,
+     that replaces any earlier code for that email. A filled `website` (with a valid email) also gets 202, and nothing is stored or sent.
+   - Errors: 400 `enter a valid email address`; 503 `sign-in email is not set up` (no email sender); 429 `too many sign-in
+     codes; wait a little and try again` (less than 30 seconds since the last code for that email, or more than 5 codes
+     per email, 20 per IP or `AUTH_MAX_SENDS_PER_HOUR` for the whole site in the last hour); 502 `the sign-in email could
+     not be sent; try again` (the code is dropped).
+2. `POST /api/auth/verify`
+   - Body: `{ email, code }`.
+   - Success: 200 `AuthMeView { email }` with `Set-Cookie: __Host-fb_session=<token>; Path=/; HttpOnly; Secure;
+     SameSite=Lax; Max-Age=<AUTH_SESSION_DAYS × 86400>`. The person's account is found by email (ignoring case) or made.
+   - Errors: 429 `too many tries; wait a little and try again` (more than 30 tries from one IP in an hour; checked
+     before the body's fields); 400 `enter a valid email address`; 400 `the code is wrong or has expired` (a wrong, expired
+     or missing code, not 6 digits, or a code already tried 5 times, which is then void).
+3. `GET /api/auth/me`
+   - Success: 200 `AuthMeView { email }` of the signed-in person (under `AUTH_MODE=dev`, `DEV_USER_EMAIL` or `dev user`).
+   - Errors: 401 `sign in first`.
+4. `POST /api/auth/logout`
+   - Body: none, or `{ everywhere?: boolean }`.
+   - Success: 204, no body, with `Set-Cookie: __Host-fb_session=; ...; Max-Age=0`. Ends this browser's session; with
+     `everywhere: true` (and a live session) it ends every session of that person. Also 204 without a cookie.
+   - Errors: 400 `the body must be a JSON object`; 400 `everywhere must be true or false`.
+
+The sign-in page (`sign-in.html`, `src/sign-in.ts`), opened as `/sign-in.html?next=<path>`:
+
+1. Step 1 asks for the email address and sends `POST /api/auth/start` with `{ email, website }` (`website` is a hidden
+   field people leave empty).
+2. On 202 it shows step 2, "We sent a 6-digit code to …", with a code field, "Sign in", "Send a new code" (`start`
+   again) and "Use another email" (back to step 1).
+3. "Sign in" sends `POST /api/auth/verify` with `{ email, code }`; on 200 the page goes to `next`. `next` must be a path on
+   this site (starts with `/`, not `//` or `/\`, at most 300 characters, no spaces or control characters, same origin);
+   anything else goes to `/create.html`.
+4. Each other answer shows one plain sentence (400, 429, 502, 503, a network failure, anything else). The email and the
+   code stay in the page's memory only.
+
+The wizard's 401 panel, the reader's sign-in notice and the admin page link to `/sign-in.html?next=` plus the page the
+person is on (path, query and hash); the signed-out page's "Sign in again" uses `next=/create.html`. The wizard and the
+admin page show "Signed in as <email> · Sign out" from `GET /api/auth/me`; "Sign out" sends `POST /api/auth/logout`
+and then opens `/signed-out.html`.
+
 ## Hosted API (Phase 2a)
 
 The hosted API (Azure Functions, `api/`; architecture in [backend.md](backend.md)) serves the same routes and
 bodies as above, with these differences:
 
-- Every route answers 401 `{ error }` when the caller is not signed in, except `GET /api/share/{token}/book/...`, which needs no sign-in (see "Share links").
+- Every route answers 401 `{ error }` when the caller is not signed in, except `GET /api/share/{token}/book/...`, which needs no sign-in (see "Share links"), and the sign-in routes (see "Sign-in" above). Signed in means the cookie `__Host-fb_session` of a live session.
 - Another user's order answers as an unknown order: 404 (`DELETE` answers 403). `POST /api/orders` stores the
   signed-in user as the order's owner.
-- The localhost rule (403 by `Host` / `Origin`) applies only to the dev API; the hosted API has no such rule.
+- The localhost rule (403 by `Host` / `Origin`) applies only to the dev API. The hosted API has its own Origin rule:
+  any request other than GET or HEAD whose `Origin` header is present and differs from `SITE_URL`'s origin answers 403
+  `wrong origin` (no check when `SITE_URL` is unset or under `AUTH_MODE=dev`).
 - `readerUrl` is `/?order=<id>` once the order's `book.json` is stored, else `null` (see "Hosted reader" below).
   `pdfUrl` is the API route (`/api/orders/:id/pdf`).
 - `pages[].imageUrl` and the run's steps update while a run goes at the hosted workflow's persist interval

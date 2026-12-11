@@ -10,15 +10,15 @@ against mocks. The per-person spend allowance and the admin portal have shipped 
 
 ```mermaid
 flowchart LR
-  W[Wizard /create.html] -->|same-origin /api| SWA[Static Web App<br/>sign-in: provider familyid]
-  SWA -->|x-ms-client-principal| CA[Container App: Functions host<br/>Node 22, sharp, Chromium]
-  CA --> COS[(Cosmos DB serverless<br/>orders, costs, audit, accounts, settings, support)]
+  W[Wizard /create.html<br/>sign-in page /sign-in.html] -->|same-origin /api| SWA[Static Web App<br/>linked backend, no sign-in provider]
+  SWA -->|cookie __Host-fb_session| CA[Container App: Functions host<br/>Node 22, sharp, Chromium]
+  CA --> COS[(Cosmos DB serverless<br/>orders, costs, audit, accounts, settings, support, codes, sessions)]
   CA --> BLOB[(Blob Storage<br/>photos, work, orders, pdf)]
   CA -->|Durable hub familybook| ACT[Activities: describe, characters, book]
   ACT -->|rebuilt workspace + runFamilyBook| PIPE[scripts/family pipeline]
   PIPE --> F[Foundry: Claude + image deployment]
   CA -.-> KV[Key Vault via managed identity]
-  EXT[Entra External ID<br/>OnOtpSend extension] -->|bearer token, /api/auth/otp-send| CA
+  EXT[Entra External ID<br/>OnOtpSend extension, left over] -.->|bearer token, /api/auth/otp-send| CA
   CA -->|managed identity| ACS[Azure Communication Services<br/>email from noreply@moedim.dev]
 ```
 
@@ -35,10 +35,10 @@ The row numbers follow the Discovery Summary of the goal (rows 1 and 15–17 are
 | 2 | Infrastructure as code is Terraform (azurerm 5.x) in `modules/` and `resources/<domain>/` (terraform-azure pack layout). The Bicep of the foundation site (`infra/main.bicep`, `infra/deploy.sh`) is left unchanged. | Extend the Bicep. |
 | 3 | One Azure Functions app (Node 22, TypeScript, v4 model, `durable-functions`) shipped as a container image (it needs `sharp` and Playwright Chromium for the PDF) on Azure Container Apps, consumption profile, scale to zero; image in ACR. | Flex Consumption plus a Container Apps Job for the PDF; Functions Premium (about $150 a month idle). |
 | 4 | A dev Static Web App (Standard) in Terraform (created with azapi, so its app settings and deployment token stay out of state), with the Container App as its linked backend, so the wizard keeps calling same-origin `/api`. `create.html` is built only when `VITE_CREATE=1`; the production foundation build is unchanged. | — |
-| 5 | Sign-in is SWA built-in auth with Microsoft Entra External ID (email one-time code) as a custom OpenID Connect provider; the API reads `x-ms-client-principal`. Tenant setup is manual and documented. Local dev uses `AUTH_MODE=dev` (one fixed dev user, accepted only from localhost). | — |
+| 5 | Sign-in is the API's own (goal `own-accounts`, replacing SWA built-in auth with Entra External ID): emailed 6-digit one-time codes, no passwords, and a session cookie `__Host-fb_session`; accounts, codes and sessions live in the project's Cosmos DB. The API reads only that cookie, never `x-ms-client-principal`. An existing account is matched by email, so its old userId and its orders stay. Local dev uses `AUTH_MODE=dev` (one fixed dev user, accepted only from localhost). Details: [Sign-in (own accounts)](#sign-in-own-accounts). | Keep Entra External ID; passwords, passkeys, social logins; Cloudflare Turnstile. |
 | 6 | Every order stores its owner id. Every `/api/orders/:id...` route answers 401 when not signed in; another user's order answers as an unknown order (404; `DELETE` 403). | — |
 | 7 | Same routes and bodies as ux-api.md; the hosted rules are added there. Photo upload and file download go through the API (5 MB limit kept); per-file SAS links wait for the wizard changes of Phase 3/4. | SAS upload and download now. |
-| 8 | Blob Storage with private containers `photos`, `work` (sheets, masters, state), `orders` (reader copies, `book.json`), `pdf`; a lifecycle rule deletes `photos` blobs 30 days after the last change. Cosmos DB serverless containers `orders`, `costs`, `audit`, `accounts`, `settings`, `support`. A filesystem adapter (`STORE=fs`) gives the same ports for local runs and tests. | — |
+| 8 | Blob Storage with private containers `photos`, `work` (sheets, masters, state), `orders` (reader copies, `book.json`), `pdf`; a lifecycle rule deletes `photos` blobs 30 days after the last change. Cosmos DB serverless containers `orders`, `costs`, `audit`, `accounts`, `settings`, `support`, `codes`, `sessions`. A filesystem adapter (`STORE=fs`) gives the same ports for local runs and tests. | — |
 | 9 | Activities rebuild a temporary workspace from storage in the folder layout `runFamilyBook` already uses (`family-test/<id>`, `orders-work/<id>`, `public/orders/<id>`, `public/book/book.json`), call `runFamilyBook` with `stopAfter` / `redo` via `deps.repoRoot`, then write the outputs back. `scripts/family/` and `scripts/pdf/` are not changed. Stage-level activities (describe, characters, book). | Per-page fan-out (deferred). |
 | 10 | The shared image limit: `host.json` `extensions.durableTask.maxConcurrentActivityFunctions: 1` plus Container App `max_replicas` (variable `max_parallel_orders`, default 2) bound concurrent pipeline runs; the pipeline's own pacer stays. | A Durable Entity rate limiter. |
 | 11 | Every AI call the pipeline records in its ledger is copied into Cosmos `costs` (order id, kind, model, tokens or image count, latency, outcome, estimated USD); `OrderView` reports spend from the run; the order cap is the database `orderCapUsd` when the `settings` document exists, else `FAMILY_ORDER_CAP` (default 20), and is limited by the person's remaining allowance; the pipeline enforces it as today. | — |
@@ -47,7 +47,7 @@ The row numbers follow the Discovery Summary of the goal (rows 1 and 15–17 are
 | 14 | Deploy runs only from GitHub Actions with OIDC: state storage bootstrap, per-stack plan/apply/gated destroy, an all-stacks run and `deploy-dev` (image and site). Pull requests run offline Terraform checks (`fmt -check`, `validate`, no backend, no plan, no apply); `deploy-dev` with plan builds the image (`docker build`) and plans the `container-apps` stack. Apply and destroy sit behind a protected `dev` environment. No Azure resource is created and no paid call is made without the owner's approval. | — |
 | A1 | Amendment A1: Terraform kept over Bicep; one resource group (layout `single`) instead of one per type; one OIDC app for the `dev` and `dev-plan` environments. | Bicep; one resource group per type; a second low-privilege app for `dev-plan`. |
 | 18 | The Durable Functions workflow is kept as the compute. Mitigations: the workflow persists progress periodically, stop statuses are returned and not retried, and a KEDA queue scale rule. | A Container Apps Job running `book.mjs` per order (simpler, 24 h timeouts). |
-| 19 | Sign-in emails: an Entra OnOtpSend custom authentication extension calls `POST /api/auth/otp-send`, dispatched inside `handleHttp` (the Functions host picks a route by function name, so no separate function is registered). The Entra bearer token is checked in code (RS256, `exp`, audience = the extension app id, caller app id, v2 `ciamlogin.com` issuer). ACS sends from `noreply@moedim.dev` with the API's managed identity and a custom least-privilege role on the reused existing-workload Communication Service. HTML and plain text, no images or tracking. No personal data is logged (only a correlation id). No retry: a send failure answers 500 and Entra falls back to its own email. | A function name sorting before `api`; a second identity provider on the Container App; a separate small Function app; the built-in "Communication and Email Service Owner" role. |
+| 19 | Sign-in emails: an Entra OnOtpSend custom authentication extension calls `POST /api/auth/otp-send`, dispatched inside `handleHttp` (the Functions host picks a route by function name, so no separate function is registered). The Entra bearer token is checked in code (RS256, `exp`, audience = the extension app id, caller app id, v2 `ciamlogin.com` issuer). ACS sends from `noreply@moedim.dev` with the API's managed identity and a custom least-privilege role on the reused existing-workload Communication Service. HTML and plain text, no images or tracking. No personal data is logged (only a correlation id). No retry: a send failure answers 500 and Entra falls back to its own email. Superseded by decision 5's own sign-in: the route, its `OTP_*` settings and the auth exclusion are left over until the owner removes them; the ACS sender now also sends the own sign-in codes. | A function name sorting before `api`; a second identity provider on the Container App; a separate small Function app; the built-in "Communication and Email Service Owner" role. |
 
 ## Ports
 
@@ -59,10 +59,16 @@ The row numbers follow the Discovery Summary of the goal (rows 1 and 15–17 are
 - `FileStore` over the areas `photos`, `work`, `orders`, `pdf` (relative `/`-separated paths, never absolute, never
   containing `..`).
 - `CostLog` (`CostEntry`; `add`, `listByOrder`, `sumByOrders`) and `AuditLog` (`AuditEntry`: no names, emails or photos; support audits carry the optional `threadId`).
-- `AccountRecord` and `AccountStore` (`get`, `put`, `list`): one record per signed-in person (`id` is the userId, `email`, `firstSeen`, `lastSeen`, `orderIds` including deleted orders, `capOverrideUsd`). `put` creates when `etag` is absent, else replaces optimistically.
+- `AccountRecord` and `AccountStore` (`get`, `put`, `list`): one record per signed-in person (`id` is the userId, `email`, `firstSeen`, `lastSeen`, `orderIds` including deleted orders, `capOverrideUsd`). `put` creates when `etag` is absent, else replaces optimistically. The optional `findByEmail(email)` finds the account whose `email` matches, ignoring case (with several, the one with the most `orderIds`, then the earliest `firstSeen`); absent means code sign-in is not set up.
 - `SettingsRecord` and `SettingsStore` (`get`, `put`, same rule): the single document `global` (`userCapUsd`, `orderCapUsd`, `admins`, `updatedAt`, `updatedBy`).
 - `SupportThreadRecord` (with `SupportEntryRecord`: kind `customer`, `reply` or `note`) and `SupportStore` (`create`, `get`, `put`, an optimistic replace: `ConflictError` on a stale etag, `NotFoundError` when missing, `listByOwner`, `listAll`): one record per support conversation, partition `/id`.
-- `Stores` (`orders`, `files`, `costs`, `audit`, `accounts`, `settings`, `support`) and `Workflow` (`start`, `status`).
+- `Stores` (`orders`, `files`, `costs`, `audit`, `accounts`, `settings`, `support`, and the optional `codes` and `sessions`) and `Workflow` (`start`, `status`).
+- The sign-in types are in `api/src/auth/ports.ts` (re-exported from `ports.ts`): `CodeStore` (`get`, `put`, `delete`) over
+  `LoginCodeRecord` (one pending code per email: id `c-` + SHA-256 of the lower-cased email, a salted `codeHash`, `salt`,
+  `expiresAt`, `tries`, `ttl`) and `RateRecord` (one sliding window: ids `r-email-<hash>`, `r-ip-<hash>`,
+  `r-verify-<hash>`, `r-global`); `SessionStore` (`get`, `create`, `delete`, `deleteByUser`) over `SessionRecord` (id =
+  SHA-256 of the token, `userId`, `email`, `createdAt`, `expiresAt`, `ttl`). An expired record reads as null. The same
+  file holds the constants (code length, lifetime, tries, send gap and the hourly limits).
 - `ConflictError`, `NotFoundError`; the wizard types (`RunRequest`, `OrderView`, ...) are re-exported as types from
   `src/create/api-types.ts` through a TypeScript project reference (`api/tsconfig.wizard-types.json`).
 
@@ -72,11 +78,11 @@ The row numbers follow the Discovery Summary of the goal (rows 1 and 15–17 are
 The sign-in email ports are in `api/src/email/ports.ts`:
 
 - `EmailSender` (`send(message)`, throws on failure; `EmailMessage` has `to`, `subject`, `html`, `text`).
-- `OtpTokenVerifier` (the `Authorization` header in, true only for a valid Entra token for this extension).
-- `createOtpSendHandler(deps)` with `OtpSendHandlerDeps` (`settings`, `verify`, `sender`, `log`); it returns a handler from headers and body to `{ status, body }`.
+- Left over from the Entra sign-in (decision 19): `OtpTokenVerifier` (the `Authorization` header in, true only for a valid Entra token for this extension).
+- Left over too: `createOtpSendHandler(deps)` with `OtpSendHandlerDeps` (`settings`, `verify`, `sender`, `log`); it returns a handler from headers and body to `{ status, body }`.
 - `readEmailSettings(env)` returns the `EmailSettings`, or null when the feature is off or incomplete.
 
-The support notices use the same sender through `api/src/email/support.ts`: `supportEmailSender(env)` (undefined when off or incomplete) and `readSupportEmailSettings(env)` need `EMAIL_MODE` and `EMAIL_SENDER` (plus `ACS_ENDPOINT` in `acs` mode) but not the OTP ids.
+The support notices and the own sign-in codes (`buildSignInEmail` in `api/src/email/template.ts`) use the same sender through `api/src/email/support.ts`: `supportEmailSender(env)` (undefined when off or incomplete) and `readSupportEmailSettings(env)` need `EMAIL_MODE` and `EMAIL_SENDER` (plus `ACS_ENDPOINT` in `acs` mode) but not the OTP ids.
 
 ## Storage layout
 
@@ -94,14 +100,57 @@ directory and writes the outputs back.
 
 Three more records are not files: the filesystem adapter keeps `accounts/<sha256(userId)>.json`, `settings/global.json` and `support/<tid>.json` under its root, and Cosmos has the containers `accounts`, `settings` and `support` (partition key `/id`; the settings document id is `global`, a support document id is the thread id).
 
+Sign-in records: the filesystem adapter keeps `auth/codes/<id>.json` and `auth/sessions/<id>.json` under its root; Cosmos has
+the containers `codes` and `sessions` (partition key `/id`, TTL on with `default_ttl = -1`, so each item's `ttl` in seconds
+removes it).
+
 ## Shared names
 
-- SWA custom OpenID Connect provider: `familyid`; SWA app settings `FAMILYID_CLIENT_ID` and `FAMILYID_CLIENT_SECRET`.
+- Session cookie: `__Host-fb_session`. Sign-in routes: `POST /api/auth/start`, `POST /api/auth/verify`, `GET /api/auth/me`, `POST /api/auth/logout`.
 - Durable task hub: `familybook`.
-- Blob containers: `photos`, `work`, `orders`, `pdf`. Cosmos containers: `orders`, `costs`, `audit`, `accounts`, `settings`, `support`.
-- Sign-in email route: `POST /api/auth/otp-send`. App settings: `EMAIL_MODE` (`acs` or `fake`, no default), `ACS_ENDPOINT`
-  (needed in `acs` mode), `EMAIL_SENDER`, `OTP_TENANT_ID`, `OTP_EXTENSION_APP_ID`, and optional `OTP_CALLER_APP_ID`
-  (defaults to Entra's authentication events service app). While any required one is unset the route answers 503. Optional `SITE_URL` (the site origin) sets the link in support notice emails.
+- Blob containers: `photos`, `work`, `orders`, `pdf`. Cosmos containers: `orders`, `costs`, `audit`, `accounts`, `settings`, `support`, `codes`, `sessions`.
+- Email app settings: `EMAIL_MODE` (`acs` or `fake`, no default), `ACS_ENDPOINT` (needed in `acs` mode), `EMAIL_SENDER`.
+  Without them `POST /api/auth/start` answers 503. Optional `SITE_URL` (the site origin) sets the link in support notice
+  emails and is the origin of the Origin check (see [Sign-in (own accounts)](#sign-in-own-accounts)).
+- Sign-in app settings (all optional): `AUTH_SESSION_DAYS`, `AUTH_PROXY_HOPS`, `AUTH_MAX_SENDS_PER_HOUR`.
+- Left over from the Entra sign-in: the SWA provider name `familyid` and the secrets `FAMILYID_CLIENT_ID`,
+  `FAMILYID_CLIENT_SECRET` (no longer used by the site or `deploy-dev`); the route `POST /api/auth/otp-send` with the app
+  settings `OTP_TENANT_ID`, `OTP_EXTENSION_APP_ID` and optional `OTP_CALLER_APP_ID` (defaults to Entra's authentication
+  events service app). While any required one is unset that route answers 503.
+
+## Sign-in (own accounts)
+
+Sources: `api/src/auth/routes.ts`, `codes.ts`, `sessions.ts`, `ports.ts`, `api/src/core/auth.ts`, `api/src/core/handler.ts`;
+the routes, bodies and statuses are in [ux-api.md](ux-api.md) ("Sign-in").
+
+- **Codes.** `POST /api/auth/start` emails a 6-digit code (`crypto.randomInt`), valid 10 minutes. Only a salted SHA-256
+  hash is stored, under an id made from the hashed email; a new code replaces the old one. After 5 wrong tries the code
+  is void. Answers never say whether an account exists: `start` answers the same 202 either way.
+- **Bot check and limits.** A honeypot field `website` must be empty; a filled one gets the normal 202 and nothing is
+  stored or sent. At least 30 seconds between codes for one email, at most 5 codes per email per hour, 20 per IP per hour,
+  and `AUTH_MAX_SENDS_PER_HOUR` (default 1000) for the whole site; at most 30 verify tries per IP per hour. Over a limit
+  answers 429. The windows are records in the `codes` store.
+- **Client IP.** The per-IP limits count the `x-forwarded-for` entry that `AUTH_PROXY_HOPS` (0 to 5, default 1) places
+  from the right end (the first entry when there are fewer), else the request's remote host; under `AUTH_MODE=dev`, the
+  remote host.
+- **Sessions.** A right code makes a session: a token of 32 random bytes (base64url) in the cookie `__Host-fb_session`
+  (`HttpOnly; Secure; SameSite=Lax; Path=/`, `Max-Age` of `AUTH_SESSION_DAYS` days, 1 to 365, default 30). Only the
+  token's SHA-256 is stored, as the session id. `logout` deletes the session; with `{ everywhere: true }` it deletes every
+  session of that person.
+- **Who is signed in.** Outside `AUTH_MODE=dev` the API reads the person only from that cookie and its live session
+  (`createSessionReader`); `x-ms-client-principal` is never read. `AUTH_MODE=dev` keeps the fixed dev user from loopback.
+- **Accounts.** On a code sign-in the account is found by email (`AccountStore.findByEmail`, ignoring case); it keeps its
+  userId (an old Entra userId too), so the `ownerId` of its orders still matches. A new person gets the userId `u-` + the
+  first 32 hex characters of SHA-256 of the lower-cased email, so two first sign-ins at once cannot make two accounts; the
+  account is created with any orders already owned under that id. Each sign-in writes the audit entry `auth.signin`
+  (userHash only).
+- **Origin check (CSRF).** Besides `SameSite=Lax` and the JSON (non-simple) request bodies: every API request other than
+  GET or HEAD that carries an `Origin` header differing from `SITE_URL`'s origin answers 403 `wrong origin`. The check is
+  off when `SITE_URL` is unset and under `AUTH_MODE=dev`.
+- **Missing stores.** When `codes`, `sessions` or `accounts.findByEmail` is absent, every `/api/auth/*` route answers 503
+  `sign-in is not set up` and, outside `AUTH_MODE=dev`, nobody is signed in.
+- **Nothing in plain text.** Codes and tokens are stored only as hashes; no email, code or token is logged, and an
+  unexpected error in a sign-in route is reported as a plain error without its message.
 
 ## Allowance, admins and the hosted reader
 
@@ -117,11 +166,11 @@ Sources: `api/src/core/limits.ts`, `admin.ts`, `handler.ts`, `order-view.ts`; th
 - **Share route.** `GET /api/share/{token}/book/<path>` is the only anonymous order route (no sign-in; routes and headers in [ux-api.md](ux-api.md) "Share links"). It checks the token against `SHARE_TOKEN` first, then finds the order with `OrderStore.findByShareToken` (Cosmos: a parameterized query on `c.share.token`; the filesystem adapter scans) and serves only the `orders` area. A malformed, unknown or revoked token gets one 404, so the route never shows whether an order exists. `POST` and `DELETE /api/orders/{id}/share` are owner-only. Accepted risks: there is no rate limit on the route (the 192-bit token is the defence), and the token travels in the URL, so browser history and request logs may record it; replacing or revoking the link is the remedy.
 - **Support messaging.** Signed-in people write to the admins in threads (`/api/support/threads...`; admin side `/api/admin/support...`; contract in [ux-api.md](ux-api.md) "Support"; code in `api/src/core/support.ts`, called from `handler.ts` and `admin.ts`). Threads live in the Cosmos container `support`. A new customer message emails the admins (`OWNER_EMAIL` and the admin list, entries with `@`) and an admin reply emails the customer's account email; notices are best-effort, hold no message text and carry a link only when `SITE_URL` is set (`api/src/email/support.ts`, wired in `api/src/functions/http.ts`). Message text is never logged, audited or put in an error.
 - **Admin page.** `/admin.html` and `/admin` exist in the dev-site build (`VITE_CREATE=1`; `vite.config.ts`, `infra/swa-dev/staticwebapp.config.json`). They are not gated by an SWA role; the API enforces who is admin.
-- **Local testing.** `DEV_USER_EMAIL` sets the email of the dev user (`api/src/core/auth.ts`); `api/local.settings.example.json` lists `OWNER_EMAIL`, `USER_CAP_USD`, `DEV_USER_EMAIL` and `SITE_URL`. Under `npm run dev` the admin page has no admin API (it shows not-for-you or an error); test it with mocked routes (`tests/e2e/admin.create.spec.ts`) or with `npm run api:dev`.
+- **Local testing.** `DEV_USER_EMAIL` sets the email of the dev user (`api/src/core/auth.ts`); `api/local.settings.example.json` lists `OWNER_EMAIL`, `USER_CAP_USD`, `DEV_USER_EMAIL` and `SITE_URL`, and (empty, so the defaults apply) `AUTH_SESSION_DAYS`, `AUTH_MAX_SENDS_PER_HOUR` and `AUTH_PROXY_HOPS`. Under `npm run dev` the admin page has no admin API (it shows not-for-you or an error); test it with mocked routes (`tests/e2e/admin.create.spec.ts`) or with `npm run api:dev`.
 
 ### Rollout order
 
-Terraform variable `admin_owner` (sensitive) becomes `OWNER_EMAIL`, and `user_cap_usd` becomes `USER_CAP_USD`. The GitHub variable `ADMIN_OWNER` feeds `admin_owner` in the three container-apps workflow lines. Terraform variable `site_url` (default empty) becomes `SITE_URL`; the GitHub variable `SITE_URL` feeds it in the same three lines, and empty means notices without a link. Apply `terraform-databases` (or `terraform-dev-all`) before `deploy-dev`, so the new API finds the `accounts`, `settings` and `support` containers ([resources/README.md](../../resources/README.md)).
+Terraform variable `admin_owner` (sensitive) becomes `OWNER_EMAIL`, and `user_cap_usd` becomes `USER_CAP_USD`. The GitHub variable `ADMIN_OWNER` feeds `admin_owner` in the three container-apps workflow lines. Terraform variable `site_url` (default empty) becomes `SITE_URL`; the GitHub variable `SITE_URL` feeds it in the same three lines, and empty means notices without a link. Apply `terraform-databases` (or `terraform-dev-all`) before `deploy-dev`, so the new API finds the `accounts`, `settings`, `support`, `codes` and `sessions` containers ([resources/README.md](../../resources/README.md); without `codes` and `sessions`, `POST /api/auth/start` answers 500). The owner's steps for the own sign-in are in [Switching to own sign-in](../../resources/README.md#switching-to-own-sign-in).
 
 ## Accepted risks
 
@@ -134,8 +183,14 @@ Terraform variable `admin_owner` (sensitive) becomes `OWNER_EMAIL`, and `user_ca
 - The local wizard still uses the Vite dev API (retired in Phase 3).
 - KEDA scale-in while a run is going is documented, not tested.
 - The API identity's custom role has `CommunicationServices/write` on the existing-workload Communication Service, so it could also change that service (see `resources/communication/stack-decision.md`).
-- `/api/auth/otp-send` is excluded from platform auth (so Entra can send its own bearer token); only the code token check protects it. The live traversal check for the exclusion is in the runbook ([Sign-in emails from noreply@moedim.dev (manual)](../../resources/README.md#sign-in-emails-from-noreplymoedimdev-manual), post-apply check 7).
-- A late send after a cold start can deliver a second email once Entra has already fallen back to its own.
+- `/api/auth/otp-send` (left over from the Entra sign-in) is excluded from platform auth (so Entra can send its own bearer token); only the code token check protects it. The live traversal check for the exclusion is in the runbook ([Sign-in emails from noreply@moedim.dev (manual)](../../resources/README.md#sign-in-emails-from-noreplymoedimdev-manual), post-apply check 7).
+- While the Entra extension is still set up, a late send after a cold start can deliver a second email once Entra has already fallen back to its own.
+- The per-IP sign-in limits trust the `x-forwarded-for` entry `AUTH_PROXY_HOPS` from the right. The real hop count behind Static Web Apps plus Container Apps is not verified; the owner checks it on dev. The per-email limits do not depend on it. The Container App's ingress is external; the platform auth that the static web app link puts on it should keep direct callers away from the sign-in routes (owner check: [Switching to own sign-in](../../resources/README.md#switching-to-own-sign-in), step 6). A direct caller that did reach them could write its own `x-forwarded-for`.
+- One sender can fill the global send cap (`AUTH_MAX_SENDS_PER_HOUR`, default 1000) and delay everyone's codes for up to an hour.
+- About 25 code guesses per hour per targeted email (5 codes × 5 tries) against a million possible codes.
+- When `SITE_URL` names one host (for example a custom domain) and people use another (the default host), their changing requests, sign-in included, answer 403. `SITE_URL` must be the host people use.
+- `EMAIL_MODE=fake` on a hosted site answers 202 to `POST /api/auth/start` and sends nothing (as for support notices).
+- An old account whose stored `email` is not an email address (a display name from the earlier sign-in) is not found by email: that person signs in as a new, empty account. The owner checks the admin people list before switching.
 - Two admin settings saves at the same moment: the one that hits a stale etag retries once, then answers 409 (`admin.ts`).
 - The one-running-book and allowance checks read before this order is marked running, so two different books of one person started at the same instant can both pass them. A second request for the same order still answers 409.
 - Each order view makes one extra storage list (the `orders` area, for `readerUrl`).
@@ -161,9 +216,11 @@ No Azure account, key or spend is needed.
    This answers 201 with an `OrderView`.
 
 Sign-in email: the example sets `EMAIL_MODE=fake`, which keeps sent messages in memory and never touches the network
-(`api/src/email/fake.ts`). `OTP_TENANT_ID` and `OTP_EXTENSION_APP_ID` are empty in the example, and while either is empty
-`POST /api/auth/otp-send` answers 503.
+(`api/src/email/fake.ts`). With `AUTH_MODE=dev` every request from localhost is the fixed dev user; `GET /api/auth/me`
+answers `DEV_USER_EMAIL`, or `dev user` when it is empty. The code routes still run against `STORE=fs` (files under
+`auth/` in the store root). `OTP_TENANT_ID` and `OTP_EXTENSION_APP_ID` (left over from the Entra sign-in) are empty in the
+example, and while either is empty `POST /api/auth/otp-send` answers 503.
 
-The owner's one-time setup for the sign-in email (custom role, Entra extension, GitHub variables, live checks) is in [Sign-in emails from noreply@moedim.dev (manual)](../../resources/README.md#sign-in-emails-from-noreplymoedimdev-manual) in `resources/README.md`.
+The owner's one-time setup for the sign-in email (custom role, GitHub variables) is in [Sign-in emails from noreply@moedim.dev (manual)](../../resources/README.md#sign-in-emails-from-noreplymoedimdev-manual), and the switch to the own sign-in in [Switching to own sign-in](../../resources/README.md#switching-to-own-sign-in), both in `resources/README.md`.
 
 Tests: `npm run api:build` and `npm run api:test` (which type-checks `api/test` first, then runs Vitest).

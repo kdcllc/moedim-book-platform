@@ -35,4 +35,5 @@ resource "azurerm_cosmosdb_sql_container" "this" {
   account_name        = azurerm_cosmosdb_account.this.name
   database_name       = azurerm_cosmosdb_sql_database.this.name
   partition_key_paths = [each.value.partition_key_path]
+  default_ttl         = each.value.default_ttl
 }

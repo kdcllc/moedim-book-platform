@@ -31,7 +31,7 @@ tier.
 | 3 | `key-vaults` | Key Vault, roles `Key Vault Secrets User` (API) and `Key Vault Secrets Officer` (deploying principal) |
 | 3 | `container-registry` | ACR Basic, roles `AcrPull` (API) and `AcrPush` (deploying principal) |
 | 3 | `storage` | data account and Durable account, the four storage roles of the API |
-| 3 | `databases` | Cosmos DB serverless (keys off), database and containers `orders`, `costs`, `audit`, `accounts`, `settings`, `support`, data role of the API |
+| 3 | `databases` | Cosmos DB serverless (keys off), database and containers `orders`, `costs`, `audit`, `accounts`, `settings`, `support`, `codes`, `sessions` (the last two with TTL on, `default_ttl = -1`, so each item's own `ttl` removes it), data role of the API |
 | 3 | `communication` | the `noreply` sender username on the reused email domain `moedim.dev`, and the API identity's assignment of the custom role "ACS Email Sender" (created by hand, setup step 3) on the existing Communication Service |
 | 4 | `container-apps` | Container Apps environment, the API Container App (`container_app_url`) |
 | 5 | `static-web-apps` | dev Static Web App and its linked backend |
@@ -101,7 +101,7 @@ App's app settings were removed on purpose.
 | `azurerm_container_registry.main`, `azurerm_role_assignment.acr_pull` | `container-registry`, modules `container_registry`, `role_assignment` (plus the new `AcrPush` role for CI) |
 | `azurerm_container_app_environment.main` | `container-apps`, module `container_app_environment` |
 | `azapi_resource.api` (Container App, KEDA rules, Key Vault secrets, env) | `container-apps`, module `container_app` (`azurerm_container_app`); the storage, Cosmos DB endpoints and database name are built from `modules/naming` (no data source on those accounts, so no account key reaches this state) |
-| `azurerm_static_web_app.dev` | `static-web-apps`, module `static_web_app` (azapi); its `app_settings` are removed: CI sets the sign-in values |
+| `azurerm_static_web_app.dev` | `static-web-apps`, module `static_web_app` (azapi); its `app_settings` are removed (the site has no sign-in provider any more, so CI sets no sign-in values either) |
 | `azapi_resource.swa_backend` | `static-web-apps`, module `static_web_app_linked_backend` (azapi) |
 | `azurerm_consumption_budget_resource_group.main` | `budgets`, module `consumption_budget` |
 
@@ -111,7 +111,7 @@ App's app settings were removed on purpose.
 | `name_prefix` | `organization_name` + `resource` |
 | `image_tag`, `max_parallel_orders`, `min_replicas`, `family_order_cap`, `foundry_resource`, `chat_deployment`, `image_endpoint`, `image_deployment`, `image_api_version`, `foundry_key_secret_name`, `image_key_secret_name` | `container-apps` (same defaults; `image_tag`, `foundry_resource`, `image_endpoint` have none) |
 | `budget_amount`, `owner_email` | `budgets` |
-| `entra_client_id`, `entra_client_secret` | removed: CI sets `FAMILYID_CLIENT_ID` and `FAMILYID_CLIENT_SECRET` on the site; they never pass through Terraform or its state |
+| `entra_client_id`, `entra_client_secret` | removed: CI used to set `FAMILYID_CLIENT_ID` and `FAMILYID_CLIENT_SECRET` on the site; since the own sign-in `deploy-dev` no longer reads or sets them |
 | `tags` | every stack (set in `envs/dev.tfvars`) |
 
 Outputs: `resource_group`, `acr_name`, `acr_login_server`, `key_vault_name`, `container_app_url`, `static_web_app_name`,
@@ -157,7 +157,7 @@ the deploy workflow reads it from Azure when it needs it.
    |---|---|---|
    | secret (`dev`, `dev-plan`) | `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID` | every Azure job (OIDC) |
    | secret (`dev`, `dev-plan`) | `FOUNDRY_API_KEY`, `AZURE_IMAGE_API_KEY` | `terraform-dev-all` job `key-vault-secrets`, `deploy-dev` (sync) |
-   | secret (`dev`, `dev-plan`) | `FAMILYID_CLIENT_ID`, `FAMILYID_CLIENT_SECRET`, `FAMILYID_OPENID_CONFIG_URL` | `deploy-dev` |
+   | secret (`dev`, `dev-plan`) | `FAMILYID_CLIENT_ID`, `FAMILYID_CLIENT_SECRET`, `FAMILYID_OPENID_CONFIG_URL` | nothing since the own sign-in (left over; see [Switching to own sign-in](#switching-to-own-sign-in)) |
    | secret (repository) | `AZURE_STATIC_WEB_APPS_API_TOKEN` | `azure-static-web-apps` (foundation site deploy) |
    | variable | `TF_<STACK>_<NAME>` (see above) | the Terraform base workflow |
    | variable | `TFSTATE_RESOURCE_GROUP`, `TFSTATE_STORAGE_ACCOUNT`, `TFSTATE_CONTAINER` | bootstrap, every stack |
@@ -169,14 +169,20 @@ the deploy workflow reads it from Azure when it needs it.
    | variable | `ADMIN_OWNER` (optional) | `terraform-container-apps`, `terraform-dev-all`, `deploy-dev` |
    | variable | `SITE_URL` (optional) | `terraform-container-apps`, `terraform-dev-all`, `deploy-dev` |
 
-   Empty `OTP_*` values plan fine: the sign-in email endpoint then answers 503 and Entra keeps sending its own email.
+   `OTP_TENANT_ID` and `OTP_EXTENSION_APP_ID` are left over from the Entra sign-in: the own sign-in does not use them. Empty
+   values plan fine; the left-over `/api/auth/otp-send` route then answers 503.
 
-   `ADMIN_OWNER` becomes the app setting `OWNER_EMAIL`: your sign-in email or your userId from `/.auth/me`. It makes you the
-   first admin of the admin portal. If the portal says it is only for admins, use your userId from `/.auth/me`, because the
-   sign-in name may be a display name rather than an email. Empty plans fine; the portal then has no owner.
+   `ADMIN_OWNER` becomes the app setting `OWNER_EMAIL`: your sign-in email (the address you get the codes at; compared
+   ignoring case), or a userId. It makes you the first admin of the admin portal. Empty plans fine; the portal then has no owner.
 
    `SITE_URL` becomes the app setting `SITE_URL` (Terraform variable `site_url`): the public origin of the dev site, used for the
-   links in support notice emails. Empty plans fine; the notices then carry no link.
+   links in support notice emails and by the API's Origin check: a changing request (not GET or HEAD) whose `Origin`
+   header differs from it answers 403, sign-in included. So it must be the host people actually use (with a custom domain
+   and the default host both in use, the other host's changing requests fail). Empty plans fine; the notices then carry no
+   link and the Origin check is off.
+
+   The sign-in settings `AUTH_PROXY_HOPS` (default 1), `AUTH_SESSION_DAYS` (default 30) and `AUTH_MAX_SENDS_PER_HOUR`
+   (default 1000) are not set by the `container-apps` stack; unset or invalid, the API uses those defaults.
 
    Use a state resource group other than `rg-famb-fbook-dev` (for example `rg-famb-tfstate-dev`): the `resource-group` stack creates and destroys `rg-famb-fbook-dev`.
 
@@ -188,8 +194,8 @@ the deploy workflow reads it from Azure when it needs it.
    workflow applies the stacks in tier order and, after `key-vaults`, sets the two Key Vault secret values before the
    Container App stack runs. The run fails at `communication` (and skips tiers 4 and 5) until the custom role
    "ACS Email Sender" and its RBAC Administrator condition exist (setup step 3).
-3. **`deploy-dev`** with **apply**: builds and pushes the image, applies `container-apps` with it, sets the site's sign-in
-   settings, and deploys the dev site. Before the first run, finish "Entra External ID and the dev site sign-in" below; its redirect URI uses the `static_web_app_host` output of step 2.
+3. **`deploy-dev`** with **apply**: builds and pushes the image, applies `container-apps` with it, looks up the dev site
+   and deploys it. Before the first run with the own sign-in, follow [Switching to own sign-in](#switching-to-own-sign-in) below.
 
 Rollout note (admin portal and allowance): after the merge that adds the `accounts` and `settings` containers,
 `terraform-databases` (or `terraform-dev-all`) must be applied before `deploy-dev`, so the new API finds its containers.
@@ -197,6 +203,9 @@ Set `ADMIN_OWNER` before running `deploy-dev` (setup step 5).
 
 Rollout note (support messaging): the same order applies to the new `support` container; apply `terraform-databases` (or
 `terraform-dev-all`) before `deploy-dev`. Optionally set the repository variable `SITE_URL` first (setup step 5).
+
+Rollout note (own sign-in): the same order applies to the new `codes` and `sessions` containers; the full steps are in
+[Switching to own sign-in](#switching-to-own-sign-in).
 
 Single stacks can be planned or applied later with `terraform-<domain>`. `container-apps` builds the storage and Cosmos DB names instead of reading those accounts, so its plan succeeds even if `storage` and `databases` were never applied; apply them first, or the app starts without its data stores. Runs of one stack queue on a concurrency group: one
 run executes, one is pending, and a third queued run cancels the pending one.
@@ -211,32 +220,60 @@ terraform -chdir=modules/naming test
 
 Use `TF_PLUGIN_CACHE_DIR` to share downloaded providers between the folders. The `.terraform/` folders are git-ignored.
 
-## Entra External ID and the dev site sign-in (manual)
+## Switching to own sign-in
 
-1. Create (or reuse) an External ID tenant. Under User flows create a sign-up and sign-in flow that uses **Email one-time
-   passcode** as the identity provider.
-2. Register an application: web redirect URI `https://<static web app host>/.auth/login/familyid/callback`; create a client
-   secret. Store the client id and secret as the repository secrets `FAMILYID_CLIENT_ID` and `FAMILYID_CLIENT_SECRET`.
-3. The custom OpenID Connect provider is declared in `infra/swa-dev/staticwebapp.config.json` as `familyid`, with
-   `FAMILYID_CLIENT_ID` and `FAMILYID_CLIENT_SECRET` as the site setting names. The committed file holds the placeholder
-   `FAMILYID_ISSUER_PLACEHOLDER`; `deploy-dev` replaces the whole URL
-   `https://FAMILYID_ISSUER_PLACEHOLDER/.well-known/openid-configuration` with the secret `FAMILYID_OPENID_CONFIG_URL` (the
-   tenant's real `.well-known/openid-configuration` URL) and fails if the placeholder is still there.
-4. Sign-out: the wizard's "Sign out" link ends the site session (`/.auth/logout`) and lands on `/signed-out.html`, which then
-   ends the External ID session too, so the next sign-in asks for a code again. `deploy-dev` writes the tenant's
-   `end_session_endpoint` into that page (it only warns if it cannot). Add `https://<site host>/signed-out.html` (each host
-   people use, e.g. the custom domain) as a web redirect URI on the app registration; without it External ID shows its own
-   "signed out" page instead of returning to the site.
-5. Sign-in page text (Company branding) — owner-applied in the portal, not automated. In the Entra admin center for the
-   External ID tenant go to Company branding → Default sign-in → Text → "Sign-in page text" and set: "First time here? Choose “No account? Create one” below. Any email address works — we email you a code, no password."
+The site signs people in itself: the sign-in page `/sign-in.html` asks for an email address, the API emails a 6-digit code
+(`POST /api/auth/start`, sent through Azure Communication Services as in the next section), takes it back
+(`POST /api/auth/verify`) and sets the session cookie `__Host-fb_session`. Accounts stay in the Cosmos container
+`accounts`; login codes, rate-limit windows and sessions live in the containers `codes` and `sessions`. The Static Web App has
+no sign-in provider, no role-guarded route and no 401 override any more (`infra/swa-dev/staticwebapp.config.json`), and
+`deploy-dev` no longer reads or sets the FAMILYID secrets. The routes are in
+[docs/family-book/ux-api.md](../docs/family-book/ux-api.md) ("Sign-in"). Nothing of this has been applied or deployed. Switch in
+this order:
+
+1. **Before you switch, check the old accounts.** A person who signed in before is found by the email stored on their
+   account (ignoring case) and keeps their userId, so they keep their books. Open the admin portal's people list, which
+   shows each account's stored email: an account that shows a name instead of an email address would sign in as a new,
+   empty account.
+2. **Apply `resources/databases` first** (`terraform-databases` or `terraform-dev-all`, with **apply**), so the containers
+   `codes` and `sessions` exist. Without them `POST /api/auth/start` answers 500.
+3. **Set the API's settings.** `SITE_URL` (repository variable, setup step 5) must be the host people use, or their
+   sign-ins answer 403. `AUTH_PROXY_HOPS`, `AUTH_SESSION_DAYS` and `AUTH_MAX_SENDS_PER_HOUR` keep their defaults (1, 30 and
+   1000) while unset; the `container-apps` stack does not set them, so changing one means adding it to that stack. Sign-in
+   emails need the same email settings as the support notices (`EMAIL_MODE`, `EMAIL_SENDER`, `ACS_ENDPOINT`; the next
+   section); without a sender `POST /api/auth/start` answers 503.
+4. **Deploy:** run `deploy-dev` with **apply**.
+5. **Check on dev:**
+   - Sign in on the dev site with your email: the code arrives from `noreply@moedim.dev`, and after the code the page
+     returns where you came from, "Signed in as …" shows your email and your books are there. This shows that the Static
+     Web App's linked backend passes the `__Host-fb_session` cookie to the API and its `Set-Cookie` back to the browser.
+   - Check that `AUTH_PROXY_HOPS` matches the real forwarding chain: it is the number of `x-forwarded-for` entries to the
+     right of the visitor's own address when a request reaches the API through the Static Web App and the Container Apps
+     ingress. The per-IP limits (20 codes and 30 code tries per IP per hour) count the address it picks; the per-email
+     limits do not depend on it.
+6. **Check the direct route.** The Container App's ingress is external (`external_enabled = true` in `modules/container_app`),
+   but the static web app link puts platform auth on it (see "Why the path skips platform auth" below), so a direct call
+   should not reach the sign-in routes: `curl -s -o /dev/null -w '%{http_code}' -X POST -H 'content-type: application/json' -d '{}' <container_app_url output>/api/auth/start`
+   should be refused by platform auth (a redirect or 401), not answered by the API (400). If the API answers, a direct caller
+   can write its own `x-forwarded-for` and dodge the per-IP limits (the per-email limits, one code per 30 seconds and 5 per
+   hour, and the global cap `AUTH_MAX_SENDS_PER_HOUR` still apply); then limit the Container App's ingress to the Static Web App.
+7. **Later, remove the Entra leftovers** once the new sign-in works on dev: the `/api/auth/otp-send` route (dispatched in
+   `api/src/functions/http.ts`) and its `OTP_*` settings and variables, the `excludedPaths` auth exclusion in the
+   `static-web-apps` stack, the FAMILYID secrets in `scripts/repo/variable-scopes.json` and in GitHub, their mentions in
+   `docs/public-repo/`, and the External ID app registrations and extension in the tenant.
 
 ## Sign-in emails from noreply@moedim.dev (manual)
 
-Entra External ID calls the API through a custom authentication extension, and the API sends the one-time code through
-Azure Communication Services. With `OTP_TENANT_ID` or `OTP_EXTENSION_APP_ID` empty, the endpoint answers 503 and Entra
-sends its own email.
+The API sends the sign-in codes (and the support notices) through Azure Communication Services, from the `noreply` sender
+of the `communication` stack, with the settings `EMAIL_MODE`, `EMAIL_SENDER` and `ACS_ENDPOINT`.
 
 1. Do setup step 3 (custom role and RBAC condition), then run `terraform-dev-all` (or `terraform-communication`) with **apply**.
+
+Steps 2 to 6 below and post-apply checks 5 to 9 belong to the earlier Entra sign-in: Entra External ID called the API's
+`/api/auth/otp-send` through a custom authentication extension, and the API sent Entra's code. The own sign-in does not
+use them; they stay here until the leftovers are removed. With `OTP_TENANT_ID` or `OTP_EXTENSION_APP_ID` empty, that route
+answers 503.
+
 2. In the External ID tenant, register an application for the extension. Set `requestedAccessTokenVersion: 2` on that app
    registration (the API accepts only the v2 issuer and needs `azp`). Set its identifier URI to
    `api://<container app FQDN>/<extension app id>`.
@@ -254,8 +291,8 @@ Why the path skips platform auth: the static web app link puts platform auth on 
 Entra's bearer token could not get through. The `static-web-apps` stack patches the Container App's auth config with
 `excludedPaths = ["/api/auth/otp-send"]` (an azapi update; destroying that resource leaves the exclusion in place, and
 re-linking the backend resets it until the next apply). Only that path is open; the API checks the Entra token itself
-(signature against the tenant's keys, issuer, audience, caller app) and answers 401 without it. The API serves nothing else
-under `/api/auth/`.
+(signature against the tenant's keys, issuer, audience, caller app) and answers 401 without it. The own sign-in's routes
+`/api/auth/start`, `verify`, `me` and `logout` are not in the exclusion; they reach the API through the Static Web App.
 
 ## Custom domain (dev site)
 
@@ -263,8 +300,8 @@ The dev site can also answer on a custom domain. Its DNS zone is outside this wo
 once: a CNAME for the custom host name → the `static_web_app_host` output (if the zone has a wildcard record, the explicit
 record overrides it for this name only). The binding is the `custom_domains` variable, which is not committed: CI passes it
 from the GitHub variable `TF_STATIC_WEB_APPS_CUSTOM_DOMAINS` (a JSON list, empty = none; Azure issues and renews the
-certificate); the CNAME must exist before that stack is applied. The Entra app needs the matching redirect URI
-`https://<custom domain>/.auth/login/familyid/callback` next to the default host one.
+certificate); the CNAME must exist before that stack is applied. `SITE_URL` must then name the host people use: the API's
+Origin check answers 403 to changing requests, sign-in included, from any other host.
 
 ## Scale rules and long activities
 
@@ -284,9 +321,9 @@ HTTP rule. A replica wakes when work is queued and stays while a queue holds mes
 ## Post-apply checks
 
 1. `curl -s -o /dev/null -w '%{http_code}' https://<static web app host>/api/orders` signed out prints 401, and the body is
-   JSON (`curl -s -i ... | head`), not an HTML redirect to the login page: the SWA 401 override (it redirects to `/sign-in.html`) must not rewrite
-   `/api/*`.
-2. A forged principal straight to the Container App must be refused:
+   JSON (`curl -s -i ... | head`), not an HTML redirect to a login page.
+2. A forged principal straight to the Container App must be refused (the API never reads `x-ms-client-principal`; it
+   reads only the session cookie):
    `curl -s -o /dev/null -w '%{http_code}' -H "x-ms-client-principal: $(echo -n '{"userId":"x","identityProvider":"familyid","userRoles":["authenticated"]}' | base64 -w0)" <container_app_url output>/api/orders`
    prints 401 or 403.
 3. The API listens on port 8080: the image runs as the non-root user `app`, which cannot bind port 80, so `api/Dockerfile`
@@ -301,7 +338,10 @@ HTTP rule. A replica wakes when work is queued and stays while a queue holds mes
    The extensionless `/admin` serves the same admin page on the Static Web App. Open a book with `/?order=<id>`: signed out,
    the reader shows a sign-in link, and after sign-in it returns to `/?order=<id>`.
 
-Sign-in email checks (5 to 8 run before the OnOtpSend listener is enabled; 9 runs after):
+Checks for the own sign-in are in [Switching to own sign-in](#switching-to-own-sign-in), step 5.
+
+Checks of the earlier Entra sign-in email route (5 to 8 run before the OnOtpSend listener is enabled; 9 runs after). Checks 6
+to 8 stay useful while the `/api/auth/otp-send` exclusion is in place:
 
 5. `curl -s https://<tenantId>.ciamlogin.com/<tenantId>/v2.0/.well-known/openid-configuration` returns 200, its `issuer`
    matches `https://<name>.ciamlogin.com/<tenantId>/v2.0`, and its `jwks_uri` is

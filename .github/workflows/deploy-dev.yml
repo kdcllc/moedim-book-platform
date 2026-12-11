@@ -2,12 +2,11 @@
 #
 # plan:  builds the API image and the dev site, and plans the container-apps stack.
 # apply: pushes the image, optionally sets the Key Vault secret values, applies the container-apps stack with the
-#        new image tag, sets the dev site sign-in settings and publishes the dev site. Azure steps run in the
-#        protected "dev" environment. Run terraform-dev-all (apply) once before the first deploy.
+#        new image tag, looks up the dev site and publishes it. Azure steps run in the protected "dev" environment.
+#        Run terraform-dev-all (apply) once before the first deploy.
 #
-# Reads: environment (dev, dev-plan) secrets AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID, FOUNDRY_API_KEY, AZURE_IMAGE_API_KEY,
-# FAMILYID_CLIENT_ID, FAMILYID_CLIENT_SECRET, FAMILYID_OPENID_CONFIG_URL; variables TFSTATE_RESOURCE_GROUP,
-# TFSTATE_STORAGE_ACCOUNT, TFSTATE_CONTAINER, FOUNDRY_RESOURCE, IMAGE_ENDPOINT, ACR_NAME, OTP_TENANT_ID, OTP_EXTENSION_APP_ID, ADMIN_OWNER (names only).
+# Reads: environment (dev, dev-plan) secrets AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID, FOUNDRY_API_KEY, AZURE_IMAGE_API_KEY;
+# variables TFSTATE_RESOURCE_GROUP, TFSTATE_STORAGE_ACCOUNT, TFSTATE_CONTAINER, FOUNDRY_RESOURCE, IMAGE_ENDPOINT, ACR_NAME, OTP_TENANT_ID, OTP_EXTENSION_APP_ID, ADMIN_OWNER (names only).
 name: Deploy the family-book dev environment
 
 on:
@@ -170,19 +169,13 @@ jobs:
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
-      - name: Set the sign-in settings of the dev site
+      - name: Find the dev site
         if: ${{ inputs.action == 'apply' }}
-        env:
-          FAMILYID_CLIENT_ID: ${{ secrets.FAMILYID_CLIENT_ID }}
-          FAMILYID_CLIENT_SECRET: ${{ secrets.FAMILYID_CLIENT_SECRET }}
         run: |
           set -euo pipefail
-          test -n "$FAMILYID_CLIENT_ID" || { echo "::error::Secret FAMILYID_CLIENT_ID is not set"; exit 1; }
-          test -n "$FAMILYID_CLIENT_SECRET" || { echo "::error::Secret FAMILYID_CLIENT_SECRET is not set"; exit 1; }
           swa=$(az staticwebapp list -g rg-famb-fbook-dev --query '[0].name' -o tsv)
           test -n "$swa" || { echo "::error::No Static Web App found (apply static-web-apps first)"; exit 1; }
           echo "SWA_NAME=$swa" >> "$GITHUB_ENV"
-          az staticwebapp appsettings set -n "$swa" -g rg-famb-fbook-dev --setting-names "FAMILYID_CLIENT_ID=$FAMILYID_CLIENT_ID" "FAMILYID_CLIENT_SECRET=$FAMILYID_CLIENT_SECRET" -o none
 
       - name: Read the deployment token
         if: ${{ inputs.action == 'apply' }}
@@ -192,26 +185,6 @@ jobs:
           echo "::add-mask::$token"
           test -n "$token" || { echo "::error::No deployment token returned"; exit 1; }
           echo "SWA_TOKEN=$token" >> "$GITHUB_ENV"
-
-      - name: Fill in the sign-in configuration URL
-        if: ${{ inputs.action == 'apply' }}
-        env:
-          OPENID_CONFIG_URL: ${{ secrets.FAMILYID_OPENID_CONFIG_URL }}
-        run: |
-          test -n "$OPENID_CONFIG_URL" || { echo "::error::FAMILYID_OPENID_CONFIG_URL secret is not set"; exit 1; }
-          sed -i "s#https://FAMILYID_ISSUER_PLACEHOLDER/.well-known/openid-configuration#${OPENID_CONFIG_URL}#" dist/staticwebapp.config.json
-          if grep -q FAMILYID_ISSUER_PLACEHOLDER dist/staticwebapp.config.json; then
-            echo "::error::The sign-in placeholder was not replaced"
-            exit 1
-          fi
-          # Sign-out also ends the provider's session: write its end_session_endpoint into the signed-out page.
-          # Without it the page still works; it only skips that step, so this warns instead of failing.
-          logout=$(curl -fsS --max-time 20 "$OPENID_CONFIG_URL" | jq -r '.end_session_endpoint // empty' || true)
-          if [[ "$logout" =~ ^https://[^[:space:]\"\<\>#]+$ ]]; then
-            sed -i "s#FAMILYID_LOGOUT_PLACEHOLDER#${logout}#" dist/signed-out.html
-          else
-            echo "::warning::No end_session_endpoint in the sign-in configuration; sign-out ends only the site session"
-          fi
 
       - name: Deploy dist/ to the dev Static Web App
         if: ${{ inputs.action == 'apply' }}
