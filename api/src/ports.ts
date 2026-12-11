@@ -15,6 +15,8 @@ export type {
 import type { RunRequest, RunCurrent } from "../../src/create/api-types.js";
 import type { SupportStatus } from "../../src/create/api-types.js";
 export type { EmailSender } from "./email/ports.js";
+export type { LoginCodeRecord, RateRecord, CodeStore, SessionRecord, SessionStore } from "./auth/ports.js";
+import type { CodeStore, SessionStore } from "./auth/ports.js";
 
 /** The signed-in user. */
 export interface Principal {
@@ -160,6 +162,8 @@ export interface AccountStore {
   /** Creates when `a.etag` is absent, else an optimistic replace; ConflictError on a stale etag or a create that already exists. */
   put(a: AccountRecord): Promise<AccountRecord>;
   list(): Promise<AccountRecord[]>;
+  /** The account whose `email` matches, ignoring case, or null. Optional: absent = code sign-in is not set up. */
+  findByEmail?(email: string): Promise<AccountRecord | null>;
 }
 
 /** The single settings document (id "global"). */
@@ -225,6 +229,10 @@ export interface Stores {
   accounts: AccountStore;
   settings: SettingsStore;
   support: SupportStore;
+  /** Login codes and rate windows; absent = /api/auth/* answers 503. */
+  codes?: CodeStore;
+  /** Sign-in sessions; absent = /api/auth/* answers 503 and nobody is signed in. */
+  sessions?: SessionStore;
 }
 
 export interface Workflow {
