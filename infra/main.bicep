@@ -1,5 +1,6 @@
 // Azure Static Web App for the Maccabees book app.
-// The site itself is published by .github/workflows (deployment token), not by this template.
+// This template does not publish the site. The site is frozen: a fix is published from a hanukkah-v* tag with the deployment
+// token, as docs/hanukkah-site.md says.
 // Deploy with infra/deploy.sh, or:
 // The name has no committed default: infra/main.bicepparam reads it from the environment variable SWA_NAME.
 //   SWA_NAME=<your-static-web-app-name> az deployment group create -g <your-resource-group> -f infra/main.bicep -p infra/main.bicepparam
@@ -40,7 +41,7 @@ resource site 'Microsoft.Web/staticSites@2024-04-01' = {
     tier: sku
   }
   properties: {
-    // Pull requests get preview environments (the workflow closes them when the PR closes).
+    // Preview environments are allowed, but no workflow on main creates or closes one now.
     stagingEnvironmentPolicy: 'Enabled'
     // public/staticwebapp.config.json is honoured on every deploy.
     allowConfigFileUpdates: true

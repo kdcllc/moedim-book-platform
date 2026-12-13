@@ -79,10 +79,11 @@ Use these steps whenever the story document changes, whether it is a few edited 
    redo one, adjust its scene and run `npm run images -- --pages N --force` (do not just delete a file in
    `art/`). A full-size picture you drop into `public/` by hand becomes the full-size one in `art/` the next
    time `npm run art:copies` runs.
-9. **Check, build and publish.** `npm run validate`, then `npm run test:all`. Delete the picture files
+9. **Check and build.** `npm run validate`, then `npm run test:all`. Delete the picture files
    the report listed as no longer used if you like (it names both the `public/` copy and the `art/`
    full-size file of each), then commit `story/`, `public/book/book.json`, `art/`, `public/images/` and
-   `public/coloring/`, and push to `main`.
+   `public/coloring/`, and push to `main`. This does not publish the Hanukkah site, which is frozen
+   (see [docs/hanukkah-site.md](docs/hanukkah-site.md)).
 
 **Raise the version only when a file name stayed the same.** New pictures under new file names show up
 on their own. If you used `--force` to redraw a picture under its old name, or changed `imageStyle` and
@@ -434,10 +435,10 @@ differ. Readers see it at the foot of the contents drawer ("Version 1.2.0 · Pub
 The build also writes it into the service worker, where it names the offline caches
 (`maccabees-shell-<version>` and `maccabees-content-<version>`).
 
-**Every pull request publishes a new version.** The workflow's "Create the new version" job checks
+**Every pull request gets a new version number.** The workflow's "Create the new version" job checks
 whether the pull request already raised the version above `main`. If not, it runs
 `npm version patch --no-git-tag-version` and pushes a "Version x.y.z" commit to the pull request branch;
-the build and deploy then use that commit. Pull requests from forks cannot be pushed to: raise the
+the build then uses that commit. `main` no longer publishes the Hanukkah site, but the dev site built from it uses this version for its offline caches. The frozen site keeps its own version. Pull requests from forks cannot be pushed to: raise the
 version there by hand. To choose a bigger step yourself, run it before you open the pull request:
 
 ```bash
@@ -505,22 +506,27 @@ public/orders/                a family's finished order book (book.json and the 
 orders-work/                  an order's work files: descriptions, sheets, plan, scenes, costs, full-size pictures, book.pdf (git-ignored)
 pdf/                          the foundation book's print PDF and its work files (git-ignored, never committed)
 tests/unit/, tests/e2e/       Vitest and Playwright tests
-infra/                        Bicep for Azure Static Web Apps (main.bicep, main.bicepparam, deploy.sh)
+infra/                        Bicep for the frozen Hanukkah Static Web App (main.bicep, main.bicepparam, deploy.sh)
+docs/hanukkah-site.md         how the frozen Hanukkah site is published (fixes from the hanukkah-v* tag)
 modules/                      reusable Terraform modules (terraform-azure skill pack)
-resources/                    one Terraform stack per kind of resource for the family-book dev environment (not applied; runbook resources/README.md)
+resources/                    one Terraform stack per kind of resource for the family-book dev environment (the environment is live; runbook resources/README.md)
 infra/swa-dev/                staticwebapp.config.json of the dev Static Web App (routes; no sign-in provider, the API signs people in)
-.github/workflows/            validate, build and deploy to Azure Static Web Apps; secret-scan (gitleaks, check:identifiers, check:workflows on every push and pull request); Terraform workflows tfstate-bootstrap, tf-deploy-base with terraform-<domain> per stack, terraform-dev-all, and deploy-dev (run by hand; the per-stack workflows also run offline checks (fmt, validate) on pull requests; apply and destroy behind the dev environment)
+.github/workflows/            azure-static-web-apps checks and builds the book and publishes nothing; secret-scan (gitleaks, check:identifiers, check:workflows on every push and pull request); Terraform workflows tfstate-bootstrap, tf-deploy-base with terraform-<domain> per stack, terraform-dev-all, and deploy-dev (run by hand; the per-stack workflows also run offline checks (fmt, validate) on pull requests; apply and destroy behind the dev environment)
 api/node_modules, api/dist, api/build, api/local.settings.json, .api-data/, .azurite/, Terraform state and plans: local and git-ignored
 ```
 
 ## Host on Azure Static Web Apps (Free plan)
+
+The Hanukkah site (hanukkah.moedim.dev) is frozen. Nothing on `main` publishes it. Read
+[docs/hanukkah-site.md](docs/hanukkah-site.md) to publish a fix. A new copy of this project that wants
+publish-on-push or pull request previews must add its own deploy job to its workflow.
 
 Free plan: 100 GB of bandwidth a month, 250 MB of storage per environment.
 Commit the generated images before you push: 17 pictures plus 16 coloring pages come to roughly 10–15 MB.
 
 The infrastructure is in [infra/main.bicep](infra/main.bicep) (parameters in `infra/main.bicepparam`:
 name, region, `Free`/`Standard`, optional custom domain). One command creates the resource group and the
-Static Web App and stores the deployment token as the GitHub secret the workflow needs:
+Static Web App and stores the deployment token as the GitHub secret that the tagged copy of the workflow needs:
 
 ```bash
 az login
@@ -545,10 +551,11 @@ stacks and `deploy-dev`. Pull requests run offline Terraform checks only. Apply 
 `dev` environment. The dev site is live and shared with family and friends.
 The foundation site above stays on Bicep.
 
-Push to `main`: the workflow installs, checks the book, type-checks, builds, runs the unit tests and publishes `dist/`.
-Pull requests get a preview link.
+On `main`, the workflow installs, checks the book, type-checks, builds and runs the tests. It publishes nothing and
+makes no preview. The deploy job lives only in the copy of the workflow inside the `hanukkah-v*` tags.
 
-Publish from your computer instead:
+Publish from your computer instead. Warning: run from `main` this overwrites the frozen Hanukkah site. Run it only
+from a fix branch made from the tag, or with the token of your own new Static Web App.
 
 ```bash
 npm run build
@@ -577,4 +584,4 @@ you push, run `npm run check:identifiers`; it fails on Azure ids, resource host 
 
 Pull requests from forks run the offline checks only (install, validate, build, unit tests) and the Secret scan workflow; they get no
 secrets. Family-book dev deploys and Terraform apply run only behind the `dev` environment, which needs its reviewer's approval; the
-foundation site deploys with its deployment token, outside that environment, on push to `main`, manual runs and same-repo pull request previews.
+Hanukkah site is frozen: no job on `main` publishes it (see [docs/hanukkah-site.md](docs/hanukkah-site.md)).
