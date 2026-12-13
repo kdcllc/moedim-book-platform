@@ -50,9 +50,8 @@ else stop with "run `cutover.sh security --apply` first", the Entra app exists; 
    `repo:<owner>@<owner id>/<repo>@<repo id>:environment:<env>` (ids read from GitHub at run time); skips ones that exist.
 2. Environments: creates `dev` (you as required reviewer) and `dev-plan`, both limited to branch `main`.
 3. Secrets: the names in `tf-variables.md` (`AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`,
-   `FOUNDRY_API_KEY`, `AZURE_IMAGE_API_KEY`, `FAMILYID_CLIENT_ID`, `FAMILYID_CLIENT_SECRET`,
-   `FAMILYID_OPENID_CONFIG_URL` in the environments `dev` and `dev-plan`; `AZURE_STATIC_WEB_APPS_API_TOKEN` at
-   repo scope). Values come from the env file, then `az` (app id, tenant, subscription, SWA token), then a silent
+   `FOUNDRY_API_KEY`, `AZURE_IMAGE_API_KEY` in the environments `dev` and `dev-plan`;
+   `AZURE_STATIC_WEB_APPS_API_TOKEN` at repo scope). Values come from the env file, then `az` (app id, tenant, subscription, SWA token), then a silent
    prompt. A missing value is listed by name and skipped.
 4. Variables: every variable in `tf-variables.md`, at repo scope. Values are copied from the old repo, else the
    tf-vars file, else prompted. Nothing is written to disk or printed; values reach `gh` on stdin only.

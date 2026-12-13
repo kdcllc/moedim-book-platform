@@ -98,7 +98,7 @@ variable "image_key_secret_name" {
   default     = "image-api-key"
 }
 
-# Sign-in email (Entra email-OTP custom extension -> Azure Communication Services). Non-secret.
+# Sign-in code and support emails (Azure Communication Services). Non-secret.
 variable "acs_endpoint" {
   description = "Communication Service data-plane endpoint (ACS_ENDPOINT, https://<acs_host>); same value as the communication stack's acs_endpoint output. Set the GitHub variable TF_CONTAINER_APPS_ACS_ENDPOINT."
   type        = string
@@ -113,18 +113,6 @@ variable "email_sender" {
   description = "Sender address of the sign-in code (EMAIL_SENDER); same value as the communication stack's sender_address output."
   type        = string
   default     = "noreply@moedim.dev"
-}
-
-variable "otp_tenant_id" {
-  description = "Entra tenant id the sign-in callout token must come from (OTP_TENANT_ID). CI passes it with -var; empty makes the API answer 503."
-  type        = string
-  default     = ""
-}
-
-variable "otp_extension_app_id" {
-  description = "Application id of the Entra custom extension app (OTP_EXTENSION_APP_ID). CI passes it with -var; empty makes the API answer 503."
-  type        = string
-  default     = ""
 }
 
 # Admin portal and per-user allowance.

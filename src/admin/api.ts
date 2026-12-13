@@ -42,6 +42,8 @@ export const adminApi = {
   people: () => call<AdminPerson[]>("/api/admin/people"),
   setCap: (userId: string, capUsd: number | null) =>
     call<AdminPerson>(`/api/admin/people/${enc(userId)}/cap`, "PUT", { capUsd }),
+  linkEmail: (userId: string, email: string) =>
+    call<AdminPerson>(`/api/admin/people/${enc(userId)}/email`, "PUT", { email }),
   books: (userId: string) => call<AdminBook[]>(`/api/admin/people/${enc(userId)}/books`),
   costs: (orderId: string) => call<AdminCost[]>(`/api/admin/books/${enc(orderId)}/costs`),
   settings: () => call<AdminSettings>("/api/admin/settings"),

@@ -29,11 +29,12 @@ module "static_web_app_linked_backend" {
   region              = var.location
 }
 
-# Entra's email-OTP custom extension calls the Container App directly at its FQDN with its own bearer token; the
-# static web app link's auth config (provider azureStaticWebApps, RedirectToLoginPage) would redirect that call, and
-# SWA proxying replaces the Authorization header. Only /api/auth/otp-send skips platform auth; the code-level token
-# check in the API protects it. The auth config is created by the link above ("current"), so it is patched, not owned.
-# The link id is a replace trigger: recreating the link resets the auth config, and the next apply restores this.
+# The Entra sign-in email callout is gone (the site signs people in itself), so no caller reaches the Container App
+# directly any more. Earlier applies set an excludedPaths entry on the Container App's auth config; this resource now
+# clears it. Destroying the resource would leave that exclusion in Azure, and an excluded path prefix lets direct
+# callers skip platform auth, so it stays with an empty list. The auth config is created by the link above ("current"),
+# so it is patched, not owned; the link id is a replace trigger because recreating the link resets the auth config.
+# This resource can be deleted after it has been applied once.
 resource "azapi_update_resource" "container_app_auth_exclusion" {
   type      = "Microsoft.App/containerApps/authConfigs@2024-03-01"
   name      = "current"
@@ -42,7 +43,7 @@ resource "azapi_update_resource" "container_app_auth_exclusion" {
   body = {
     properties = {
       globalValidation = {
-        excludedPaths = ["/api/auth/otp-send"]
+        excludedPaths = []
       }
     }
   }

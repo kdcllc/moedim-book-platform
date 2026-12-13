@@ -5,13 +5,10 @@ import type { EmailMessage, EmailSender, EmailSettings } from "./ports.js";
 
 type Env = Record<string, string | undefined>;
 
-export interface SupportEmailSettings {
-  mode: "acs" | "fake";
-  acsEndpoint: string | null;
-  sender: string;
-}
+/** The shared sender's settings (the same reader serves sign-in codes and support notices). */
+export type SupportEmailSettings = EmailSettings;
 
-/** Null when EMAIL_MODE is unset or unknown, EMAIL_SENDER is missing, or acs mode has no ACS_ENDPOINT. Does not need the sign-in OTP ids. */
+/** Null when EMAIL_MODE is unset or unknown, EMAIL_SENDER is missing, or acs mode has no ACS_ENDPOINT. */
 export function readSupportEmailSettings(env: Env): SupportEmailSettings | null {
   const mode = env.EMAIL_MODE;
   if (mode !== "acs" && mode !== "fake") return null;
@@ -28,8 +25,7 @@ export function readSupportEmailSettings(env: Env): SupportEmailSettings | null 
 export function supportEmailSender(env: Env): EmailSender | undefined {
   const s = readSupportEmailSettings(env);
   if (!s) return undefined;
-  const full: EmailSettings = { ...s, tenantId: "", extensionAppId: "", callerAppId: "" };
-  return createEmailSender(full, env);
+  return createEmailSender(s, env);
 }
 
 /** SITE_URL without trailing slashes; "" and whitespace count as unset (null). */

@@ -157,7 +157,6 @@ the deploy workflow reads it from Azure when it needs it.
    |---|---|---|
    | secret (`dev`, `dev-plan`) | `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID` | every Azure job (OIDC) |
    | secret (`dev`, `dev-plan`) | `FOUNDRY_API_KEY`, `AZURE_IMAGE_API_KEY` | `terraform-dev-all` job `key-vault-secrets`, `deploy-dev` (sync) |
-   | secret (`dev`, `dev-plan`) | `FAMILYID_CLIENT_ID`, `FAMILYID_CLIENT_SECRET`, `FAMILYID_OPENID_CONFIG_URL` | nothing since the own sign-in (left over; see [Switching to own sign-in](#switching-to-own-sign-in)) |
    | secret (repository) | `AZURE_STATIC_WEB_APPS_API_TOKEN` | `azure-static-web-apps` (foundation site deploy) |
    | variable | `TF_<STACK>_<NAME>` (see above) | the Terraform base workflow |
    | variable | `TFSTATE_RESOURCE_GROUP`, `TFSTATE_STORAGE_ACCOUNT`, `TFSTATE_CONTAINER` | bootstrap, every stack |
@@ -165,12 +164,8 @@ the deploy workflow reads it from Azure when it needs it.
    | variable | `BUDGET_ALERT_EMAIL` | `terraform-budgets`, `terraform-dev-all` |
    | variable | `FOUNDRY_RESOURCE`, `IMAGE_ENDPOINT` | `terraform-container-apps`, `terraform-dev-all`, `deploy-dev` |
    | variable | `ACR_NAME` (optional) | `terraform-container-apps`, `terraform-dev-all`, `deploy-dev` |
-   | variable | `OTP_TENANT_ID`, `OTP_EXTENSION_APP_ID` (optional) | `terraform-container-apps`, `terraform-dev-all`, `deploy-dev` |
    | variable | `ADMIN_OWNER` (optional) | `terraform-container-apps`, `terraform-dev-all`, `deploy-dev` |
    | variable | `SITE_URL` (optional) | `terraform-container-apps`, `terraform-dev-all`, `deploy-dev` |
-
-   `OTP_TENANT_ID` and `OTP_EXTENSION_APP_ID` are left over from the Entra sign-in: the own sign-in does not use them. Empty
-   values plan fine; the left-over `/api/auth/otp-send` route then answers 503.
 
    `ADMIN_OWNER` becomes the app setting `OWNER_EMAIL`: your sign-in email (the address you get the codes at; compared
    ignoring case), or a userId. It makes you the first admin of the admin portal. Empty plans fine; the portal then has no owner.
@@ -234,7 +229,7 @@ this order:
 1. **Before you switch, check the old accounts.** A person who signed in before is found by the email stored on their
    account (ignoring case) and keeps their userId, so they keep their books. Open the admin portal's people list, which
    shows each account's stored email: an account that shows a name instead of an email address would sign in as a new,
-   empty account.
+   empty account; the owner can link an email to such an account (step 7).
 2. **Apply `resources/databases` first** (`terraform-databases` or `terraform-dev-all`, with **apply**), so the containers
    `codes` and `sessions` exist. Without them `POST /api/auth/start` answers 500.
 3. **Set the API's settings.** `SITE_URL` (repository variable, setup step 5) must be the host people use, or their
@@ -252,15 +247,31 @@ this order:
      ingress. The per-IP limits (20 codes and 30 code tries per IP per hour) count the address it picks; the per-email
      limits do not depend on it.
 6. **Check the direct route.** The Container App's ingress is external (`external_enabled = true` in `modules/container_app`),
-   but the static web app link puts platform auth on it (see "Why the path skips platform auth" below), so a direct call
+   but the static web app link puts platform auth on it, so a direct call
    should not reach the sign-in routes: `curl -s -o /dev/null -w '%{http_code}' -X POST -H 'content-type: application/json' -d '{}' <container_app_url output>/api/auth/start`
    should be refused by platform auth (a redirect or 401), not answered by the API (400). If the API answers, a direct caller
    can write its own `x-forwarded-for` and dodge the per-IP limits (the per-email limits, one code per 30 seconds and 5 per
    hour, and the global cap `AUTH_MAX_SENDS_PER_HOUR` still apply); then limit the Container App's ingress to the Static Web App.
-7. **Later, remove the Entra leftovers** once the new sign-in works on dev: the `/api/auth/otp-send` route (dispatched in
-   `api/src/functions/http.ts`) and its `OTP_*` settings and variables, the `excludedPaths` auth exclusion in the
-   `static-web-apps` stack, the FAMILYID secrets in `scripts/repo/variable-scopes.json` and in GitHub, their mentions in
-   `docs/public-repo/`, and the External ID app registrations and extension in the tenant.
+7. **After this change is merged, remove the Entra leftovers outside the repo.** The repo no longer has the
+   `/api/auth/otp-send` route, its `OTP_*` settings and variables, or the FAMILYID entries in
+   `scripts/repo/variable-scopes.json`. What is left for the owner:
+   - In GitHub, delete the secrets `FAMILYID_CLIENT_ID`, `FAMILYID_CLIENT_SECRET` and `FAMILYID_OPENID_CONFIG_URL` (in the
+     environments `dev` and `dev-plan`) and the repository variables `OTP_TENANT_ID` and `OTP_EXTENSION_APP_ID`. Nothing reads
+     them any more.
+   - In the External ID tenant, delete the custom authentication extension (OnOtpSend) and its app registration, and the
+     site's sign-in app registration (its client id was `FAMILYID_CLIENT_ID`), which the earlier Entra sign-in setup created.
+   - Earlier CI set `FAMILYID_CLIENT_ID` and `FAMILYID_CLIENT_SECRET` as app settings on the Static Web App. If
+     `az staticwebapp appsettings list` still shows them, delete them with `az staticwebapp appsettings delete`.
+   - Run the `static-web-apps` stack once with **apply** (`terraform-static-web-apps` or `terraform-dev-all`). It sets the
+     Container App's auth exclusion (`excludedPaths`) to an empty list; an excluded path prefix would let direct callers skip
+     platform auth. Check with `az containerapp auth show -n <app> -g <rg>` that `excludedPaths` is empty. After that apply,
+     the `azapi_update_resource.container_app_auth_exclusion` resource can be removed in a later change (removing it before
+     would leave the old exclusion in Azure).
+   - An old account that has no email address (made by the Entra sign-in, its stored email is empty or a name): open the
+     person on the admin page as the owner and use "Link a sign-in email". That person's next code sign-in with that address
+     finds the old account and its books. The form shows only to the owner and only for an account without an address; it
+     refuses an address that another account with books already uses. A linked address cannot be changed through the API; a
+     wrong link is corrected in the `accounts` container.
 
 ## Sign-in emails from noreply@moedim.dev (manual)
 
@@ -268,31 +279,6 @@ The API sends the sign-in codes (and the support notices) through Azure Communic
 of the `communication` stack, with the settings `EMAIL_MODE`, `EMAIL_SENDER` and `ACS_ENDPOINT`.
 
 1. Do setup step 3 (custom role and RBAC condition), then run `terraform-dev-all` (or `terraform-communication`) with **apply**.
-
-Steps 2 to 6 below and post-apply checks 5 to 9 belong to the earlier Entra sign-in: Entra External ID called the API's
-`/api/auth/otp-send` through a custom authentication extension, and the API sent Entra's code. The own sign-in does not
-use them; they stay here until the leftovers are removed. With `OTP_TENANT_ID` or `OTP_EXTENSION_APP_ID` empty, that route
-answers 503.
-
-2. In the External ID tenant, register an application for the extension. Set `requestedAccessTokenVersion: 2` on that app
-   registration (the API accepts only the v2 issuer and needs `azp`). Set its identifier URI to
-   `api://<container app FQDN>/<extension app id>`.
-3. Create the custom authentication extension of type OnOtpSend with Target URL
-   `https://<container app FQDN>/api/auth/otp-send`, `timeoutInMilliseconds: 2000` and `maximumRetries: 1`, using that app
-   registration. Do not enable the OnOtpSend listener yet.
-4. Set the repository variables `OTP_TENANT_ID` (the External ID tenant id) and `OTP_EXTENSION_APP_ID` (the extension app
-   id), then run `deploy-dev` with **apply**.
-5. Run post-apply checks 5 to 8 below. Only then add the OnOtpSend listener to the user flow, with
-   `behaviorOnError: fallbackToMicrosoftProviderOnError`, so a failed call falls back to Microsoft's own email.
-6. Run post-apply check 9.
-
-Why the path skips platform auth: the static web app link puts platform auth on the Container App (provider
-`azureStaticWebApps`, unauthenticated requests redirect to login), and the static web app proxy replaces `Authorization`, so
-Entra's bearer token could not get through. The `static-web-apps` stack patches the Container App's auth config with
-`excludedPaths = ["/api/auth/otp-send"]` (an azapi update; destroying that resource leaves the exclusion in place, and
-re-linking the backend resets it until the next apply). Only that path is open; the API checks the Entra token itself
-(signature against the tenant's keys, issuer, audience, caller app) and answers 401 without it. The own sign-in's routes
-`/api/auth/start`, `verify`, `me` and `logout` are not in the exclusion; they reach the API through the Static Web App.
 
 ## Custom domain (dev site)
 
@@ -339,26 +325,6 @@ HTTP rule. A replica wakes when work is queued and stays while a queue holds mes
    the reader shows a sign-in link, and after sign-in it returns to `/?order=<id>`.
 
 Checks for the own sign-in are in [Switching to own sign-in](#switching-to-own-sign-in), step 5.
-
-Checks of the earlier Entra sign-in email route (5 to 8 run before the OnOtpSend listener is enabled; 9 runs after). Checks 6
-to 8 stay useful while the `/api/auth/otp-send` exclusion is in place:
-
-5. `curl -s https://<tenantId>.ciamlogin.com/<tenantId>/v2.0/.well-known/openid-configuration` returns 200, its `issuer`
-   matches `https://<name>.ciamlogin.com/<tenantId>/v2.0`, and its `jwks_uri` is
-   `https://<tenantId>.ciamlogin.com/<tenantId>/discovery/v2.0/keys` (the keys the API verifies against).
-6. `curl -i -X POST https://<container app FQDN>/api/auth/otp-send` without a token returns 401 with the JSON body
-   `{"error":"unauthorized"}` from the API (not a platform redirect to login). A GET on that path with a forged
-   `x-ms-client-principal` (as in check 2) returns 404 or 405.
-7. Path traversal through the exclusion, with a forged principal:
-   `curl --path-as-is -X POST -H 'content-type: application/json' -H "x-ms-client-principal: <as in check 2>" -d '{"consent":true,"adult":true}' https://<container app FQDN>/api/auth/otp-send/%2e%2e/%2e%2e/orders`
-   and the same with `/api/auth/otp-send/../../orders`. Both must return 401, 403 or a 302 to the login page from the
-   platform, never 201. A 201 means the exclusion matches by prefix before path normalization: delete the test order, and
-   remove the exclusion before the extension is enabled.
-8. Check 2 still returns 401 or 403 for `/api/orders`.
-9. With the listener enabled, sign in on the dev site: the code must arrive from `noreply@moedim.dev`. This is the only
-   proof that the exclusion matching, the bearer pass-through and the custom role's three actions work. If a cold start
-   makes the API answer after Entra's 2000 ms limit, Entra falls back to its own email and the user may receive a second
-   email.
 
 ## Cost note
 

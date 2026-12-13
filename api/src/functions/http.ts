@@ -10,7 +10,6 @@ import { selectPrincipalReader } from "../core/auth.js";
 import { createCoreHandler } from "../core/handler.js";
 import type { CoreRequest } from "../ports.js";
 import { createWorkflow } from "../workflow/client.js";
-import { handleOtpSend } from "./otp-send.js";
 
 // public/book/book.json, resolved from this module (api/src/functions or api/dist/functions: three levels below the repo root).
 let foundationCache: unknown;
@@ -51,11 +50,6 @@ function emailSender(env: Record<string, string | undefined>, context: Invocatio
 }
 
 export async function handleHttp(request: HttpRequest, context: InvocationContext): Promise<HttpResponseInit> {
-  // The Functions host picks routes by function-name order, so a separate app.http for this route would be
-  // shadowed by this catch-all ({*path}); dispatch it here, before headers, body or principal are read.
-  if (request.method === "POST" && new URL(request.url).pathname === "/api/auth/otp-send") {
-    return handleOtpSend(request, context);
-  }
   try {
     const env = process.env;
     const headers: Record<string, string> = {};

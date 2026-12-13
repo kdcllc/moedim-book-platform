@@ -18,7 +18,6 @@ flowchart LR
   ACT -->|rebuilt workspace + runFamilyBook| PIPE[scripts/family pipeline]
   PIPE --> F[Foundry: Claude + image deployment]
   CA -.-> KV[Key Vault via managed identity]
-  EXT[Entra External ID<br/>OnOtpSend extension, left over] -.->|bearer token, /api/auth/otp-send| CA
   CA -->|managed identity| ACS[Azure Communication Services<br/>email from noreply@moedim.dev]
 ```
 
@@ -47,7 +46,7 @@ The row numbers follow the Discovery Summary of the goal (rows 1 and 15–17 are
 | 14 | Deploy runs only from GitHub Actions with OIDC: state storage bootstrap, per-stack plan/apply/gated destroy, an all-stacks run and `deploy-dev` (image and site). Pull requests run offline Terraform checks (`fmt -check`, `validate`, no backend, no plan, no apply); `deploy-dev` with plan builds the image (`docker build`) and plans the `container-apps` stack. Apply and destroy sit behind a protected `dev` environment. No Azure resource is created and no paid call is made without the owner's approval. | — |
 | A1 | Amendment A1: Terraform kept over Bicep; one resource group (layout `single`) instead of one per type; one OIDC app for the `dev` and `dev-plan` environments. | Bicep; one resource group per type; a second low-privilege app for `dev-plan`. |
 | 18 | The Durable Functions workflow is kept as the compute. Mitigations: the workflow persists progress periodically, stop statuses are returned and not retried, and a KEDA queue scale rule. | A Container Apps Job running `book.mjs` per order (simpler, 24 h timeouts). |
-| 19 | Sign-in emails: an Entra OnOtpSend custom authentication extension calls `POST /api/auth/otp-send`, dispatched inside `handleHttp` (the Functions host picks a route by function name, so no separate function is registered). The Entra bearer token is checked in code (RS256, `exp`, audience = the extension app id, caller app id, v2 `ciamlogin.com` issuer). ACS sends from `noreply@moedim.dev` with the API's managed identity and a custom least-privilege role on the reused existing-workload Communication Service. HTML and plain text, no images or tracking. No personal data is logged (only a correlation id). No retry: a send failure answers 500 and Entra falls back to its own email. Superseded by decision 5's own sign-in: the route, its `OTP_*` settings and the auth exclusion are left over until the owner removes them; the ACS sender now also sends the own sign-in codes. | A function name sorting before `api`; a second identity provider on the Container App; a separate small Function app; the built-in "Communication and Email Service Owner" role. |
+| 19 | Sign-in emails: an Entra OnOtpSend custom authentication extension calls `POST /api/auth/otp-send`, dispatched inside `handleHttp` (the Functions host picks a route by function name, so no separate function is registered). The Entra bearer token is checked in code (RS256, `exp`, audience = the extension app id, caller app id, v2 `ciamlogin.com` issuer). ACS sends from `noreply@moedim.dev` with the API's managed identity and a custom least-privilege role on the reused existing-workload Communication Service. HTML and plain text, no images or tracking. No personal data is logged (only a correlation id). No retry: a send failure answers 500 and Entra falls back to its own email. Superseded by decision 5's own sign-in: the route and its `OTP_*` settings were removed in goal `entra-leftovers`, and the auth exclusion is cleared at the next `static-web-apps` apply (see [Accepted risks](#accepted-risks)); the ACS sender now also sends the own sign-in codes. | A function name sorting before `api`; a second identity provider on the Container App; a separate small Function app; the built-in "Communication and Email Service Owner" role. |
 
 ## Ports
 
@@ -75,14 +74,12 @@ The row numbers follow the Discovery Summary of the goal (rows 1 and 15–17 are
 `api/src/pipeline.ts` is the typed bridge to the `.mjs` pipeline (`runFamilyBook`, `estimateRun`, `parseRedo`,
 `validateFamily`, `orderPaths`, ...), declared in `api/src/pipeline-modules.d.ts`.
 
-The sign-in email ports are in `api/src/email/ports.ts`:
+The shared email sender ports are in `api/src/email/ports.ts`:
 
 - `EmailSender` (`send(message)`, throws on failure; `EmailMessage` has `to`, `subject`, `html`, `text`).
-- Left over from the Entra sign-in (decision 19): `OtpTokenVerifier` (the `Authorization` header in, true only for a valid Entra token for this extension).
-- Left over too: `createOtpSendHandler(deps)` with `OtpSendHandlerDeps` (`settings`, `verify`, `sender`, `log`); it returns a handler from headers and body to `{ status, body }`.
-- `readEmailSettings(env)` returns the `EmailSettings`, or null when the feature is off or incomplete.
+- `EmailSettings` (`mode`, `acsEndpoint`, `sender`), read by `readSupportEmailSettings(env)` in `api/src/email/support.ts` (below).
 
-The support notices and the own sign-in codes (`buildSignInEmail` in `api/src/email/template.ts`) use the same sender through `api/src/email/support.ts`: `supportEmailSender(env)` (undefined when off or incomplete) and `readSupportEmailSettings(env)` need `EMAIL_MODE` and `EMAIL_SENDER` (plus `ACS_ENDPOINT` in `acs` mode) but not the OTP ids.
+The support notices and the own sign-in codes (`buildSignInEmail` in `api/src/email/template.ts`) use the same sender through `api/src/email/support.ts`: `supportEmailSender(env)` (undefined when off or incomplete) and `readSupportEmailSettings(env)` need `EMAIL_MODE` and `EMAIL_SENDER` (plus `ACS_ENDPOINT` in `acs` mode).
 
 ## Storage layout
 
@@ -113,10 +110,11 @@ removes it).
   Without them `POST /api/auth/start` answers 503. Optional `SITE_URL` (the site origin) sets the link in support notice
   emails and is the origin of the Origin check (see [Sign-in (own accounts)](#sign-in-own-accounts)).
 - Sign-in app settings (all optional): `AUTH_SESSION_DAYS`, `AUTH_PROXY_HOPS`, `AUTH_MAX_SENDS_PER_HOUR`.
-- Left over from the Entra sign-in: the SWA provider name `familyid` and the secrets `FAMILYID_CLIENT_ID`,
-  `FAMILYID_CLIENT_SECRET` (no longer used by the site or `deploy-dev`); the route `POST /api/auth/otp-send` with the app
-  settings `OTP_TENANT_ID`, `OTP_EXTENSION_APP_ID` and optional `OTP_CALLER_APP_ID` (defaults to Entra's authentication
-  events service app). While any required one is unset that route answers 503.
+- Removed in goal `entra-leftovers`: the Entra sign-in's route `POST /api/auth/otp-send` (it now answers 404 like any
+  unknown `/api/auth` path) and its app settings `OTP_TENANT_ID`, `OTP_EXTENSION_APP_ID` and `OTP_CALLER_APP_ID`. Nothing
+  reads the GitHub secrets `FAMILYID_CLIENT_ID`, `FAMILYID_CLIENT_SECRET`, `FAMILYID_OPENID_CONFIG_URL` or the variables
+  `OTP_TENANT_ID`, `OTP_EXTENSION_APP_ID` any more; the owner deletes them in GitHub
+  ([Switching to own sign-in](../../resources/README.md#switching-to-own-sign-in)).
 
 ## Sign-in (own accounts)
 
@@ -143,7 +141,9 @@ the routes, bodies and statuses are in [ux-api.md](ux-api.md) ("Sign-in").
   userId (an old Entra userId too), so the `ownerId` of its orders still matches. A new person gets the userId `u-` + the
   first 32 hex characters of SHA-256 of the lower-cased email, so two first sign-ins at once cannot make two accounts; the
   account is created with any orders already owned under that id. Each sign-in writes the audit entry `auth.signin`
-  (userHash only).
+  (userHash only). An old account whose stored `email` is not an address is not found this way; the owner can link a
+  sign-in email to it on the admin page (`PUT /api/admin/people/{userId}/email`), so that person's next code sign-in
+  finds it.
 - **Origin check (CSRF).** Besides `SameSite=Lax` and the JSON (non-simple) request bodies: every API request other than
   GET or HEAD that carries an `Origin` header differing from `SITE_URL`'s origin answers 403 `wrong origin`. The check is
   off when `SITE_URL` is unset and under `AUTH_MODE=dev`.
@@ -156,7 +156,7 @@ the routes, bodies and statuses are in [ux-api.md](ux-api.md) ("Sign-in").
 
 Sources: `api/src/core/limits.ts`, `admin.ts`, `handler.ts`, `order-view.ts`; the routes and bodies are in [ux-api.md](ux-api.md).
 
-- **Admin API.** `/api/admin/*`: `me`, `people`, `people/{id}/cap`, `people/{id}/books`, `books/{id}/costs` (400 for a bad order id), `settings` (GET, PUT), `admins` (GET, PUT) and `support` (inbox, thread, reply, note, status and assignee; routes in [ux-api.md](ux-api.md) "Support"). A signed-in non-admin gets 404; a signed-out caller gets 401.
+- **Admin API.** `/api/admin/*`: `me`, `people`, `people/{id}/cap`, `people/{id}/email` (owner only; [ux-api.md](ux-api.md) "Admin API"), `people/{id}/books`, `books/{id}/costs` (400 for a bad order id), `settings` (GET, PUT), `admins` (GET, PUT) and `support` (inbox, thread, reply, note, status and assignee; routes in [ux-api.md](ux-api.md) "Support"). A signed-in non-admin gets 404; a signed-out caller gets 401.
 - **Who is an admin.** The owner (`OWNER_EMAIL`: the email, compared case-insensitively, or the exact userId; empty matches nobody) plus the database list `admins` (entries with `@` are lower-cased emails, other entries are userIds). The owner is never stored in the list.
 - **What an admin may read.** Any order's view, its PDF, its book route and its files of kinds `sheets`, `images`, `coloring` and `masters`. Photos and every write stay owner-only.
 - **Allowance.** Each person has a cap: their own `capOverrideUsd`, else the settings `userCapUsd`, else `USER_CAP_USD` (default 20). Spend is this book's ledger plus the cost log of the person's other books, deleted ones included. The run cap is the smaller of the requested cap (else the larger of the stored run cap and the settings book cap) and the ledger spend plus what is left. A run answers 402 when under $0.01 is left, and 409 while another book of the person is running. The estimate carries `allowanceLeftUsd`.
@@ -183,14 +183,13 @@ Terraform variable `admin_owner` (sensitive) becomes `OWNER_EMAIL`, and `user_ca
 - The local wizard still uses the Vite dev API (retired in Phase 3).
 - KEDA scale-in while a run is going is documented, not tested.
 - The API identity's custom role has `CommunicationServices/write` on the existing-workload Communication Service, so it could also change that service (see `resources/communication/stack-decision.md`).
-- `/api/auth/otp-send` (left over from the Entra sign-in) is excluded from platform auth (so Entra can send its own bearer token); only the code token check protects it. The live traversal check for the exclusion is in the runbook ([Sign-in emails from noreply@moedim.dev (manual)](../../resources/README.md#sign-in-emails-from-noreplymoedimdev-manual), post-apply check 7).
-- While the Entra extension is still set up, a late send after a cold start can deliver a second email once Entra has already fallen back to its own.
+- The Container App's auth config may still exclude `/api/auth/otp-send` from platform auth (set by earlier applies for the removed Entra callout). The `static-web-apps` stack keeps its `azapi_update_resource` with an empty `excludedPaths` list, so the next apply clears that exclusion; the resource can be deleted after that apply (`resources/static-web-apps/main.tf`).
 - The per-IP sign-in limits trust the `x-forwarded-for` entry `AUTH_PROXY_HOPS` from the right. The real hop count behind Static Web Apps plus Container Apps is not verified; the owner checks it on dev. The per-email limits do not depend on it. The Container App's ingress is external; the platform auth that the static web app link puts on it should keep direct callers away from the sign-in routes (owner check: [Switching to own sign-in](../../resources/README.md#switching-to-own-sign-in), step 6). A direct caller that did reach them could write its own `x-forwarded-for`.
 - One sender can fill the global send cap (`AUTH_MAX_SENDS_PER_HOUR`, default 1000) and delay everyone's codes for up to an hour.
 - About 25 code guesses per hour per targeted email (5 codes × 5 tries) against a million possible codes.
 - When `SITE_URL` names one host (for example a custom domain) and people use another (the default host), their changing requests, sign-in included, answer 403. `SITE_URL` must be the host people use.
 - `EMAIL_MODE=fake` on a hosted site answers 202 to `POST /api/auth/start` and sends nothing (as for support notices).
-- An old account whose stored `email` is not an email address (a display name from the earlier sign-in) is not found by email: that person signs in as a new, empty account. The owner checks the admin people list before switching.
+- An old account whose stored `email` is not an email address (a display name from the earlier sign-in) is not found by email: that person signs in as a new, empty account until the owner links a sign-in email to it (see [Sign-in (own accounts)](#sign-in-own-accounts), Accounts). The owner checks the admin people list before switching.
 - Two admin settings saves at the same moment: the one that hits a stale etag retries once, then answers 409 (`admin.ts`).
 - The one-running-book and allowance checks read before this order is marked running, so two different books of one person started at the same instant can both pass them. A second request for the same order still answers 409.
 - Each order view makes one extra storage list (the `orders` area, for `readerUrl`).
@@ -218,8 +217,7 @@ No Azure account, key or spend is needed.
 Sign-in email: the example sets `EMAIL_MODE=fake`, which keeps sent messages in memory and never touches the network
 (`api/src/email/fake.ts`). With `AUTH_MODE=dev` every request from localhost is the fixed dev user; `GET /api/auth/me`
 answers `DEV_USER_EMAIL`, or `dev user` when it is empty. The code routes still run against `STORE=fs` (files under
-`auth/` in the store root). `OTP_TENANT_ID` and `OTP_EXTENSION_APP_ID` (left over from the Entra sign-in) are empty in the
-example, and while either is empty `POST /api/auth/otp-send` answers 503.
+`auth/` in the store root).
 
 The owner's one-time setup for the sign-in email (custom role, GitHub variables) is in [Sign-in emails from noreply@moedim.dev (manual)](../../resources/README.md#sign-in-emails-from-noreplymoedimdev-manual), and the switch to the own sign-in in [Switching to own sign-in](../../resources/README.md#switching-to-own-sign-in), both in `resources/README.md`.
 

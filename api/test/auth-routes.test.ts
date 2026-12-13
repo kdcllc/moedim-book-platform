@@ -720,7 +720,7 @@ describe("POST /api/auth/logout", () => {
 });
 
 describe("other /api/auth paths and missing stores", () => {
-  it("any other path or method is 404 (POST /api/auth/otp-send included: functions/http.ts dispatches it first)", async () => {
+  it("any other path or method is 404 (POST /api/auth/otp-send included: the removed Entra route has no dispatch)", async () => {
     const h = setup();
     for (const [m, p] of [
       ["GET", "/api/auth/start"], ["PUT", "/api/auth/verify"], ["POST", "/api/auth/me"], ["GET", "/api/auth/logout"],

@@ -77,8 +77,6 @@ module "container_app" {
     EMAIL_MODE                       = "acs"
     ACS_ENDPOINT                     = var.acs_endpoint
     EMAIL_SENDER                     = var.email_sender
-    OTP_TENANT_ID                    = var.otp_tenant_id
-    OTP_EXTENSION_APP_ID             = var.otp_extension_app_id
     OWNER_EMAIL                      = var.admin_owner
     SITE_URL                         = var.site_url
     USER_CAP_USD                     = tostring(var.user_cap_usd)
