@@ -5,7 +5,7 @@
 # plan by default; apply and destroy ask for the protected "dev" environment, destroy also needs the
 # confirm_destroy box. Nothing runs on push. Tier order and first-run notes: resources/README.md.
 #
-# Reads: environment secrets AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID (job image-tag; the base reads them itself); variables TFSTATE_RESOURCE_GROUP, TFSTATE_STORAGE_ACCOUNT, TFSTATE_CONTAINER, FOUNDRY_RESOURCE, IMAGE_ENDPOINT, ACR_NAME, OTP_TENANT_ID, OTP_EXTENSION_APP_ID, ADMIN_OWNER, SITE_URL, TF_CONTAINER_APPS_ACS_ENDPOINT (names only).
+# Reads: environment secrets AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID (job image-tag; the base reads them itself); variables TFSTATE_RESOURCE_GROUP, TFSTATE_STORAGE_ACCOUNT, TFSTATE_CONTAINER, FOUNDRY_RESOURCE, IMAGE_ENDPOINT, ACR_NAME, ADMIN_OWNER, SITE_URL, TF_CONTAINER_APPS_ACS_ENDPOINT (names only).
 name: Terraform Container Apps
 
 on:
@@ -82,7 +82,7 @@ jobs:
         run: terraform test
 
   inputs-check:
-    # OTP_TENANT_ID, OTP_EXTENSION_APP_ID and ADMIN_OWNER are not required here: empty values plan fine (the API answers 503 by design; the admin portal then has no owner).
+    # ADMIN_OWNER is not required here: an empty value plans fine (the admin portal then has no owner).
     # Fails fast when the Foundry or image endpoint settings are missing (manual runs only).
     if: ${{ github.event_name == 'workflow_dispatch' && vars.TFSTATE_STORAGE_ACCOUNT != '' }}
     runs-on: ubuntu-latest
@@ -159,5 +159,5 @@ jobs:
       # Empty when no state storage is configured: the run is then offline.
       backend_state_key: ${{ vars.TFSTATE_STORAGE_ACCOUNT != '' && format('tfstate.fbook.container-apps.{0}', inputs.environment || 'dev') || '' }}
       confirm_destroy: ${{ inputs.confirm_destroy || false }}
-      extra_var_args: -var=foundry_resource=${{ vars.FOUNDRY_RESOURCE }} -var=image_endpoint=${{ vars.IMAGE_ENDPOINT }} -var=image_tag=${{ needs.image-tag.outputs.tag || 'placeholder' }} -var=otp_tenant_id=${{ vars.OTP_TENANT_ID }} -var=otp_extension_app_id=${{ vars.OTP_EXTENSION_APP_ID }} -var=admin_owner=${{ vars.ADMIN_OWNER }} -var=site_url=${{ vars.SITE_URL }}
+      extra_var_args: -var=foundry_resource=${{ vars.FOUNDRY_RESOURCE }} -var=image_endpoint=${{ vars.IMAGE_ENDPOINT }} -var=image_tag=${{ needs.image-tag.outputs.tag || 'placeholder' }} -var=admin_owner=${{ vars.ADMIN_OWNER }} -var=site_url=${{ vars.SITE_URL }}
     secrets: inherit

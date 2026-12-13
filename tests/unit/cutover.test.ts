@@ -356,13 +356,13 @@ describe("cutover deploy", () => {
     const c = ctx();
     freshDeploy(c);
     const sn = sentinels(c);
-    const envFile = put(c.cwd, "short.env", [...sn.secrets].filter(([k]) => k !== "FAMILYID_CLIENT_SECRET").map(([k, v]) => `${k}=${v}`).join("\n") + "\n");
+    const envFile = put(c.cwd, "short.env", [...sn.secrets].filter(([k]) => k !== "FOUNDRY_API_KEY").map(([k, v]) => `${k}=${v}`).join("\n") + "\n");
     const r = dep(c, flags(envFile, sn.tfVars, ["--apply"]));
     expect(r.status).toBe(0);
-    expect(r.stdout).toContain("missing value, skipped: secret FAMILYID_CLIENT_SECRET (environment dev)");
+    expect(r.stdout).toContain("missing value, skipped: secret FOUNDRY_API_KEY (environment dev)");
     expect(r.stdout).toContain("Missing values (set these yourself):");
-    expect(r.stdout).toContain("  - secret FAMILYID_CLIENT_SECRET (environment dev-plan)");
-    expect(stdinLog(c.s)).not.toContain("gh secret set FAMILYID_CLIENT_SECRET");
+    expect(r.stdout).toContain("  - secret FOUNDRY_API_KEY (environment dev-plan)");
+    expect(stdinLog(c.s)).not.toContain("gh secret set FOUNDRY_API_KEY");
   });
 
   it("old-repo read failure (route absent): one line, no value, fallback to tf-vars, the rest listed as missing", () => {

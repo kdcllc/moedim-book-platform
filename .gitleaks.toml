@@ -5,15 +5,14 @@ title = "moedim-book-platform gitleaks config"
 [extend]
 useDefault = true
 
-# Placeholder GUIDs and Microsoft's public application id (not secrets).
+# Placeholder GUIDs (not secrets).
 [[allowlists]]
-description = "placeholder GUIDs and the public Entra custom authentication extension application id"
+description = "placeholder GUIDs"
 regexes = [
   '''0{8}-0{4}-0{4}-0{4}-0{12}''',
   '''11111111-2222-3333-4444-555555555555''',
   '''22222222-3333-4444-5555-666666666666''',
   '''99999999-2222-3333-4444-555555555555''',
-  '''99045fe1-7639-4a75-9d4a-577b6ca3810f''',
 ]
 
 # Synthetic test keys in the family unit tests (path and value must both match). Rule-level, because gitleaks v8.30.1

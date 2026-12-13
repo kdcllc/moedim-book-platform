@@ -42,7 +42,8 @@ const costsMsg = msgRegion();
 const settingsMsg = msgRegion();
 const adminsMsg = msgRegion();
 const supMsg = msgRegion();
-const allMsgs = [capMsg, adminMsg, costsMsg, settingsMsg, adminsMsg, supMsg];
+const linkMsg = msgRegion();
+const allMsgs = [capMsg, adminMsg, costsMsg, settingsMsg, adminsMsg, supMsg, linkMsg];
 /** The result regions of the open support thread (replaced each time a thread is built). */
 let threadMsgs: HTMLElement[] = [];
 
@@ -165,6 +166,7 @@ function renderPeople(): void {
 async function openPerson(userId: string): Promise<void> {
   selected = userId;
   openCost = null;
+  setMsg(linkMsg, "");
   detailHolder.hidden = false;
   detailHolder.replaceChildren(h("h2", { id: "h-detail", tabindex: "-1" }, "Person"), h("p", {}, "Loading…"));
   const heading = detailHolder.querySelector<HTMLElement>("#h-detail");
@@ -243,6 +245,33 @@ function renderDetail(books: AdminBook[]): void {
   }
   const capForm = h("form", { class: "adm-form", novalidate: true, onsubmit: (ev: Event) => { ev.preventDefault(); void submitCap(null); } }, [capField.root, saveCap, defCap]);
 
+  // link a sign-in email: owner only, for an account whose stored email is not an address
+  let linkForm: HTMLElement | null = null;
+  if (me?.owner && !(p.email ?? "").includes("@")) {
+    const linkIn = h("input", { type: "email", autocomplete: "off", inputmode: "email" });
+    const linkF = field("Link a sign-in email", linkIn, "This account has no sign-in email, so this person would get a new, empty account. Enter the address they sign in with; they keep their books after their next sign-in.");
+    const linkBtn = button("Link email", () => {}, { primary: true, type: "submit" });
+    linkForm = h("form", { class: "adm-form", novalidate: true, onsubmit: (ev: Event) => {
+      ev.preventDefault();
+      linkF.setError(null);
+      const v = linkIn.value.trim();
+      if (!v.includes("@")) { linkF.setError("Enter an email address."); return; }
+      void act(linkMsg, [linkBtn], "Linking the email…", async () => {
+        const updated = await adminApi.linkEmail(p.userId, v);
+        const withUpdated = (list: AdminPerson[]): AdminPerson[] => list.map((x) => (x.userId === updated.userId ? updated : x));
+        people = withUpdated(people);
+        try {
+          people = withUpdated(await adminApi.people());
+        } catch {
+          // The email is linked; the list keeps the returned person until the next load.
+        }
+        renderPeople();
+        if (selected === p.userId) renderDetail(books);
+        return "Email linked. They keep their books after their next sign-in.";
+      });
+    } }, [linkF.root, linkBtn]);
+  }
+
   // admin toggle
   let adminBtn: HTMLElement | null = null;
   if (!p.owner) {
@@ -270,6 +299,8 @@ function renderDetail(books: AdminBook[]): void {
       h("p", { class: "adm-totals" }, `${usd(p.spentUsd)} spent of ${usd(p.capUsd)} · first seen ${when(p.firstSeen)}`),
       capForm,
       capMsg,
+      linkForm,
+      linkForm || linkMsg.textContent ? linkMsg : null,
       adminBtn ? h("div", { class: "actions" }, adminBtn) : null,
       adminBtn ? adminMsg : null,
     ]),

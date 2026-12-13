@@ -8,6 +8,7 @@ import type {
   AdminSettings,
 } from "../../../src/create/api-types.js";
 import { ConflictError, NotFoundError, type AccountRecord, type CoreRequest, type CoreResponse, type Principal, type SettingsRecord, type Stores } from "../ports.js";
+import { normalizeEmail } from "../auth/routes.js";
 import { HttpError, isObject, jsonResponse } from "./http.js";
 import { envUserCap, isAdmin, isOwner, personCap, type EffectiveSettings } from "./limits.js";
 import { envCap, readerUrlOf } from "./order-view.js";
@@ -114,6 +115,34 @@ export async function handleAdmin(ctx: AdminContext, req: CoreRequest, who: Prin
       try {
         const saved = await stores.accounts.put(a);
         await stores.audit.add({ at: ctx.iso(), action: "admin.cap", orderId: null, userHash: ctx.userHash(who.userId) });
+        return jsonResponse(200, await personOf(saved));
+      } catch (e) {
+        if (!(e instanceof ConflictError || e instanceof NotFoundError)) throw e;
+        if (attempt >= 1) throw new HttpError(409, "the person changed at the same time; try again");
+      }
+    }
+  }
+
+  // PUT /api/admin/people/{userId}/email: the owner links a sign-in email to an account whose stored email is not an address.
+  // Messages and logs never carry the email.
+  if (key === "people" && rest.length === 3 && rest[2] === "email" && method === "PUT") {
+    if (!isOwner(who, env)) throw new HttpError(403, "only the owner can link a sign-in email");
+    const body = ctx.jsonBody(req);
+    const email = isObject(body) ? normalizeEmail(body.email) : null;
+    if (!email) throw new HttpError(400, "enter a valid email address");
+    for (let attempt = 0; ; attempt++) {
+      const a = await stores.accounts.get(rest[1]);
+      if (!a) throw new HttpError(404, "unknown person");
+      if (a.email !== null && a.email.includes("@")) throw new HttpError(409, "this person already has a sign-in email");
+      // absent findByEmail = code sign-in is not set up: nothing to compare with
+      if (stores.accounts.findByEmail) {
+        const other = await stores.accounts.findByEmail(email);
+        if (other && other.id !== a.id && other.orderIds.length > 0) throw new HttpError(409, "another account with books already uses this email");
+      }
+      a.email = email;
+      try {
+        const saved = await stores.accounts.put(a);
+        await stores.audit.add({ at: ctx.iso(), action: "admin.email", orderId: null, userHash: ctx.userHash(who.userId) });
         return jsonResponse(200, await personOf(saved));
       } catch (e) {
         if (!(e instanceof ConflictError || e instanceof NotFoundError)) throw e;

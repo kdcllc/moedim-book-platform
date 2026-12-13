@@ -1,6 +1,6 @@
-// ACS Email sender (managed identity, no key). Entra waits two seconds for the OnOtpSend callout
-// (Learn: "custom-extension-troubleshoot", the two-seconds timeout), so this returns as soon as ACS has
-// accepted the send (the poller's initial response) and never polls the operation to completion.
+// ACS Email sender (managed identity, no key). It returns as soon as ACS has accepted the send (the poller's
+// initial response) and never polls the operation to completion, so a sign-in code or support request is not
+// held up while ACS delivers the mail.
 import { EmailClient } from "@azure/communication-email";
 import type { TokenCredential } from "@azure/identity";
 import type { EmailMessage, EmailSender } from "./ports.js";

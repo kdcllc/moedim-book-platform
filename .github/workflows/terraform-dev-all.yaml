@@ -8,7 +8,7 @@
 #
 # Reads: environment (dev, dev-plan) secrets AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID, FOUNDRY_API_KEY, AZURE_IMAGE_API_KEY;
 # variables TFSTATE_RESOURCE_GROUP, TFSTATE_STORAGE_ACCOUNT, TFSTATE_CONTAINER, BUDGET_ALERT_EMAIL,
-# FOUNDRY_RESOURCE, IMAGE_ENDPOINT, ACR_NAME, OTP_TENANT_ID, OTP_EXTENSION_APP_ID, ADMIN_OWNER (names only).
+# FOUNDRY_RESOURCE, IMAGE_ENDPOINT, ACR_NAME, ADMIN_OWNER (names only).
 name: Terraform dev (all stacks)
 
 on:
@@ -33,7 +33,7 @@ permissions:
 
 jobs:
   inputs-check:
-    # OTP_TENANT_ID, OTP_EXTENSION_APP_ID and ADMIN_OWNER are not required here: empty values plan fine (the API answers 503 by design; the admin portal then has no owner).
+    # ADMIN_OWNER is not required here: an empty value plans fine (the admin portal then has no owner).
     # Fails fast when a repository variable the stacks need is missing (skipped when no state storage is set).
     if: ${{ vars.TFSTATE_STORAGE_ACCOUNT != '' }}
     runs-on: ubuntu-latest
@@ -298,7 +298,7 @@ jobs:
       environment: dev
       backend_state_key: ${{ vars.TFSTATE_STORAGE_ACCOUNT != '' && 'tfstate.fbook.container-apps.dev' || '' }}
       confirm_destroy: false
-      extra_var_args: -var=foundry_resource=${{ vars.FOUNDRY_RESOURCE }} -var=image_endpoint=${{ vars.IMAGE_ENDPOINT }} -var=image_tag=${{ needs.image-tag.outputs.tag || 'placeholder' }} -var=otp_tenant_id=${{ vars.OTP_TENANT_ID }} -var=otp_extension_app_id=${{ vars.OTP_EXTENSION_APP_ID }} -var=admin_owner=${{ vars.ADMIN_OWNER }} -var=site_url=${{ vars.SITE_URL }}
+      extra_var_args: -var=foundry_resource=${{ vars.FOUNDRY_RESOURCE }} -var=image_endpoint=${{ vars.IMAGE_ENDPOINT }} -var=image_tag=${{ needs.image-tag.outputs.tag || 'placeholder' }} -var=admin_owner=${{ vars.ADMIN_OWNER }} -var=site_url=${{ vars.SITE_URL }}
     secrets: inherit
 
   static-web-apps:

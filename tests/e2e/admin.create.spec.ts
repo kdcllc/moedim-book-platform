@@ -15,6 +15,8 @@ interface Mock {
   failPeople?: number;
   /** The support threads the mocked inbox serves (empty when omitted). */
   support?: AdminSupportThreadView[];
+  /** False makes the signed-in admin a non-owner (GET /me and the owner-only routes); omitted = the owner. */
+  owner?: boolean;
   calls: Call[];
 }
 
@@ -73,7 +75,7 @@ async function mockAdmin(page: Page, m: Mock): Promise<void> {
     m.calls.push({ method, path, body });
     if (path === "me") {
       if (m.meStatus !== 200) return json(route, m.meStatus, { error: m.meStatus === 401 ? "sign in first" : "not found" });
-      return json(route, 200, { email: "owner@example.com", userId: "u-owner", owner: true });
+      return json(route, 200, { email: "owner@example.com", userId: "u-owner", owner: m.owner ?? true });
     }
     if (path === "people" && method === "GET") {
       if (m.failPeople) return json(route, m.failPeople, { error: "something went wrong" });
@@ -87,6 +89,14 @@ async function mockAdmin(page: Page, m: Mock): Promise<void> {
       if (cap !== null && !(typeof cap === "number" && cap > 0 && cap <= 500)) return json(route, 400, { error: "capUsd must be a number above 0 and at most 500, or null to clear it" });
       p.capOverrideUsd = cap;
       p.capUsd = cap ?? m.settings.userCapUsd;
+      return json(route, 200, p);
+    }
+    if ((hit = /^people\/([^/]+)\/email$/.exec(path)) && method === "PUT") {
+      if (m.owner === false) return json(route, 403, { error: "only the owner can link a sign-in email" });
+      const p = m.people.find((x) => x.userId === decodeURIComponent(hit![1]!));
+      if (!p) return json(route, 404, { error: "unknown person" });
+      if ((p.email ?? "").includes("@")) return json(route, 409, { error: "this person already has a sign-in email" });
+      p.email = String(body?.email ?? "").trim().toLowerCase();
       return json(route, 200, p);
     }
     if ((hit = /^people\/([^/]+)\/books$/.exec(path)) && method === "GET") return json(route, 200, m.books[decodeURIComponent(hit[1]!)] ?? []);
@@ -298,6 +308,79 @@ test.describe("one person's cap", () => {
     await cap.press("Enter");
     await expect(msg(page, "Cap set to $9.00.")).toHaveText("Cap set to $9.00.");
     expect(puts(m, "people/u-noa/cap").map((c) => c.body)).toEqual([{ capUsd: 9 }]);
+  });
+});
+
+test.describe("linking a sign-in email", () => {
+  /** The fresh mock plus a person whose account has no email, and one whose stored email is a display name. */
+  function withUnlinked(): Mock {
+    const m = freshMock();
+    m.people.push(
+      person({ userId: "entra-old-1", email: null, books: 1, spentUsd: 0.25, lastSeen: "2026-11-10T10:00:00.000Z" }),
+      person({ userId: "entra-old-2", email: "Ruth Display", lastSeen: "2026-11-09T10:00:00.000Z" }),
+    );
+    m.books["entra-old-1"] = [book({ orderId: "fam-old00001", spentUsd: 0.25 })];
+    return m;
+  }
+  const linkField = (page: Page) => page.getByLabel("Link a sign-in email");
+  const linkButton = (page: Page) => page.getByRole("button", { name: "Link email" });
+
+  test("the owner sees the form on a person with no email, and Link email sends the typed address", async ({ page }) => {
+    const m = await open(page, withUnlinked());
+    await page.getByRole("button", { name: "Open person with no email" }).click();
+    await expect(page.getByRole("heading", { name: "Person" })).toBeFocused();
+    await expect(linkField(page)).toBeVisible();
+    await linkField(page).fill("Dana.Levi@Example.com");
+    await linkButton(page).click();
+    await expect(msg(page, "Email linked.")).toHaveText("Email linked. They keep their books after their next sign-in.");
+    expect(puts(m, "people/entra-old-1/email").map((c) => c.body)).toEqual([{ email: "Dana.Levi@Example.com" }]);
+    // the person now has an address: the table shows it and the form is gone
+    await expect(page.getByRole("button", { name: "Open dana.levi@example.com" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 3, name: "dana.levi@example.com" })).toBeVisible();
+    await expect(linkField(page)).toHaveCount(0);
+    expect(puts(m, "people/entra-old-1/email")).toHaveLength(1);
+  });
+
+  test("a person whose stored email is a display name also gets the form", async ({ page }) => {
+    const m = await open(page, withUnlinked());
+    await page.getByRole("button", { name: "Open Ruth Display" }).click();
+    await linkField(page).fill("ruth@example.com");
+    await linkField(page).press("Enter");
+    await expect(msg(page, "Email linked.")).toBeVisible();
+    expect(puts(m, "people/entra-old-2/email").map((c) => c.body)).toEqual([{ email: "ruth@example.com" }]);
+  });
+
+  test("the form is absent for a person who has an address", async ({ page }) => {
+    await open(page, withUnlinked());
+    await page.getByRole("button", { name: "Open dana@example.com" }).click();
+    await expect(page.getByRole("button", { name: "Save cap" })).toBeVisible();
+    await expect(linkField(page)).toHaveCount(0);
+    await expect(linkButton(page)).toHaveCount(0);
+  });
+
+  test("the form is absent for an admin who is not the owner", async ({ page }) => {
+    const m = withUnlinked();
+    m.owner = false;
+    await open(page, m);
+    await expect(page.getByRole("status")).toHaveText("Signed in as an admin.");
+    await page.getByRole("button", { name: "Open person with no email" }).click();
+    await expect(page.getByRole("button", { name: "Save cap" })).toBeVisible();
+    await expect(linkField(page)).toHaveCount(0);
+    await expect(linkButton(page)).toHaveCount(0);
+    expect(m.calls.filter((c) => c.path.endsWith("/email"))).toEqual([]);
+  });
+
+  test("an empty submit shows Enter an email address. and sends nothing", async ({ page }) => {
+    const m = await open(page, withUnlinked());
+    await page.getByRole("button", { name: "Open person with no email" }).click();
+    await linkButton(page).click();
+    await expect(page.getByText("Enter an email address.")).toBeVisible();
+    await expect(linkField(page)).toHaveAttribute("aria-invalid", "true");
+    await linkField(page).fill("   ");
+    await linkButton(page).click();
+    await expect(page.getByText("Enter an email address.")).toBeVisible();
+    expect(puts(m, "people/entra-old-1/email")).toEqual([]);
+    expect(m.calls.filter((c) => c.path.endsWith("/email"))).toEqual([]);
   });
 });
 

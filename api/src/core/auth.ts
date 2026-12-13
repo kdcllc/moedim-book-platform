@@ -1,7 +1,6 @@
 // Sign-in readers. The hosted API reads the signed-in person from the __Host-fb_session cookie (a session in the
 // sessions store); local runs use one fixed dev user, accepted only from the local machine. The SWA principal header
-// is never read. The one exception is /api/auth/otp-send: it is dispatched before the core and protected by the
-// Entra bearer-token check in api/src/email/verify-token.ts.
+// is never read.
 import type { CoreRequest, Principal, Stores } from "../ports.js";
 import { readSessionCookie, sessionIdOf } from "../auth/sessions.js";
 
