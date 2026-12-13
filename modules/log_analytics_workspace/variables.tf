@@ -29,6 +29,17 @@ variable "retention_in_days" {
   default     = 30
 }
 
+variable "daily_quota_gb" {
+  description = "Most GB the workspace takes in per day; when it is reached, ingestion stops until the next day. -1 means no cap"
+  type        = number
+  default     = -1
+
+  validation {
+    condition     = var.daily_quota_gb == -1 || var.daily_quota_gb >= 0.023
+    error_message = "daily_quota_gb must be -1 (no cap) or at least 0.023."
+  }
+}
+
 variable "tags" {
   description = "A map of tags to assign to the resource"
   type        = map(string)

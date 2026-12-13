@@ -1,8 +1,8 @@
 # Family-book back end: Terraform dev environment
 
 Everything in Azure for the dev family-book back end is described here, one stack per domain, built from reusable
-modules. **Nothing has been applied.** `apply` creates paid resources; only the owner decides that, and CI runs it
-(GitHub Actions, with a reviewer approval). The foundation site's Bicep (`infra/main.bicep`) is separate and unchanged.
+modules. **The environment is live.** `apply` creates or changes paid resources; new changes are applied only by the owner, and CI runs
+them (GitHub Actions, with a reviewer approval). The foundation site's Bicep (`infra/main.bicep`) is separate and unchanged.
 
 ## Layout
 
@@ -27,11 +27,11 @@ tier.
 | 1 | `resource-group` | the resource group |
 | 2 | `budgets` | monthly budget with an email alert at 80 % |
 | 2 | `identity` | the API's user-assigned managed identity |
-| 2 | `observability` | Log Analytics workspace, Application Insights |
+| 2 | `observability` | Log Analytics workspace (0.15 GB daily cap), Application Insights |
 | 3 | `key-vaults` | Key Vault, roles `Key Vault Secrets User` (API) and `Key Vault Secrets Officer` (deploying principal) |
 | 3 | `container-registry` | ACR Basic, roles `AcrPull` (API) and `AcrPush` (deploying principal) |
-| 3 | `storage` | data account and Durable account, the four storage roles of the API |
-| 3 | `databases` | Cosmos DB serverless (keys off), database and containers `orders`, `costs`, `audit`, `accounts`, `settings`, `support`, `codes`, `sessions` (the last two with TTL on, `default_ttl = -1`, so each item's own `ttl` removes it), data role of the API |
+| 3 | `storage` | data account (7-day soft delete) and Durable account, both with prevent_destroy, the four storage roles of the API |
+| 3 | `databases` | Cosmos DB serverless (keys off, continuous 7-day backup, prevent_destroy), database and containers `orders`, `costs`, `audit`, `accounts`, `settings`, `support`, `codes`, `sessions` (the last two with TTL on, `default_ttl = -1`, so each item's own `ttl` removes it), data role of the API |
 | 3 | `communication` | the `noreply` sender username on the reused email domain `moedim.dev`, and the API identity's assignment of the custom role "ACS Email Sender" (created by hand, setup step 3) on the existing Communication Service |
 | 4 | `container-apps` | Container Apps environment, the API Container App (`container_app_url`) |
 | 5 | `static-web-apps` | dev Static Web App and its linked backend |
@@ -90,12 +90,12 @@ App's app settings were removed on purpose.
 |---|---|
 | `data.azurerm_client_config.current` | `data.tf` of every stack (tier 1: `main.tf`) |
 | `azurerm_resource_group.main` | `resource-group`, module `resource_group` |
-| `azurerm_log_analytics_workspace.main`, `azurerm_application_insights.main` | `observability`, modules `log_analytics_workspace`, `application_insights` |
+| `azurerm_log_analytics_workspace.main`, `azurerm_application_insights.main` | `observability`, modules `log_analytics_workspace` (0.15 GB daily cap), `application_insights` |
 | `azurerm_user_assigned_identity.api` | `identity`, module `user_assigned_identity` |
-| `azurerm_storage_account.data`, `azurerm_storage_container.data` (4), `azurerm_storage_management_policy.data` | `storage`, module `storage_account` (containers, 30-day `photos/` delete rule) |
-| `azurerm_storage_account.durable` | `storage`, module `storage_account` |
+| `azurerm_storage_account.data`, `azurerm_storage_container.data` (4), `azurerm_storage_management_policy.data` | `storage`, module `storage_account` (containers, 30-day `photos/` delete rule, 7-day soft delete, `prevent_destroy`) |
+| `azurerm_storage_account.durable` | `storage`, module `storage_account` (`prevent_destroy`, no soft delete) |
 | `azurerm_role_assignment.data_blob`, `durable_blob`, `durable_queue`, `durable_table` | `storage`, module `role_assignment` (four calls) |
-| `azurerm_cosmosdb_account.main`, `..._sql_database.main`, `..._sql_container` `orders`, `costs`, `audit` | `databases`, module `cosmosdb_account` |
+| `azurerm_cosmosdb_account.main`, `..._sql_database.main`, `..._sql_container` `orders`, `costs`, `audit` | `databases`, module `cosmosdb_account` (continuous 7-day backup, `prevent_destroy`) |
 | `azurerm_cosmosdb_sql_role_assignment.api` | `databases`, module `cosmosdb_sql_role_assignment` |
 | `azurerm_key_vault.main`, `azurerm_role_assignment.kv_secrets_user` | `key-vaults`, modules `key_vault`, `role_assignment` (plus the new Secrets Officer role for CI) |
 | `azurerm_container_registry.main`, `azurerm_role_assignment.acr_pull` | `container-registry`, modules `container_registry`, `role_assignment` (plus the new `AcrPush` role for CI) |
@@ -157,7 +157,7 @@ the deploy workflow reads it from Azure when it needs it.
    |---|---|---|
    | secret (`dev`, `dev-plan`) | `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID` | every Azure job (OIDC) |
    | secret (`dev`, `dev-plan`) | `FOUNDRY_API_KEY`, `AZURE_IMAGE_API_KEY` | `terraform-dev-all` job `key-vault-secrets`, `deploy-dev` (sync) |
-   | secret (repository) | `AZURE_STATIC_WEB_APPS_API_TOKEN` | `azure-static-web-apps` (foundation site deploy) |
+   | secret (repository) | `AZURE_STATIC_WEB_APPS_API_TOKEN` | the frozen site's tags only (`docs/hanukkah-site.md`) |
    | variable | `TF_<STACK>_<NAME>` (see above) | the Terraform base workflow |
    | variable | `TFSTATE_RESOURCE_GROUP`, `TFSTATE_STORAGE_ACCOUNT`, `TFSTATE_CONTAINER` | bootstrap, every stack |
    | variable | `AZURE_LOCATION` | bootstrap |
@@ -210,7 +210,7 @@ run executes, one is pending, and a third queued run cancels the pending one.
 ```
 terraform fmt -check -recursive modules resources
 for d in resources/*/ modules/*/; do (cd "$d" && terraform init -backend=false -input=false && terraform validate); done
-terraform -chdir=modules/naming test
+for m in naming storage_account cosmosdb_account log_analytics_workspace; do terraform -chdir="modules/$m" test; done
 ```
 
 Use `TF_PLUGIN_CACHE_DIR` to share downloaded providers between the folders. The `.terraform/` folders are git-ignored.
@@ -329,12 +329,41 @@ Standard plan is about 9 USD a month. The Container App is free at zero replicas
 while running. Every picture and page call to Foundry is paid per order (`family_order_cap`, default 20 USD, per order), and
 each person has an allowance across all their books (`user_cap_usd`, default 20 USD, app setting `USER_CAP_USD`). Caps set in
 the admin portal (stored in the database) override both values. A
-budget with an email alert at 80 percent (`budget_amount`, default 50 USD) is created on the resource group. Destroying
-everything removes all but the Key Vault (purge protection keeps it for the retention period).
+budget with an email alert at 80 percent (`budget_amount`, default 50 USD) is created on the resource group. The Log Analytics
+workspace takes in at most 0.15 GB a day (`daily_quota_gb`; about 4.7 GB a month, inside the 5 GB monthly allowance that the
+whole billing account shares). Past the allowance, ingestion costs about 2.76 USD per GB. The Cosmos 7-day backup costs 0 USD (that
+is the backup storage price); a restore costs about 0.15 USD per GB. Prices as of 2026-12-13. Destroying is refused for the storage
+and Cosmos DB accounts (see Teardown), so a full destroy does not remove them; the Key Vault also stays for its retention period (purge protection).
 
 ## Teardown
 
 Run `terraform-<domain>` with **destroy** (tick the `confirm_destroy` box) one stack at a time, in reverse tier
 order: `static-web-apps`, `container-apps`, `communication`, `databases`, `storage`, `container-registry`, `key-vaults`, `observability`,
 `identity`, `budgets`, `resource-group`. `communication` removes only the sender username and the role assignment; the existing service, domain and other senders stay. The state storage account is not touched. The destroy button is gated by the `dev`
-environment's reviewers. If the `resource-group` destroy stops because the group still holds resources Azure created on its own (the Application Insights "Failure Anomalies" alert rule and its "Application Insights Smart Detection" action group), delete those in the portal and run it again.
+environment's reviewers. If the `resource-group` destroy stops because the group still holds resources Azure created on its own (the Application Insights "Failure Anomalies" alert rule and its "Application Insights Smart Detection" action group), delete only those Application Insights leftovers in the portal and run it again. Never delete the storage or Cosmos DB accounts.
+
+The `storage` and `databases` stacks refuse a destroy: the accounts, containers, database and Cosmos containers carry `prevent_destroy`, so the plan fails. Remove it only in a reviewed change. Until then `resource-group` cannot be destroyed either, because it still holds those accounts.
+
+## Backups and restore
+
+These protections work only once they are applied. Until the owner applies them, none of them exists.
+
+What is protected, and for how long:
+
+- Data storage account (`storage_data`): deleted blobs and deleted containers can be undeleted for 7 days. Photos deleted by the 30-day rule stay recoverable 7 more days. The Durable account has no soft delete.
+- Cosmos DB: continuous backup, 7 days of point-in-time restore. Restores cost about 0.15 USD per GB.
+- Storage and Cosmos DB accounts, blob containers, the Cosmos database and its containers: `prevent_destroy` refuses a destroy at plan.
+
+How to restore:
+
+- **Blob or container:** undelete it in the portal or with `az storage blob undelete` / `az storage container restore --deleted-version <version>` (get the version from `az storage container list --include-deleted true`). Add `--auth-mode login` to every command: account keys are off, so your sign-in needs the role Storage Blob Data Contributor. An overwritten blob comes back as a snapshot; copy that snapshot over the current blob. A photo that is undeleted after the 30-day rule is deleted again, unless it is copied or rewritten.
+- **Cosmos DB, deleted database or container:** restore it into the same account (preferred), by point in time: `az cosmosdb sql database restore` or `az cosmosdb sql container restore` (restore a deleted database first).
+- **Cosmos DB, changed or deleted items, or a deleted account:** restore into a NEW account with `az cosmosdb restore`. Then point the app at it (the account name, the endpoint, the data role and Terraform), or copy the data back. Pass `--disable-ttl True`, so expired items are not removed during the restore.
+
+Limits: blob soft delete does not cover a deleted storage account, and every copy stays in one region.
+
+First apply:
+
+- Use the per-stack plan first. `terraform-dev-all` with apply also applies these changes.
+- Read the plan. Expect in-place updates only. Stop on any replace.
+- The Cosmos backup change is one-way.

@@ -12,6 +12,8 @@ export interface WizardText {
   /** The line under the Help page's intro: where the messages go. */
   supportNote: string;
   deleteConfirm: string;
+  /** The flash after "Delete everything" finished. */
+  deleted: string;
   /** The "book not found" flash on load. */
   lostBook(id: string): string;
   /** The picture service has no key. */
@@ -26,7 +28,8 @@ const HOSTED_TEXT: WizardText = {
   startAlready: "You already started a book.",
   deliveryKept: "Your book and photos are kept in your private account. Nothing is published.",
   supportNote: "Only you and the people who run this site can read your messages.",
-  deleteConfirm: "This removes your photos, the pictures and the book. It cannot be undone.",
+  deleteConfirm: "This removes your photos, the pictures and the book. It cannot be undone. Backup copies are erased after 7 days.",
+  deleted: "Everything was deleted: the photos, the pictures and the book. Backup copies are erased after 7 days.",
   lostBook: () => "The book you started could not be found. Start a new book.",
   missingKey: "The picture service is not available right now. Please try again later.",
   stoppedMissingKey: ["The picture service is not available right now.", "Please try again later."],
@@ -39,6 +42,7 @@ const LOCAL_TEXT: WizardText = import.meta.env.DEV ? {
   deliveryKept: "Your book and your photos stay on this computer. Nothing was sent anywhere to be published.",
   supportNote: "On this computer, messages stay in the dev folder and nothing is emailed.",
   deleteConfirm: "This removes your photos, the pictures and the book from this computer. It cannot be undone.",
+  deleted: "Everything was deleted: the photos, the pictures and the book.",
   lostBook: (id) => `The book you started on this computer (${id}) could not be found: its folder family-test/${id} is missing or was moved. Start a new book, or put the folder back and reload this page.`,
   missingKey: "The picture service is not set up on this computer (its key is missing).",
   stoppedMissingKey: [

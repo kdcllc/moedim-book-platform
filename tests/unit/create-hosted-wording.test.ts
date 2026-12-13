@@ -46,6 +46,13 @@ describe("wizardText(true), the deployed wording", () => {
     expect(wizardText(true).deliveryKept).toContain("private account");
   });
 
+  it("tells the backup copies are erased after 7 days, in the confirm text and in the done text", () => {
+    const sentence = "Backup copies are erased after 7 days.";
+    expect(wizardText(true).deleteConfirm).toContain(sentence);
+    expect(wizardText(true).deleted).toContain(sentence);
+    expect(wizardText(true).deleted).toContain("Everything was deleted");
+  });
+
   it("does not echo the folder name of a missing book", () => {
     expect(wizardText(true).lostBook("fam-1a2b3c4d")).not.toContain("fam-1a2b3c4d");
   });
@@ -62,6 +69,12 @@ describe("wizardText(false), the local dev wording", () => {
     expect(local.missingKey).toContain("this computer");
     expect(local.lostBook("fam-1a2b3c4d")).toContain("family-test/fam-1a2b3c4d");
     expect(local.stoppedMissingKey.join(" ")).toContain(".env");
+  });
+
+  it("does not mention backup copies in the delete texts", () => {
+    expect(wizardText(false).deleteConfirm).not.toContain("Backup copies are erased after 7 days.");
+    expect(wizardText(false).deleted).not.toContain("Backup copies are erased after 7 days.");
+    expect(wizardText(false).deleted).toContain("Everything was deleted");
   });
 
   it("still says the book is free", () => {

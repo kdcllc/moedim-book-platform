@@ -39,6 +39,17 @@ variable "delete_rules" {
   default = []
 }
 
+variable "soft_delete_days" {
+  description = "Days that deleted blobs and deleted containers can be undeleted. 0 means the module sets no soft delete. Going back to 0 later may not turn soft delete off in Azure"
+  type        = number
+  default     = 0
+
+  validation {
+    condition     = var.soft_delete_days == 0 || (var.soft_delete_days >= 1 && var.soft_delete_days <= 365 && var.soft_delete_days == floor(var.soft_delete_days))
+    error_message = "soft_delete_days must be 0 or a whole number from 1 to 365."
+  }
+}
+
 variable "tags" {
   description = "A map of tags to assign to the resource"
   type        = map(string)
