@@ -171,7 +171,7 @@ local API logs an email as one line without addresses or text.
 
 Local API: the customer routes only (no admin routes, no email). One fixed dev user owns every thread, and threads are kept in `family-test/.support/<tid>.json`. With `FAMILY_UX_FAKE=1` it also answers `POST /api/support/threads/{tid}/__fake-reply` `{ body }` (201 `SupportThreadView`), a test-only support reply that marks the thread unread; the route does not exist otherwise and the hosted API has no such route.
 
-Retention: there is no delete route and no expiry for support threads. Deleting the linked book (hosted `DELETE /api/orders/{id}`, or "Delete everything" in the local wizard) leaves its threads and their message text in place; an admin view of such a thread keeps the order id and has `readerUrl` and `pdfUrl` null. Threads stay until removed by hand. After a hosted delete of a book, its backup copies last 7 more days (once the backup settings are applied; see decision 8 in [backend.md](backend.md)).
+Retention: there is no delete route and no expiry for support threads. Deleting the linked book (hosted `DELETE /api/orders/{id}`, or "Delete everything" in the local wizard) leaves its threads and their message text in place; an admin view of such a thread keeps the order id and has `readerUrl` and `pdfUrl` null. Threads stay until removed by hand. After a hosted delete of a book, its backup copies last 7 more days (see decision 8 in [backend.md](backend.md)).
 
 Message text is never logged and never put in audit entries or errors. Audit actions: `support.create`,
 `support.reply`, `support.note`, `support.status`, `support.assign`, each with the thread id and userHash only.
