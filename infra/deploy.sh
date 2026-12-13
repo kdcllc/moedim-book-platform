@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Create (or update) the Azure Static Web App from infra/main.bicep, then store its
-# deployment token as the GitHub secret the publish workflow uses.
+# deployment token as the GitHub secret the hanukkah-v* copy of the workflow uses (docs/hanukkah-site.md).
 #
 # Usage: SWA_NAME=<your-static-web-app-name> infra/deploy.sh <resource-group> [location]
 # Needs: az (logged in: `az login`), gh (logged in) when SET_SECRET=1 (default).
@@ -30,5 +30,5 @@ if [ "$SET_SECRET" = "1" ]; then
   token=$(az staticwebapp secrets list --name "$name" --resource-group "$RG" \
     --query properties.apiKey --output tsv)
   printf '%s' "$token" | gh secret set AZURE_STATIC_WEB_APPS_API_TOKEN
-  echo "GitHub secret AZURE_STATIC_WEB_APPS_API_TOKEN set. Push to main (or re-run the workflow) to publish."
+  echo "GitHub secret AZURE_STATIC_WEB_APPS_API_TOKEN set. The Hanukkah site is frozen; see docs/hanukkah-site.md to publish a fix."
 fi

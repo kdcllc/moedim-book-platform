@@ -91,7 +91,7 @@
     "consumers": [
       ".github/workflows/azure-static-web-apps.yml"
     ],
-    "description": "Deployment token of the foundation Static Web App (no OIDC, no environment)"
+    "description": "Deployment token of the frozen Hanukkah Static Web App (no OIDC, no environment); used only by the copy of the workflow in the hanukkah-v* tags and fix branches"
   },
   {
     "name": "TFSTATE_RESOURCE_GROUP",

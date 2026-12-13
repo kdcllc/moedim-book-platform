@@ -6,7 +6,7 @@ Scope rules:
 
 - Every GitHub **variable** is repository-scoped.
 - **Deploy secrets** are scoped to the environments `dev` and `dev-plan` (set each in both) and are read only by jobs that declare `environment:`. In the reusable `tf-deploy-base.yaml` the environment job reads them directly; callers pass no secret (no `secrets: inherit`).
-- `AZURE_STATIC_WEB_APPS_API_TOKEN` stays repository-scoped: the foundation-site deploy job has no environment (deployment token, not OIDC).
+- `AZURE_STATIC_WEB_APPS_API_TOKEN` stays repository-scoped: it is used only by the copy of the workflow in the `hanukkah-v*` tags and fix branches, which has no environment (deployment token, not OIDC). No job on `main` reads it; see [hanukkah-site.md](../hanukkah-site.md).
 - Fork and Dependabot pull requests get no secret and no deploy variable; they run the offline checks only.
 
 ## Environment-specific Terraform values (not committed)
@@ -31,7 +31,7 @@ These reach Terraform as `TF_VAR_<terraform variable>` from the repository varia
 | `AZURE_SUBSCRIPTION_ID` | secret | `dev`, `dev-plan` environment | `deploy-dev.yml`, `terraform-container-apps.yaml`, `terraform-dev-all.yaml`, `tf-deploy-base.yaml`, `tfstate-bootstrap.yaml` | Azure subscription id the stacks deploy into | required |
 | `FOUNDRY_API_KEY` | secret | `dev`, `dev-plan` environment | `deploy-dev.yml`, `terraform-dev-all.yaml` | API key of the Claude (Foundry) resource; written to Key Vault by the key-vault-secrets steps | optional |
 | `AZURE_IMAGE_API_KEY` | secret | `dev`, `dev-plan` environment | `deploy-dev.yml`, `terraform-dev-all.yaml` | API key of the image deployment; written to Key Vault by the key-vault-secrets steps | optional |
-| `AZURE_STATIC_WEB_APPS_API_TOKEN` | secret | repo | `azure-static-web-apps.yml` | Deployment token of the foundation Static Web App (no OIDC, no environment) | required |
+| `AZURE_STATIC_WEB_APPS_API_TOKEN` | secret | repo | `azure-static-web-apps.yml` | Deployment token of the frozen Hanukkah Static Web App (no OIDC, no environment); used only by the copy of the workflow in the `hanukkah-v*` tags and fix branches | required |
 | `TFSTATE_RESOURCE_GROUP` | variable | repo | `tf-deploy-base.yaml`, `tfstate-bootstrap.yaml` | Resource group of the Terraform state storage | required |
 | `TFSTATE_STORAGE_ACCOUNT` | variable | repo | `tf-deploy-base.yaml`, `tfstate-bootstrap.yaml`, `deploy-dev.yml`, `terraform-dev-all.yaml` and every `terraform-<stack>.yaml` caller | Storage account of the Terraform state; empty makes stack runs offline | required |
 | `TFSTATE_CONTAINER` | variable | repo | `tf-deploy-base.yaml`, `tfstate-bootstrap.yaml` | Blob container of the state (default tfstate) | optional |
