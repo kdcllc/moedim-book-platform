@@ -65,6 +65,21 @@ describe("PUT /api/admin/people/{userId}/email: the owner links", () => {
     expect(await emailOf(h, OLD)).toBe("dana.levi@example.test");
   });
 
+  it("a stored account without email and orderIds is listed and can be linked (never a 500)", async () => {
+    const h = await setup();
+    await h.stores.accounts.put({ id: "entra-bare", firstSeen: "2026-11-01T00:00:00.000Z", lastSeen: "2026-11-02T00:00:00.000Z", capOverrideUsd: null } as unknown as AccountRecord);
+    const list = await as(h, OWNER, "GET", "/api/admin/people");
+    expect(list.status).toBe(200);
+    expect(list.json.find((p: any) => p.userId === "entra-bare")).toMatchObject({ email: null, books: 0, spentUsd: 0 });
+    const r = await as(h, OWNER, "PUT", LINK("entra-bare"), { email: "bare@example.test" });
+    expect(r.status).toBe(200);
+    expect(r.json).toMatchObject({ userId: "entra-bare", email: "bare@example.test", books: 0 });
+    // the same record as "the other account" counts as one without books
+    await h.stores.accounts.put({ id: "entra-bare-2", email: "dana.levi@example.test", firstSeen: "t", lastSeen: "t", capOverrideUsd: null } as unknown as AccountRecord);
+    expect((await as(h, OWNER, "PUT", LINK(OLD), { email: "dana.levi@example.test" })).status).toBe(200);
+    expect(h.errors).toEqual([]);
+  });
+
   it("the owner matched by userId (OWNER_EMAIL is a userId) may link too", async () => {
     const h = await setup({}, { env: { OWNER_EMAIL: "u-owner" } });
     expect((await as(h, { who: "u-owner", email: null }, "PUT", LINK(OLD), { email: "dana.levi@example.test" })).status).toBe(200);

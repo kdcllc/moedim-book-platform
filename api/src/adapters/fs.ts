@@ -27,6 +27,7 @@ import {
   type StoredFile,
   type Stores,
 } from "../ports.js";
+import { asAccount } from "./accounts.js";
 import { FILE_AREAS, checkArea, checkOrderId, checkPath, checkPrefix, contentTypeFor } from "./paths.js";
 
 function inside(root: string, p: string): string {
@@ -202,7 +203,10 @@ export function createFsStores(rootDir: string): Stores {
     inside(root, path.join(root, "accounts", `${createHash("sha256").update(userId).digest("hex")}.json`));
 
   const accounts: AccountStore = {
-    get: (userId) => readRecord<AccountRecord>(accountFile(userId)),
+    async get(userId) {
+      const a = await readRecord<AccountRecord>(accountFile(userId));
+      return a && asAccount(a);
+    },
     put: (a) => putRecord(accountFile(a.id), a),
     async list() {
       const dir = inside(root, path.join(root, "accounts"));
@@ -217,7 +221,7 @@ export function createFsStores(rootDir: string): Stores {
       for (const n of names) {
         if (!n.endsWith(".json")) continue;
         const a = await readRecord<AccountRecord>(path.join(dir, n));
-        if (a) out.push(a);
+        if (a) out.push(asAccount(a));
       }
       return out;
     },

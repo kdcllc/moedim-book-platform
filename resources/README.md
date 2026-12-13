@@ -223,8 +223,8 @@ The site signs people in itself: the sign-in page `/sign-in.html` asks for an em
 `accounts`; login codes, rate-limit windows and sessions live in the containers `codes` and `sessions`. The Static Web App has
 no sign-in provider, no role-guarded route and no 401 override any more (`infra/swa-dev/staticwebapp.config.json`), and
 `deploy-dev` no longer reads or sets the FAMILYID secrets. The routes are in
-[docs/family-book/ux-api.md](../docs/family-book/ux-api.md) ("Sign-in"). Nothing of this has been applied or deployed. Switch in
-this order:
+[docs/family-book/ux-api.md](../docs/family-book/ux-api.md) ("Sign-in"). Dev runs it since 2026-12-11. To switch another
+environment, use this order:
 
 1. **Before you switch, check the old accounts.** A person who signed in before is found by the email stored on their
    account (ignoring case) and keeps their userId, so they keep their books. Open the admin portal's people list, which
@@ -255,18 +255,11 @@ this order:
 7. **After this change is merged, remove the Entra leftovers outside the repo.** The repo no longer has the
    `/api/auth/otp-send` route, its `OTP_*` settings and variables, or the FAMILYID entries in
    `scripts/repo/variable-scopes.json`. What is left for the owner:
-   - In GitHub, delete the secrets `FAMILYID_CLIENT_ID`, `FAMILYID_CLIENT_SECRET` and `FAMILYID_OPENID_CONFIG_URL` (in the
-     environments `dev` and `dev-plan`) and the repository variables `OTP_TENANT_ID` and `OTP_EXTENSION_APP_ID`. Nothing reads
-     them any more.
+   - Done on 2026-12-13: the GitHub secrets `FAMILYID_*` (environments `dev` and `dev-plan`) and the Static Web App settings
+     `FAMILYID_CLIENT_ID` and `FAMILYID_CLIENT_SECRET` are deleted, and the `OTP_*` repository variables are gone.
+     `az containerapp auth show -n <app> -g <rg>` shows no `excludedPaths`, so there is no auth exclusion to clear.
    - In the External ID tenant, delete the custom authentication extension (OnOtpSend) and its app registration, and the
-     site's sign-in app registration (its client id was `FAMILYID_CLIENT_ID`), which the earlier Entra sign-in setup created.
-   - Earlier CI set `FAMILYID_CLIENT_ID` and `FAMILYID_CLIENT_SECRET` as app settings on the Static Web App. If
-     `az staticwebapp appsettings list` still shows them, delete them with `az staticwebapp appsettings delete`.
-   - Run the `static-web-apps` stack once with **apply** (`terraform-static-web-apps` or `terraform-dev-all`). It sets the
-     Container App's auth exclusion (`excludedPaths`) to an empty list; an excluded path prefix would let direct callers skip
-     platform auth. Check with `az containerapp auth show -n <app> -g <rg>` that `excludedPaths` is empty. After that apply,
-     the `azapi_update_resource.container_app_auth_exclusion` resource can be removed in a later change (removing it before
-     would leave the old exclusion in Azure).
+     site's sign-in app registration, which the earlier Entra sign-in setup created.
    - An old account that has no email address (made by the Entra sign-in, its stored email is empty or a name): open the
      person on the admin page as the owner and use "Link a sign-in email". That person's next code sign-in with that address
      finds the old account and its books. The form shows only to the owner and only for an account without an address; it

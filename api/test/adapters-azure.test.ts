@@ -313,6 +313,15 @@ describe("cosmos accounts, settings, listByOwner and sumByOrders", () => {
     expect(await s.accounts.get("user-dana-1")).toEqual(made);
   });
 
+  it("accounts: a stored record without email and orderIds reads as no email and no books", async () => {
+    const s = stores();
+    const { email, orderIds, ...bare } = account();
+    void email; void orderIds;
+    await s.accounts.put(bare as ReturnType<typeof account>);
+    expect(await s.accounts.get("user-dana-1")).toMatchObject({ email: null, orderIds: [] });
+    expect((await s.accounts.list())[0]).toMatchObject({ email: null, orderIds: [] });
+  });
+
   it("accounts: get of an unknown person (404) is null", async () => {
     expect(await stores().accounts.get("user-noa-2")).toBeNull();
   });
