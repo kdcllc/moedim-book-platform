@@ -346,7 +346,7 @@ The `storage` and `databases` stacks refuse a destroy: the accounts, containers,
 
 ## Backups and restore
 
-These protections work only once they are applied. Until the owner applies them, none of them exists.
+Applied on 2026-12-13. Nothing deleted or changed before that day can be restored.
 
 What is protected, and for how long:
 
@@ -362,8 +362,8 @@ How to restore:
 
 Limits: blob soft delete does not cover a deleted storage account, and every copy stays in one region.
 
-First apply:
+When you change these stacks later:
 
-- Use the per-stack plan first. `terraform-dev-all` with apply also applies these changes.
+- Use the per-stack plan first. `terraform-dev-all` with apply also applies these stacks.
 - Read the plan. Expect in-place updates only. Stop on any replace.
-- The Cosmos backup change is one-way.
+- The Cosmos account cannot go back to periodic backup.

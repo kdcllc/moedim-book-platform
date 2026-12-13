@@ -45,7 +45,7 @@ The brief was checked against the code on 2026-12-08. Seven things differ from, 
    the family pipeline all assume `public/book/book.json`. Multi-book work touches all of them, and a family
    book must name which base book it personalizes.
 7. **Log Analytics daily cap.** Log Analytics is pay-per-GB. The cap is set in Terraform at 0.15 GB a day
-   (`resources/observability/envs/dev.tfvars`); it takes effect once the change is applied.
+   (`resources/observability/envs/dev.tfvars`); applied on 2026-12-13.
 
 ## Open questions
 
