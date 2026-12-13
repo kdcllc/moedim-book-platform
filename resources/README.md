@@ -258,8 +258,8 @@ environment, use this order:
    - Done on 2026-12-13: the GitHub secrets `FAMILYID_*` (environments `dev` and `dev-plan`) and the Static Web App settings
      `FAMILYID_CLIENT_ID` and `FAMILYID_CLIENT_SECRET` are deleted, and the `OTP_*` repository variables are gone.
      `az containerapp auth show -n <app> -g <rg>` shows no `excludedPaths`, so there is no auth exclusion to clear.
-   - In the External ID tenant, delete the custom authentication extension (OnOtpSend) and its app registration, and the
-     site's sign-in app registration, which the earlier Entra sign-in setup created.
+   - Done on 2026-12-13 in the External ID tenant: the site's sign-in app registration is deleted (restorable for 30 days).
+     There was no OnOtpSend extension and no app registration for it. The user flow "Family Book sign-in" and the users remain.
    - An old account that has no email address (made by the Entra sign-in, its stored email is empty or a name): open the
      person on the admin page as the owner and use "Link a sign-in email". That person's next code sign-in with that address
      finds the old account and its books. The form shows only to the owner and only for an account without an address; it
