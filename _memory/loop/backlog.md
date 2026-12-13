@@ -57,16 +57,16 @@
 ## STORY-003: Daily cap on Log Analytics ingestion
 
 - priority: 3
-- passes: false
+- passes: true
 - attempts: 0
 - blocked: false
 - writes: modules/log_analytics_workspace/main.tf, modules/log_analytics_workspace/variables.tf, resources/observability/main.tf, resources/observability/variables.tf, resources/observability/envs/dev.tfvars, resources/observability/stack-decision.md, resources/README.md
 
-**Description**: ROADMAP correction 7: Log Analytics is pay-per-GB and no daily quota is set anywhere in the Terraform. Add a `daily_quota_gb` variable to the module (passed to `daily_quota_gb` on `azurerm_log_analytics_workspace`, default -1 meaning no cap so other callers are unchanged) and set it from the observability stack, with a small dev value (0.5). Offline checks only: no backend, no plan, no apply.
+**Description**: ROADMAP correction 7: Log Analytics is pay-per-GB and no daily quota is set anywhere in the Terraform. Add a `daily_quota_gb` variable to the module (passed to `daily_quota_gb` on `azurerm_log_analytics_workspace`, default -1 meaning no cap so other callers are unchanged) and set it from the observability stack, with a small dev value (0.15, the owner's choice on 2026-12-13 to stay inside the free allowance; first planned as 0.5). Offline checks only: no backend, no plan, no apply.
 
 **Acceptance criteria**:
-- [ ] The module exposes `daily_quota_gb` with a validation that allows -1 or a value of at least 0.023 (the documented minimum).
-- [ ] The observability stack sets it from a stack variable; `envs/dev.tfvars` sets 0.5.
-- [ ] `terraform fmt -check -recursive` and `terraform validate` (with `-backend=false` init) pass for the module and the stack.
-- [ ] `resources/README.md` and the stack's `stack-decision.md` mention the cap and what happens when it is reached (ingestion stops until the next day).
-- [ ] Targeted tests exist and pass: `npm run check:workflows` and the terraform checks above
+- [x] The module exposes `daily_quota_gb` with a validation that allows -1 or a value of at least 0.023 (the documented minimum).
+- [x] The observability stack sets it from a stack variable; `envs/dev.tfvars` sets 0.15.
+- [x] `terraform fmt -check -recursive` and `terraform validate` (with `-backend=false` init) pass for the module and the stack.
+- [x] `resources/README.md` and the stack's `stack-decision.md` mention the cap and what happens when it is reached (ingestion stops until the next day).
+- [x] Targeted tests exist and pass: `npm run check:workflows` and the terraform checks above
