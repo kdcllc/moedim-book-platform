@@ -31,9 +31,6 @@ These reach Terraform as `TF_VAR_<terraform variable>` from the repository varia
 | `AZURE_SUBSCRIPTION_ID` | secret | `dev`, `dev-plan` environment | `deploy-dev.yml`, `terraform-container-apps.yaml`, `terraform-dev-all.yaml`, `tf-deploy-base.yaml`, `tfstate-bootstrap.yaml` | Azure subscription id the stacks deploy into | required |
 | `FOUNDRY_API_KEY` | secret | `dev`, `dev-plan` environment | `deploy-dev.yml`, `terraform-dev-all.yaml` | API key of the Claude (Foundry) resource; written to Key Vault by the key-vault-secrets steps | optional |
 | `AZURE_IMAGE_API_KEY` | secret | `dev`, `dev-plan` environment | `deploy-dev.yml`, `terraform-dev-all.yaml` | API key of the image deployment; written to Key Vault by the key-vault-secrets steps | optional |
-| `FAMILYID_CLIENT_ID` | secret | `dev`, `dev-plan` environment | `deploy-dev.yml` | Client id of the sign-in app registration (dev site) | required |
-| `FAMILYID_CLIENT_SECRET` | secret | `dev`, `dev-plan` environment | `deploy-dev.yml` | Client secret of the sign-in app registration (dev site) | required |
-| `FAMILYID_OPENID_CONFIG_URL` | secret | `dev`, `dev-plan` environment | `deploy-dev.yml` | OpenID configuration URL of the sign-in tenant | required |
 | `AZURE_STATIC_WEB_APPS_API_TOKEN` | secret | repo | `azure-static-web-apps.yml` | Deployment token of the foundation Static Web App (no OIDC, no environment) | required |
 | `TFSTATE_RESOURCE_GROUP` | variable | repo | `tf-deploy-base.yaml`, `tfstate-bootstrap.yaml` | Resource group of the Terraform state storage | required |
 | `TFSTATE_STORAGE_ACCOUNT` | variable | repo | `tf-deploy-base.yaml`, `tfstate-bootstrap.yaml`, `deploy-dev.yml`, `terraform-dev-all.yaml` and every `terraform-<stack>.yaml` caller | Storage account of the Terraform state; empty makes stack runs offline | required |
@@ -43,8 +40,6 @@ These reach Terraform as `TF_VAR_<terraform variable>` from the repository varia
 | `FOUNDRY_RESOURCE` | variable | repo | `deploy-dev.yml`, `terraform-container-apps.yaml`, `terraform-dev-all.yaml` | Foundry resource name for Claude; Terraform variable foundry_resource of container-apps; empty fails plan | required |
 | `IMAGE_ENDPOINT` | variable | repo | `deploy-dev.yml`, `terraform-container-apps.yaml`, `terraform-dev-all.yaml` | Image deployment endpoint; Terraform variable image_endpoint of container-apps; empty fails plan | required |
 | `ACR_NAME` | variable | repo | `deploy-dev.yml`, `terraform-container-apps.yaml`, `terraform-dev-all.yaml` | Container registry name (default: found in the resource group) | optional |
-| `OTP_TENANT_ID` | variable | repo | `deploy-dev.yml`, `terraform-container-apps.yaml`, `terraform-dev-all.yaml` | Entra tenant id of the sign-in callout (empty = the sign-in email endpoint answers 503) | optional |
-| `OTP_EXTENSION_APP_ID` | variable | repo | `deploy-dev.yml`, `terraform-container-apps.yaml`, `terraform-dev-all.yaml` | Application id of the Entra custom extension app (empty = 503) | optional |
 | `ADMIN_OWNER` | variable | repo | `deploy-dev.yml`, `terraform-container-apps.yaml`, `terraform-dev-all.yaml` | Sign-in email or id of the first admin (empty = no owner) | optional |
 | `SITE_URL` | variable | repo | `deploy-dev.yml`, `terraform-container-apps.yaml`, `terraform-dev-all.yaml` | Public origin of the dev site, for links in support emails (empty = no link) | optional |
 

@@ -184,8 +184,8 @@ in [backend.md](backend.md), "Sign-in (own accounts)"). The local dev API has no
 
 For every `/api/auth/*` route:
 
-- 404 `not found` for any other path or method under `/api/auth` (except the left-over `POST /api/auth/otp-send` of the
-  earlier Entra sign-in, which the Functions trigger handles before the core; see [backend.md](backend.md), decision 19).
+- 404 `not found` for any other path or method under `/api/auth`, including the earlier Entra sign-in's email callout
+  route, which is removed.
 - 403 `wrong origin` from the Origin rule (see "Hosted API" below), before anything else.
 - 503 `sign-in is not set up` when the code or session store (or the account lookup by email) is missing.
 - A JSON body must be sent as `application/json` (415 otherwise), at most 4 KB (413) and valid JSON (400).
@@ -261,6 +261,23 @@ Types are in `src/create/api-types.ts` (`Admin*`). The support routes under `/ap
 - `GET /api/admin/people` → 200 `AdminPerson[]`, sorted by `lastSeen` descending.
 - `PUT /api/admin/people/{userId}/cap`, body `{ capUsd: number | null }` (null clears; else a number above 0 and at most 500) → 200
   `AdminPerson`; 400 on a bad value; 404 unknown person; 409 if the person changed at the same time (retry).
+- `PUT /api/admin/people/{userId}/email`, body `{ email: string }` → 200 `AdminPerson`. The owner links a sign-in
+  email to an account whose stored email is not an address (null or a display name, as some accounts made under the
+  earlier Entra sign-in have), so that person's next code sign-in finds this account. Rules, checked in this order:
+  - 403 `only the owner can link a sign-in email` for any other admin.
+  - 400 `enter a valid email address` when the body is not an object or `email` is not valid by the sign-in rule (it
+    is trimmed and lower-cased like a sign-in address and stored that way).
+  - 404 `unknown person`.
+  - 409 `this person already has a sign-in email` when the stored email already contains `@`. A linked address cannot
+    be changed through the API; a wrong link is corrected in the accounts container.
+  - 409 `another account with books already uses this email` when the sign-in lookup by email finds a different
+    account with at least one book (skipped when code sign-in is not set up).
+  - 409 `the person changed at the same time; try again` after one retry on a concurrent change.
+
+  On success the email is stored on the account, the audit log gets `admin.email`, and the answer is the person view.
+  The person keeps their books after their next sign-in: the lookup by email prefers the account with more books, then
+  the earlier one. Refusals and logs never repeat the email; the person view in the 200 answer shows the
+  linked address.
 - `GET /api/admin/people/{userId}/books` → 200 `AdminBook[]`. Deleted books are listed with `deleted: true` and
   zeros/nulls where the order is gone; spend comes from the cost log.
 - `GET /api/admin/books/{orderId}/costs` → 200 `AdminCost[]`, oldest first; 400 on a bad order id.
