@@ -24,6 +24,7 @@ import {
   type SupportStore,
   type SupportThreadRecord,
 } from "../ports.js";
+import { asAccount } from "./accounts.js";
 import { checkOrderId } from "./paths.js";
 
 function code(e: unknown): number | undefined {
@@ -168,17 +169,20 @@ export function createCosmosStores(endpoint: string, database: string, credentia
   }
 
   const accounts: AccountStore = {
-    get: (userId) => readDoc<AccountRecord>(accountsC, userId),
+    async get(userId) {
+      const a = await readDoc<AccountRecord>(accountsC, userId);
+      return a && asAccount(a);
+    },
     put: (a) => putDoc(accountsC, a),
     async list() {
       const { resources } = await accountsC.items.query({ query: "SELECT * FROM c" }).fetchAll();
-      return resources.map((r) => strip<AccountRecord>(r as unknown as Record<string, unknown>));
+      return resources.map((r) => asAccount(strip<AccountRecord>(r as unknown as Record<string, unknown>)));
     },
     async findByEmail(email) {
       const { resources } = await accountsC.items
         .query({ query: "SELECT * FROM c WHERE LOWER(c.email) = @e", parameters: [{ name: "@e", value: email.toLowerCase() }] })
         .fetchAll();
-      return pickAccount(resources.map((r) => strip<AccountRecord>(r as unknown as Record<string, unknown>)));
+      return pickAccount(resources.map((r) => asAccount(strip<AccountRecord>(r as unknown as Record<string, unknown>))));
     },
   };
 
