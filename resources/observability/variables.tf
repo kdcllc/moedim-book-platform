@@ -18,6 +18,11 @@ variable "location" {
   type        = string
 }
 
+variable "daily_quota_gb" {
+  description = "Most GB the Log Analytics workspace takes in per day; when it is reached, ingestion stops until the next day (-1 means no cap)"
+  type        = number
+}
+
 variable "tags" {
   description = "A map of tags to assign to resources in this stack"
   type        = map(string)

@@ -13,8 +13,8 @@ re-checked, so check them in the Azure pricing calculator before a decision rest
    routes or the installed PWA's offline caches.
 2. **Purim book.** A second foundation book with its own story, a shared style bible and optional framing
    characters. Whether the family-book personalization extends to Purim is an open question.
-3. **Cost-slim and authors.** Cut idle cost (estimate: about $15 a month today, about $1 to $6 slimmed), set a
-   Log Analytics daily cap, and let authors work: git as the CMS (branch = draft, PR = review with an automated
+3. **Cost-slim and authors.** Cut idle cost (estimate: about $15 a month today, about $1 to $6 slimmed; the
+   Log Analytics daily cap is already set in Terraform at 0.15 GB a day), and let authors work: git as the CMS (branch = draft, PR = review with an automated
    rubric report, merge = publish), with an authoring web UI only if non-technical authors join.
 4. **Moedim series and languages.** More feast books, immutable versioned book bundles with a `catalog.json`,
    typed claim labels per page (scripture, deuterocanonical, rabbinic, tradition, imaginative), Scripture
@@ -44,8 +44,8 @@ The brief was checked against the code on 2026-12-08. Seven things differ from, 
 6. **`book.json` is hard-wired.** The reader, the validator, the service worker cache names, the PDF build and
    the family pipeline all assume `public/book/book.json`. Multi-book work touches all of them, and a family
    book must name which base book it personalizes.
-7. **Log Analytics has no daily cap.** Log Analytics is pay-per-GB with no daily quota set anywhere in the
-   Terraform; setting a daily cap is a cheap, real gap.
+7. **Log Analytics daily cap.** Log Analytics is pay-per-GB. The cap is set in Terraform at 0.15 GB a day
+   (`resources/observability/envs/dev.tfvars`); it takes effect once the change is applied.
 
 ## Open questions
 

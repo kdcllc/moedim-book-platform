@@ -11,6 +11,26 @@ resource "azurerm_storage_account" "this" {
   shared_access_key_enabled       = false
   default_to_oauth_authentication = true
   tags                            = var.tags
+
+  # Blob and container soft delete, only when soft_delete_days is above 0.
+  dynamic "blob_properties" {
+    for_each = var.soft_delete_days > 0 ? [var.soft_delete_days] : []
+
+    content {
+      delete_retention_policy {
+        days = blob_properties.value
+      }
+
+      container_delete_retention_policy {
+        days = blob_properties.value
+      }
+    }
+  }
+
+  # The account holds live data: Terraform refuses to destroy it until this is removed in a reviewed change.
+  lifecycle {
+    prevent_destroy = true
+  }
 }
 
 resource "azurerm_storage_container" "this" {
@@ -18,6 +38,11 @@ resource "azurerm_storage_container" "this" {
   name                  = each.key
   storage_account_id    = azurerm_storage_account.this.id
   container_access_type = "private"
+
+  # The containers hold live data: Terraform refuses to destroy them until this is removed in a reviewed change.
+  lifecycle {
+    prevent_destroy = true
+  }
 }
 
 resource "azurerm_storage_management_policy" "this" {

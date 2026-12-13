@@ -149,7 +149,7 @@ export const step: StepModule = {
       try {
         await ctx.api.deleteOrder(o.orderId);
         ctx.resetOrder();
-        ctx.flash("Everything was deleted: the photos, the pictures and the book.");
+        ctx.flash(wizardText(HOSTED).deleted);
         await ctx.go("start");
       } catch (e) {
         errHolder.replaceChildren(errorBox(e));

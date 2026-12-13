@@ -4,6 +4,7 @@
 # with no secret and no deploy variable. Manual runs
 # plan by default; apply and destroy ask for the protected "dev" environment, destroy also needs the
 # confirm_destroy box. Nothing runs on push. Tier order and first-run notes: resources/README.md.
+# Destroy fails at plan by design, because the resources carry prevent_destroy.
 #
 # Reads: the dev and dev-plan environment secrets, passed with secrets: inherit on manual runs only; variables TFSTATE_RESOURCE_GROUP, TFSTATE_STORAGE_ACCOUNT, TFSTATE_CONTAINER (names only).
 name: Terraform Storage
@@ -72,6 +73,12 @@ jobs:
 
       - name: Terraform Validate
         run: terraform validate
+
+      # The module's own tests: mocked provider, plan only, no Azure.
+      - name: Terraform Module Test
+        run: |
+          terraform -chdir=../../modules/storage_account init -backend=false
+          terraform -chdir=../../modules/storage_account test
 
   # Manual runs only. secrets: inherit hands the dev / dev-plan environment secrets to the base, which reads them there.
   terraform:

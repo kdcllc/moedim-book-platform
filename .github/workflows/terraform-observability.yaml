@@ -73,6 +73,12 @@ jobs:
       - name: Terraform Validate
         run: terraform validate
 
+      # The module's own tests: mocked provider, plan only, no Azure.
+      - name: Terraform Module Test
+        run: |
+          terraform -chdir=../../modules/log_analytics_workspace init -backend=false
+          terraform -chdir=../../modules/log_analytics_workspace test
+
   # Manual runs only. secrets: inherit hands the dev / dev-plan environment secrets to the base, which reads them there.
   terraform:
     if: ${{ github.event_name == 'workflow_dispatch' }}

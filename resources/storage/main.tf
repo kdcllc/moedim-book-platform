@@ -17,9 +17,11 @@ module "storage_data" {
   location            = var.location
   resource_group_name = data.azurerm_resource_group.this.name
   containers          = ["photos", "work", "orders", "pdf"]
+  soft_delete_days    = 7
   tags                = var.tags
 
-  # Photos of the family are kept only for the run: delete them 30 days after the last change.
+  # Photos of the family are kept only for the run: delete them 30 days after the last change. Blob soft delete
+  # (7 days) keeps what the rule deletes recoverable for 7 more days.
   delete_rules = [{
     name              = "delete-photos-after-30-days"
     prefix_match      = ["photos/"]
@@ -35,6 +37,9 @@ module "storage_durable" {
   location            = var.location
   resource_group_name = data.azurerm_resource_group.this.name
   tags                = var.tags
+
+  # No soft_delete_days here: this account holds Functions host and workflow state that is constantly overwritten,
+  # so soft-deleted copies would only pile up.
 }
 
 module "data_blob" {

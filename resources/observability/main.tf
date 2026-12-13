@@ -15,6 +15,7 @@ module "log_analytics_workspace" {
   name                = module.naming.log_analytics_workspace
   location            = var.location
   resource_group_name = data.azurerm_resource_group.this.name
+  daily_quota_gb      = var.daily_quota_gb
   tags                = var.tags
 }
 
