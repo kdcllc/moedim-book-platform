@@ -258,8 +258,11 @@ environment, use this order:
    - Done on 2026-12-13: the GitHub secrets `FAMILYID_*` (environments `dev` and `dev-plan`) and the Static Web App settings
      `FAMILYID_CLIENT_ID` and `FAMILYID_CLIENT_SECRET` are deleted, and the `OTP_*` repository variables are gone.
      `az containerapp auth show -n <app> -g <rg>` shows no `excludedPaths`, so there is no auth exclusion to clear.
-   - Done on 2026-12-13 in the External ID tenant: the site's sign-in app registration is deleted (restorable for 30 days).
-     There was no OnOtpSend extension and no app registration for it. The user flow "Family Book sign-in" and the users remain.
+   - The External ID tenant: the site's sign-in app registration is deleted (there was no OnOtpSend extension and no app
+     registration for it), and the deletion of the whole tenant was requested on 2026-12-13. Azure can take long over it: it is
+     done when `az resource list --resource-type Microsoft.AzureActiveDirectory/ciamDirectories` no longer lists the tenant.
+   - `ADMIN_OWNER` may be a userId. Before linking the owner's own email to an old account, set `ADMIN_OWNER` to that
+     account's userId and run `deploy-dev` with **apply**; otherwise the next sign-in opens an account that is not the owner.
    - An old account that has no email address (made by the Entra sign-in, its stored email is empty or a name): open the
      person on the admin page as the owner and use "Link a sign-in email". That person's next code sign-in with that address
      finds the old account and its books. The form shows only to the owner and only for an account without an address; it
