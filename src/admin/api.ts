@@ -2,12 +2,15 @@
 import type {
   AdminAdmins,
   AdminBook,
+  AdminCatalogInput,
+  AdminCatalogListView,
   AdminCost,
   AdminMe,
   AdminPerson,
   AdminSettings,
   AdminSupportThreadSummary,
   AdminSupportThreadView,
+  CatalogEntryView,
 } from "../create/api-types";
 
 export class AdminApiError extends Error {
@@ -60,6 +63,10 @@ export const adminApi = {
     call<AdminSettings>("/api/admin/settings", "PUT", s),
   admins: () => call<AdminAdmins>("/api/admin/admins"),
   saveAdmins: (admins: string[]) => call<AdminAdmins>("/api/admin/admins", "PUT", { admins }),
+  listCatalog: () => call<AdminCatalogListView>("/api/admin/catalog"),
+  putCatalog: (id: string, input: AdminCatalogInput) =>
+    call<CatalogEntryView>(`/api/admin/catalog/${enc(id)}`, "PUT", input),
+  deleteCatalog: (id: string) => call<null>(`/api/admin/catalog/${enc(id)}`, "DELETE"),
   listSupport: (status?: "open" | "closed" | "all") =>
     call<AdminSupportThreadSummary[]>(`/api/admin/support${status ? `?status=${status}` : ""}`),
   getSupport: (tid: string) => call<AdminSupportThreadView>(`/api/admin/support/${enc(tid)}`),

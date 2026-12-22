@@ -7,6 +7,12 @@ README.md for the book format and layout.
 
 - The whole book is one file: `public/book/book.json` (story, glossary, cast, picture prompts).
   The story text is the author's own wording; do not reword it unless asked.
+- More books: Hanukkah keeps its paths above. Another book `<id>` lives in `public/books/<id>/` (`book.json`,
+  `images/`, `coloring/`), `art/books/<id>/` and `story/books/<id>/`; its PDF is `pdf/<id>.pdf`. Picture names
+  are relative to the book's folder. The tools take `--book <id>` (default `hanukkah`; `generate-images.sh` also
+  reads `BOOK_ID`); `npm run validate` with no flag checks every book. The reader opens one at `/?book=<id>`.
+  The catalog (the list of books) is served by the API; `npm run catalog:seed` (`--dry-run` first) fills it.
+  The `/library.html` page lists it (`VITE_CREATE=1` build, no sign-in).
 - The story's source document lives in `story/` (.odt or .docx). `npm run book` rebuilds `book.json` from it
   and runs `npm run prompts` (picture scenes from Claude on Foundry via `@anthropic-ai/foundry-sdk`,
   deployment `claude-opus-5-5-fast` by default; settings in `.env`, see `.env.example`). Use `--dry-run`
@@ -24,7 +30,8 @@ README.md for the book format and layout.
 - Phase 1a (one family's order book): `npm run family-book -- <folder>` (folder with `family.json` and
   `photos/<id>/`). Run `--dry-run` first; `--help` lists the flags. The spend cap is `FAMILY_ORDER_CAP`
   (default 20; `--cap` overrides). Output goes to the git-ignored `public/orders/<id>/` and `orders-work/<id>/`
-  and is never committed. Read the book at `/?order=<id>`. `node scripts/validate-book.mjs --order <id>`
+  and is never committed. `family.json` may set `baseBook` (the book to personalize; default `hanukkah`; an
+  unknown one stops before any spend). Read the book at `/?order=<id>`. `node scripts/validate-book.mjs --order <id>`
   checks one order book (`npm run validate` also checks every `public/orders/*/book.json` present). Tests and
   test runs use synthetic people only; children are illustrated only. Report: `docs/family-book/phase-1a-report.md`.
 - Phase 1b (print PDF): `npm run book-pdf` builds the foundation book to the git-ignored `pdf/foundation.pdf`;
@@ -43,7 +50,7 @@ README.md for the book format and layout.
   in the git-ignored `api/local.settings.json`. Terraform for the dev environment is in `modules/` and
   `resources/<domain>/` (terraform-azure skills; runbook `resources/README.md`), deployed only by the GitHub workflows
   behind the `dev` environment. Nothing is deployed or applied without the owner's approval, and keys are never
-  printed. Admin and allowance: `/api/admin/*` and the dev-site page `/admin.html` (`VITE_CREATE=1` build; the API enforces access, non-admins get 404). Admins are `OWNER_EMAIL` plus the database admin list; they may read other people's books but not write. Each person has a spend cap: an admin's per-person override, else the database `settings/global` value, else `USER_CAP_USD` (default 20); settings failure falls back to env. The hosted reader loads an order book at `/?order=<id>` through `/api/orders/{id}/book/<path>`. Owners share a finished book with `POST`/`DELETE /api/orders/{id}/share`; `/?share=<token>` loads it through the anonymous `GET /api/share/{token}/book/<path>`, the only order route without sign-in (contract: `docs/family-book/ux-api.md`, Share links). Support messaging (contract: `ux-api.md`, Support) uses the Cosmos container `support`; `SITE_URL` sets the link in its notice emails. For local tests set `OWNER_EMAIL` and `DEV_USER_EMAIL` (see `api/local.settings.example.json`); under `npm run dev` the admin page has no admin API. Details: `docs/family-book/backend.md`.
+  printed. Admin and allowance: `/api/admin/*` and the dev-site page `/admin.html` (`VITE_CREATE=1` build; the API enforces access, non-admins get 404). Admins are `OWNER_EMAIL` plus the database admin list; they may read other people's books but not write. Each person has a spend cap: an admin's per-person override, else the database `settings/global` value, else `USER_CAP_USD` (default 20); settings failure falls back to env. The hosted reader loads an order book at `/?order=<id>` through `/api/orders/{id}/book/<path>`. Owners share a finished book with `POST`/`DELETE /api/orders/{id}/share`; `/?share=<token>` loads it through the anonymous `GET /api/share/{token}/book/<path>`, the only order route without sign-in (contract: `docs/family-book/ux-api.md`, Share links). Support messaging (contract: `ux-api.md`, Support) uses the Cosmos container `support`; `SITE_URL` sets the link in its notice emails. For local tests set `OWNER_EMAIL` and `DEV_USER_EMAIL` (see `api/local.settings.example.json`); under `npm run dev` the admin page has no admin API. The book catalog uses the Cosmos container `catalog`: `GET /api/catalog` is anonymous (published books only), and admins manage entries with `GET`/`PUT`/`DELETE /api/admin/catalog[/{id}]` and the Books section of `/admin.html`. `POST /api/orders` takes an optional `baseBook`. Details: `docs/family-book/backend.md`.
 - Family pictures in order books hide one little Maccabee mouse (best-effort, no redraw for it; `hiddenMouse.hint` in order
   books; the reader shows "Can you find the hidden Maccabee mouse?"). Details: `scripts/family/README.md`.
 - Work one page at a time: write → validate → images → review → validate.
@@ -78,7 +85,9 @@ Keep token use lean in feature work:
 - Do not file follow-ups for anything that can be fixed in the current cycle. Fix the evaluator's notes in that cycle, in the same fix pass and with the same re-evaluation. Only work that belongs to a later task or phase becomes a follow-up.
 - Launch independent agents in parallel whenever possible. This covers implementers or fix cycles on disjoint files, an evaluator next to the next task's implementer when the files are disjoint, and searches.
 - One evaluation per task, with no extra re-check spawns for optional or wording fixes. Fold small doc fixes into the next planned step.
-- Evaluators of `light` tasks run at medium effort.
+- Evaluators of `light` tasks run on Sonnet (`claude-sonnet-5-5`) at medium effort: pass `model: sonnet` and
+  `effort: medium` on the spawn and log `--model-requested claude-sonnet-5-5`. Goal evaluation (Phase 3),
+  `full` tasks, the final audit (Phase 5), arbitration and `qa-evaluator` keep the pinned Opus model.
 - Context packages point at files instead of restating them, and progress updates stay short.
 - Never use Fable models (`fable`, `claude-fable-*`) for subagents or workflow agents: no `model: fable` override on Agent or `agent()` calls, and no Fable pin in agent frontmatter. Use the agents' pinned models (Opus, Sonnet or Haiku).
 - Never edit agent-kit files (paths in `orchestration-kit.manifest.json` `files`) directly. Put new agent knowledge in a project skill under `.claude/skills/` or in this file.

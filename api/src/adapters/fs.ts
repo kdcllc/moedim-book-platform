@@ -7,6 +7,8 @@ import {
   type AccountStore,
   type AuditEntry,
   type AuditLog,
+  type CatalogRecord,
+  type CatalogStore,
   type CodeStore,
   ConflictError,
   type CostEntry,
@@ -502,5 +504,63 @@ export function createFsStores(rootDir: string): Stores {
     listAll: readThreads,
   };
 
-  return { orders, files, costs, audit, accounts, settings, support, codes, sessions };
+  // Catalog: one JSON file per book (catalog/<id>.json). Duplicate of BOOK_ID (src/create/api-types.ts).
+  const BOOK_ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
+  const catalogDir = inside(root, path.join(root, "catalog"));
+  const catalogFile = (id: string) => {
+    if (typeof id !== "string" || !BOOK_ID.test(id)) throw new Error("bad id");
+    return inside(root, path.join(catalogDir, `${id}.json`));
+  };
+  const catalog: CatalogStore = {
+    async list() {
+      let names: string[];
+      try {
+        names = await fsp.readdir(catalogDir);
+      } catch (e) {
+        if (isMissing(e)) return null;
+        throw e;
+      }
+      const out: CatalogRecord[] = [];
+      for (const n of names) {
+        if (!n.endsWith(".json") || !BOOK_ID.test(n.slice(0, -5))) continue;
+        const r = await readRecord<CatalogRecord>(path.join(catalogDir, n));
+        if (r) out.push(r);
+      }
+      return out;
+    },
+    async get(id) {
+      return readRecord<CatalogRecord>(catalogFile(id));
+    },
+    async create(r) {
+      const file = catalogFile(r.id);
+      return withLock(file, async () => {
+        if (await readRecord<CatalogRecord>(file)) throw new ConflictError();
+        const saved: CatalogRecord = { ...r, etag: randomUUID() };
+        await atomicWrite(file, JSON.stringify(saved));
+        return saved;
+      });
+    },
+    async put(r, ifMatch) {
+      const file = catalogFile(r.id);
+      return withLock(file, async () => {
+        const cur = await readRecord<CatalogRecord>(file);
+        if (ifMatch && (!cur || cur.etag !== ifMatch)) throw new ConflictError();
+        const saved: CatalogRecord = { ...r, etag: randomUUID() };
+        await atomicWrite(file, JSON.stringify(saved));
+        return saved;
+      });
+    },
+    async delete(id) {
+      const file = catalogFile(id);
+      await withLock(file, async () => {
+        try {
+          await fsp.unlink(file);
+        } catch (e) {
+          if (!isMissing(e)) throw e;
+        }
+      });
+    },
+  };
+
+  return { orders, files, costs, audit, accounts, settings, support, catalog, codes, sessions };
 }

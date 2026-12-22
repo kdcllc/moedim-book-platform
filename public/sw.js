@@ -7,7 +7,15 @@
    its file name, or change index.html, the icons or this file. */
 const VERSION = "__APP_VERSION__";
 const SHELL_CACHE = `maccabees-shell-${VERSION}`;
-const CONTENT_CACHE = `maccabees-content-${VERSION}`; // same name as in src/main.ts ("Save the whole book")
+const CONTENT_CACHE = `maccabees-content-${VERSION}`; // same name as contentCacheName("hanukkah", ...) in src/books.ts ("Save the whole book")
+// Catalog books live under /books/<id>/ and keep their own content cache, book-<id>-content-<VERSION>
+// (contentCacheName in src/books.ts; tests/unit/sw-cache.test.ts pins the two together).
+const BOOK_ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
+const BOOK_CACHE_PART = /^book-[a-z0-9][a-z0-9-]{0,39}-content-/;
+const bookPath = pathname => {
+  const m = /^\/books\/([^/]+)\//.exec(pathname);
+  return m && BOOK_ID.test(m[1]) ? m[1] : null;
+};
 
 const SHELL = ["/", "/index.html", "/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png"];
 
@@ -19,7 +27,8 @@ self.addEventListener("activate", event => {
   event.waitUntil(
     caches.keys()
       .then(keys => Promise.all(keys
-        .filter(k => k.startsWith("maccabees-") && k !== SHELL_CACHE && k !== CONTENT_CACHE)
+        .filter(k => (k.startsWith("maccabees-") && k !== SHELL_CACHE && k !== CONTENT_CACHE)
+          || (BOOK_CACHE_PART.test(k) && !k.endsWith(`-content-${VERSION}`)))
         .map(k => caches.delete(k))))
       .then(() => self.clients.claim())
       // Tell open pages which version now serves them, so they can offer a reload.
@@ -38,7 +47,14 @@ self.addEventListener("fetch", event => {
   // The wizard, the API and the sign-in paths are private, change under the same name and are not the offline shell: leave them to the network.
   if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/.auth/") || url.pathname === "/create.html" || url.pathname === "/create" || url.pathname === "/signed-out.html" || url.pathname === "/sign-in.html" || url.pathname === "/admin.html" || url.pathname === "/admin") return;
 
-  if (req.mode === "navigate") {
+  const bookId = bookPath(url.pathname);
+  if (url.pathname === "/library.html") {
+    event.respondWith(networkFirst(req, SHELL_CACHE)); // the catalog page: network first, the cached copy offline
+  } else if (bookId && url.pathname.endsWith(".json")) {
+    event.respondWith(networkFirst(req, `book-${bookId}-content-${VERSION}`));
+  } else if (bookId && /\.(webp|png|jpe?g|avif|svg)$/i.test(url.pathname)) {
+    event.respondWith(cacheFirst(req, `book-${bookId}-content-${VERSION}`));
+  } else if (req.mode === "navigate") {
     event.respondWith(networkFirst(req, SHELL_CACHE, "/index.html"));
   } else if (url.pathname.endsWith(".json")) {
     event.respondWith(networkFirst(req, CONTENT_CACHE));

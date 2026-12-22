@@ -127,6 +127,8 @@ export interface OrderView {
   pdfUrl: string | null;
   /** The order's share link; null when none exists. */
   share: ShareView | null;
+  /** The catalog book this order personalizes; always set (old orders report "hanukkah"). */
+  baseBook: string;
 }
 
 export interface EstimateView {
@@ -275,4 +277,58 @@ export interface AdminSupportThreadView extends AdminSupportThreadSummary {
   entries: AdminSupportEntry[];
   readerUrl: string | null;
   pdfUrl: string | null;
+}
+
+// --- Book catalog ---
+
+export const DEFAULT_BOOK_ID = "hanukkah";
+export const BOOK_ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
+export const DEFAULT_BOOK_JSON = "/book/book.json";
+/** A non-default book's book.json URL is `BOOKS_URL_PREFIX + id + "/book.json"`. */
+export const BOOKS_URL_PREFIX = "/books/";
+
+export const CATALOG_STATUSES = ["draft", "published", "hidden"] as const;
+export type CatalogStatus = (typeof CATALOG_STATUSES)[number];
+
+export const CATALOG_TITLE_MAX = 120;
+export const CATALOG_SUBTITLE_MAX = 200;
+export const CATALOG_AGES_MAX = 40;
+export const CATALOG_MAX_ENTRIES = 200;
+export const CATALOG_SORT_MAX = 9999;
+export const CATALOG_VERSION = /^\d+\.\d+\.\d+$/;
+export const CATALOG_LANGUAGE = /^[a-z]{2}(-[A-Z]{2})?$/;
+
+interface CatalogBundle {
+  kind: "static";
+  bookUrl: string;
+}
+
+export interface CatalogEntryView {
+  id: string;
+  title: string;
+  subtitle?: string;
+  ages?: string;
+  language: string;
+  coverImage?: string;
+  status: CatalogStatus;
+  sortOrder: number;
+  version: string;
+  personalizable: boolean;
+  bundle: CatalogBundle;
+  updatedAt: string;
+}
+
+export interface CatalogListView {
+  books: CatalogEntryView[];
+  source: "database" | "built-in";
+}
+
+export interface AdminCatalogInput extends Omit<CatalogEntryView, "id" | "updatedAt"> {
+  /** When given and different from the stored `updatedAt`, the write answers 409. */
+  expectedUpdatedAt?: string;
+}
+
+export interface AdminCatalogListView {
+  books: CatalogEntryView[];
+  source: "database" | "built-in";
 }

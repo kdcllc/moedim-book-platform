@@ -21,6 +21,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
+import { bookPaths, DEFAULT_BOOK_ID } from "../book-paths.mjs";
 import {
   buildOrderBook,
   fallbackPlan,
@@ -212,9 +213,10 @@ export function createFakeRunner({ repoRoot, delayMs = 50 }) {
     unnote();
 
     try {
-      const foundation = readOr(join(repoRoot, "public", "book", "book.json"), null);
-      if (!foundation) throw new Error("cannot read public/book/book.json");
       const { family, photos, problems } = readFamilyFolder(join(repoRoot, "family-test", id));
+      const baseFile = bookPaths(repoRoot, family?.baseBook ?? DEFAULT_BOOK_ID).bookFile;
+      const foundation = readOr(baseFile, null);
+      if (!foundation) throw new Error(`cannot read the foundation book ${baseFile}`);
       if (problems.length) throw new Error(`the family folder has problems: ${problems.join("; ")}`);
 
       // A page redo is done once per redo; a re-run with the same redo continues it.

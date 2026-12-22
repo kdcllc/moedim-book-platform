@@ -1,0 +1,96 @@
+:root {
+  --paper: #f7efdc;
+  --paper-edge: #e8dbbb;
+  --ink: #3a2a1a;
+  --ink-soft: #6b5640;
+  --accent: #8a3b1f;
+  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--serif);
+  line-height: 1.5;
+}
+#app {
+  max-width: 48rem;
+  margin: 0 auto;
+  padding: 1rem;
+  padding-left: max(1rem, env(safe-area-inset-left));
+  padding-right: max(1rem, env(safe-area-inset-right));
+}
+h1 {
+  margin: 0.5rem 0 1rem;
+  text-wrap: balance;
+}
+.lib-list {
+  display: grid;
+  gap: 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lib-card {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  min-height: 44px;
+  padding: 0.75rem;
+  border: 2px solid var(--paper-edge);
+  border-radius: 0.5rem;
+  background: #fffaf0;
+  color: inherit;
+  text-decoration: none;
+}
+.lib-card:hover {
+  border-color: var(--accent);
+}
+.lib-cover {
+  flex: none;
+  width: 6rem;
+  height: 6rem;
+  object-fit: cover;
+  border-radius: 0.25rem;
+}
+.lib-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+.lib-title {
+  font-size: 1.25rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.lib-subtitle,
+.lib-ages {
+  font-family: var(--sans);
+  color: var(--ink-soft);
+}
+.lib-message {
+  font-family: var(--sans);
+  color: var(--ink-soft);
+}
+.lib-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--accent);
+  font-family: var(--sans);
+  font-weight: 600;
+}
+a:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    scroll-behavior: auto;
+  }
+}

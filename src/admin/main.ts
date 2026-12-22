@@ -15,6 +15,7 @@ import type {
 } from "../create/api-types";
 import { button, type Child, field, h } from "../create/ui";
 import { AdminApiError, adminApi } from "./api";
+import { mountCatalog } from "./catalog";
 
 const MAX_USD = 500;
 const SUPPORT_POLL_MS = 30_000;
@@ -168,6 +169,7 @@ const peopleHolder = h("section", { class: "adm-section", "aria-labelledby": "h-
 const detailHolder = h("section", { class: "adm-section", "aria-labelledby": "h-detail" });
 const settingsHolder = h("section", { class: "adm-section", "aria-labelledby": "h-settings" });
 const adminsHolder = h("section", { class: "adm-section", "aria-labelledby": "h-admins" });
+const catalogHolder = h("section", { class: "adm-section", "aria-labelledby": "h-catalog" });
 detailHolder.hidden = true;
 
 // --- People ---
@@ -1030,11 +1032,20 @@ async function start(): Promise<void> {
     return showError(e);
   }
   say(`Signed in as an admin${me.owner ? " (owner)" : ""}.`);
-  content.replaceChildren(supportHolder, threadHolder, peopleHolder, detailHolder, settingsHolder, adminsHolder);
+  content.replaceChildren(
+    supportHolder,
+    threadHolder,
+    peopleHolder,
+    detailHolder,
+    settingsHolder,
+    adminsHolder,
+    catalogHolder,
+  );
   initSupport();
   renderPeople();
   renderSettings();
   renderAdmins();
+  void mountCatalog(catalogHolder);
   void startSupport();
 }
 

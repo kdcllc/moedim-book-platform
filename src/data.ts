@@ -1,3 +1,5 @@
+import { bookUrls } from "./books";
+import { DEFAULT_BOOK_ID } from "./create/api-types";
 import { parseReadSettings, type ReadAloudSettings } from "./readAloud";
 import type { Book, GlossaryEntry, Page } from "./types";
 
@@ -57,6 +59,8 @@ export function orderAssetUrl(file: string, orderId: string | null, viaApi: bool
 let openOrder: string | null = null;
 /** The share token opened by `loadBook`, if any. */
 let openShare: string | null = null;
+/** URL prefix of the catalog book opened by `loadBook` ("/" for the foundation book and order books). */
+let openBase = "/";
 
 /** Where the book file lives: the foundation book, or the family order's book. */
 export function bookUrlFor(orderId: string | null): string {
@@ -81,15 +85,30 @@ export interface LoadedBook {
   files: string[];
 }
 
-export const assetUrl = (file: string): string =>
-  openShare ? shareAssetUrl(file, openShare) : orderAssetUrl(file, openOrder, ORDERS_VIA_API);
+/** A catalog book's file: book-relative names are resolved against the book's base ("/books/<id>/"). */
+export function bookAssetUrl(file: string, base: string): string {
+  return base + file.replace(/^\//, "");
+}
 
-/** Loads the foundation book, a family order's book, or (when `shareToken` is given, which wins) a shared book. */
-export async function loadBook(orderId: string | null = null, shareToken: string | null = null): Promise<LoadedBook> {
+export const assetUrl = (file: string): string =>
+  openShare
+    ? shareAssetUrl(file, openShare)
+    : openBase !== "/"
+      ? bookAssetUrl(file, openBase)
+      : orderAssetUrl(file, openOrder, ORDERS_VIA_API);
+
+/** Loads the foundation book, a family order's book, a catalog book (`bookId`, used only without order and share), or (when `shareToken` is given, which wins) a shared book. */
+export async function loadBook(
+  orderId: string | null = null,
+  shareToken: string | null = null,
+  bookId: string = DEFAULT_BOOK_ID,
+): Promise<LoadedBook> {
   openShare = shareToken;
   openOrder = shareToken ? null : orderId;
   if (shareToken) orderId = null;
-  const url = shareToken ? shareBookUrl(shareToken) : bookUrlFor(orderId);
+  const catalog = !shareToken && !orderId && bookId !== DEFAULT_BOOK_ID ? bookUrls(bookId) : null;
+  openBase = catalog ? catalog.base : "/";
+  const url = shareToken ? shareBookUrl(shareToken) : catalog ? catalog.bookJson : bookUrlFor(orderId);
   const res = await fetch(url, { cache: "no-cache" });
   // The token is never put into an error message.
   if (!res.ok)
@@ -106,9 +125,12 @@ export async function loadBook(orderId: string | null = null, shareToken: string
     book = (await res.json()) as Book;
   } catch (err) {
     if (shareToken) throw new Error("shared book: book.json is not valid JSON");
+    if (catalog) throw new BookLoadError(`${url} is not valid JSON`, 404);
     if (!orderId) throw err;
     throw new Error(`family book ${orderId}: ${url} is not valid JSON`);
   }
+  if (catalog && !(book && typeof book === "object" && Array.isArray(book.pages)))
+    throw new BookLoadError(`${url} is not a book`, 404);
   const pages = [...book.pages].sort((a, b) => a.number - b.number);
 
   const glossary = new Map<string, GlossaryEntry>();
@@ -129,6 +151,12 @@ const KEY_SAVED = "maccabees.offlineSaved";
 
 /** The reading position is kept per order; the foundation book keeps the old key. */
 export const pageKey = (orderId: string | null): string => (orderId ? `${KEY_PAGE}.${orderId}` : KEY_PAGE);
+
+/** Storage key part for a catalog book (null for the foundation book). A dot cannot occur in an order id, so the keys never collide. */
+export const catalogKey = (bookId: string): string | null => (bookId === DEFAULT_BOOK_ID ? null : `book.${bookId}`);
+
+/** The saved-for-offline marker: the foundation book keeps the old key. */
+const savedKey = (bookId: string): string => (bookId === DEFAULT_BOOK_ID ? KEY_SAVED : `${KEY_SAVED}.${bookId}`);
 
 export const store = {
   getPage(orderId: string | null = null): number | null {
@@ -161,16 +189,16 @@ export const store = {
     }
   },
   /** The version that was saved for offline reading, or null when the book was never saved. */
-  getSavedVersion(): string | null {
+  getSavedVersion(bookId: string = DEFAULT_BOOK_ID): string | null {
     try {
-      return localStorage.getItem(KEY_SAVED) || null;
+      return localStorage.getItem(savedKey(bookId)) || null;
     } catch {
       return null;
     }
   },
-  setSavedVersion(v: string): void {
+  setSavedVersion(v: string, bookId: string = DEFAULT_BOOK_ID): void {
     try {
-      localStorage.setItem(KEY_SAVED, v);
+      localStorage.setItem(savedKey(bookId), v);
     } catch {
       /* ignore */
     }

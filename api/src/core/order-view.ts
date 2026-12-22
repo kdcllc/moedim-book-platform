@@ -2,7 +2,7 @@
 // from folders). Reads only; never writes.
 
 import { readRunCurrent } from "../../../scripts/family/progress-file.mjs";
-import { personalizedPages, readerFileName } from "../pipeline.js";
+import { DEFAULT_BOOK_ID, personalizedPages, readerFileName } from "../pipeline.js";
 import type { FileArea, OrderRecord, OrderView, RunView, StoredFile, Stores, WizardStep } from "../ports.js";
 import { isObject } from "./http.js";
 
@@ -301,5 +301,6 @@ export async function buildView(ctx: ViewContext, order: OrderRecord): Promise<O
       order.share && ctx.viewerId === order.ownerId
         ? { url: `/?share=${order.share.token}`, createdAt: order.share.createdAt }
         : null,
+    baseBook: order.baseBook ?? DEFAULT_BOOK_ID,
   };
 }

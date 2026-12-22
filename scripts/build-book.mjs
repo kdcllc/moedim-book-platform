@@ -32,8 +32,9 @@
 // are no longer used.
 
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { basename, extname, join } from "node:path";
+import { basename, extname, join, relative } from "node:path";
 import { inflateRawSync } from "node:zlib";
+import { bookPaths, parseBookArg } from "./book-paths.mjs";
 import { freshFileName, headerComment, textHash } from "./book-utils.mjs";
 import { writePrompts } from "./write-prompts.mjs";
 
@@ -44,7 +45,7 @@ for (let i = 0; i < args.length; i++) {
   const a = args[i];
   if (a === "--dry-run") opt.dryRun = true;
   else if (a === "--no-prompts") opt.prompts = false;
-  else if (a === "--book") opt.book = args[++i];
+  else if (a === "--book") opt.bookArg = args[++i];
   else if (a === "--max-words") opt.maxWords = Number(args[++i]);
   else if (a === "-h" || a === "--help") {
     help();
@@ -53,17 +54,32 @@ for (let i = 0; i < args.length; i++) {
   else opt.doc = a;
 }
 if (!Number.isFinite(opt.maxWords) || opt.maxWords < 20) fail("--max-words must be a number of at least 20.");
+// --book: a book id (its files come from book-paths.mjs) or, as before, the path of a book.json.
+let bookId = null;
+if (opt.bookArg !== undefined) {
+  let parsed;
+  try {
+    parsed = parseBookArg(opt.bookArg);
+  } catch (e) {
+    fail(e.message);
+  }
+  if (parsed.path) opt.book = parsed.path;
+  else bookId = parsed.id;
+}
+const paths = bookPaths(".", bookId ?? undefined);
+if (bookId) opt.book = paths.bookFile;
+const storyDir = bookId ? paths.storyDir : "story";
 if (!opt.doc) {
-  const found = existsSync("story")
-    ? readdirSync("story").filter((f) => /\.(odt|docx)$/i.test(f) && !f.startsWith("~"))
+  const found = existsSync(storyDir)
+    ? readdirSync(storyDir).filter((f) => /\.(odt|docx)$/i.test(f) && !f.startsWith("~"))
     : [];
   if (found.length !== 1)
     fail(
       found.length
-        ? `More than one document in story/: ${found.join(", ")}. Name the one to use.`
-        : "Put the story document in story/, or name it: npm run book -- path/to/story.odt",
+        ? `More than one document in ${storyDir}/: ${found.join(", ")}. Name the one to use.`
+        : `Put the story document in ${storyDir}/, or name it: npm run book -- path/to/story.odt`,
     );
-  opt.doc = join("story", found[0]);
+  opt.doc = join(storyDir, found[0]);
 }
 if (!existsSync(opt.doc)) fail(`Cannot find ${opt.doc}`);
 if (!existsSync(opt.book)) fail(`Cannot find ${opt.book}. Run this from the project folder.`);
@@ -148,7 +164,10 @@ const oldBook = JSON.parse(readFileSync(opt.book, "utf8"));
 const oldPages = oldBook.pages ?? [];
 const cover = oldPages.find((p) => p.number === 0);
 const oldStory = oldPages.filter((p) => p.number !== 0);
-const imagesDir = join(opt.book, "..", ".."); // public/
+const imagesDir = bookId ? paths.publicDir : join(opt.book, "..", ".."); // the folder holding images/ and coloring/ (public/)
+// File names in book.json are relative to the book's own folder (public/ for Hanukkah, public/books/<id>/
+// otherwise), so they read "images/p01.jpg" and "coloring/p01.png" for every book.
+const showDir = (dir) => (bookId ? `${relative(".", dir).replaceAll("\\", "/")}/` : null);
 
 // Match each new page to the most similar old page (greedy, best pairs first).
 const pairs = [];
@@ -270,10 +289,10 @@ if (removed.length) {
 }
 const used = new Set(newPages.flatMap((p) => [p.image?.file, p.coloring?.file]).filter(Boolean));
 const orphans = [];
-const artDir = join(imagesDir, "..", "art"); // art/: the full-size masters (see scripts/art-copies.mjs)
+const artDir = bookId ? paths.artDir : join(imagesDir, "..", "art"); // art/: the full-size masters (see scripts/art-copies.mjs)
 for (const [base, prefix] of [
-  [imagesDir, "public/"],
-  [artDir, "art/"],
+  [imagesDir, showDir(imagesDir) ?? "public/"],
+  [artDir, showDir(artDir) ?? "art/"],
 ]) {
   for (const dir of ["images", "coloring"]) {
     const full = join(base, dir);
@@ -310,7 +329,7 @@ if (!opt.prompts) {
 } else {
   // Have the chat model write scenes for new pages and check edited ones.
   console.log("");
-  const result = await writePrompts({ book: opt.book, data: newBook, dryRun: opt.dryRun });
+  const result = await writePrompts({ book: bookId ?? opt.book, data: newBook, dryRun: opt.dryRun });
   if (result.failed) process.exitCode = 1;
 }
 

@@ -19,6 +19,16 @@ one picture and one coloring page per page.
 
 Everything about the book lives in one file: `public/book/book.json`.
 
+The platform holds more than one book. Hanukkah keeps its paths (`public/book/book.json`, `public/images/`,
+`public/coloring/`, `art/`, `story/`, `pdf/foundation.pdf`). Another book `<id>` lives in
+`public/books/<id>/` (`book.json`, `images/`, `coloring/`), `art/books/<id>/` (`images/`, `coloring/`,
+`reader-copies.json`), `story/books/<id>/` and `pdf/<id>.pdf`. Picture names in its `book.json` are relative to
+its own folder (`images/...`). The book scripts take `--book <id>` (default `hanukkah`): `validate-book`
+(without the flag it checks every book), `build-book`, `write-prompts`, `sync-book-version` (without the flag it
+updates every book), `art-copies`, `check-lampstand` and `book-pdf` (not together with `--order`);
+`generate-images.sh` takes `--book <id>` or `BOOK_ID`. The code that finds a book's files is
+`scripts/book-paths.mjs` (scripts) and `src/books.ts` (reader).
+
 ## Quick start
 
 ```bash
@@ -422,6 +432,12 @@ unused files in `<print-dir>/pictures` that are named like the builder's own cac
   otherwise. The speaker button always stops the reading, even when a voice has stalled.
 - **Speed:** Slow, Normal or Fast. The voice and speed are remembered on the device.
 - **Offline:** "Save the whole book for offline reading" is at the bottom of the contents drawer (not for order or share books).
+- **Other books:** `/?book=<id>` opens a book from the catalog; an unknown id shows a not-found page. Each
+  book remembers its own page. On the dev site (`VITE_CREATE=1` build) and in `npm run dev` the contents drawer
+  has a link to the library, `/library.html`: the published books, no sign-in. Admins add and edit entries in the
+  Books section of `/admin.html`. `npm run catalog:seed` (`--dry-run` first, `--book <id>`) creates the entries
+  of the books present; it keeps admin edits and is safe to repeat (`STORE=fs` by default, `STORE=azure`
+  with Entra sign-in).
 - **Keyboard:** the first Tab stop is a "Skip to the story" link.
 - **Version and publisher:** the cover says "Published by moedim.dev"; the foot of the contents drawer
   shows the version ("Version 1.2.0 · Published by moedim.dev"). When a new version is published, a
@@ -433,7 +449,8 @@ The book has one version: `"version"` in `package.json`. `npm version` copies it
 `public/book/book.json` (`scripts/sync-book-version.mjs`), and `npm run validate` fails when the two
 differ. Readers see it at the foot of the contents drawer ("Version 1.2.0 · Published by moedim.dev").
 The build also writes it into the service worker, where it names the offline caches
-(`maccabees-shell-<version>` and `maccabees-content-<version>`).
+(`maccabees-shell-<version>` and `maccabees-content-<version>`). Another book keeps its own content cache,
+`book-<id>-content-<version>`.
 
 **Every pull request gets a new version number.** The workflow's "Create the new version" job checks
 whether the pull request already raised the version above `main`. If not, it runs
@@ -478,15 +495,20 @@ src/links.ts                  turns "1 Maccabees 4:36" into a link to the text o
 src/sign-in.ts                the public sign-in page
 src/account-help.ts           sign-in wording and buttons shared by the sign-in page, the wizard panel and the reader notice
 src/types.ts                  the book.json format
+src/books.ts                  finds a book's files and cache by id (/?book=<id>)
+src/library/                  the library page (library.html)
 src/create/                   the family book wizard (steps, API types, hosted wording)
 src/admin/                    the admin page (api.ts, main.ts, admin.css; dev site build)
 public/book/book.json         the whole book: story, prompts, prompt rules, glossary
+public/books/<id>/            another book: book.json, images/, coloring/ (art/books/<id>/ and story/books/<id>/ beside them)
 art/                          full-size foundation pictures (images/, coloring/, reader-copies.json; tracked)
 public/images/, coloring/     reader copies (400 KB or less) of those pictures
 story/                        the story document (.odt or .docx) that npm run book reads
 scripts/build-book.mjs        story document -> public/book/book.json (then runs write-prompts)
 scripts/write-prompts.mjs     picture scenes written by Claude on Foundry
 scripts/book-utils.mjs        shared helpers for the book scripts
+scripts/book-paths.mjs        where each book's files live (the --book flag)
+scripts/catalog/              catalog:seed, fills the catalog
 scripts/sync-book-version.mjs package.json version -> book.json (run by npm version)
 scripts/version-is-newer.mjs  compares two versions (used by CI)
 scripts/generate-images.sh    pictures and coloring pages from your Azure model (saves to art/)

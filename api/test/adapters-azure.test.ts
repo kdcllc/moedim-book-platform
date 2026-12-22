@@ -569,6 +569,7 @@ describe("createStores / createAzureStores", () => {
     expect(Object.keys(s).sort()).toEqual([
       "accounts",
       "audit",
+      "catalog",
       "codes",
       "costs",
       "files",

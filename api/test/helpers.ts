@@ -5,7 +5,16 @@ import path from "node:path";
 import { createFsStores } from "../src/adapters/fs.js";
 import { createCoreHandler } from "../src/core/handler.js";
 import type { EmailSender } from "../src/email/ports.js";
-import type { AuditEntry, CoreRequest, CoreResponse, OrderRecord, RunRequest, Stores, Workflow } from "../src/ports.js";
+import type {
+  AuditEntry,
+  CatalogRecord,
+  CoreRequest,
+  CoreResponse,
+  OrderRecord,
+  RunRequest,
+  Stores,
+  Workflow,
+} from "../src/ports.js";
 
 export const REPO = path.resolve(__dirname, "..", "..");
 
@@ -84,7 +93,13 @@ export interface CallOpts {
 
 /** `email` is the fake support-notice sender (createFakeEmailSender() or a throwing one); omitted = no email. */
 export function makeHarness(
-  opts: { env?: Record<string, string | undefined>; wrapStores?: (s: Stores) => Stores; email?: EmailSender } = {},
+  opts: {
+    env?: Record<string, string | undefined>;
+    wrapStores?: (s: Stores) => Stores;
+    email?: EmailSender;
+    /** Where the books are (the built-in catalog entry and the workspace read from there); default: this checkout. */
+    repoRoot?: string;
+  } = {},
 ): Harness {
   const root = tempRoot();
   const base = createFsStores(root);
@@ -126,6 +141,7 @@ export function makeHarness(
     },
     onError: (e) => errors.push(e),
     email: opts.email,
+    repoRoot: opts.repoRoot,
   });
   async function call(method: string, p: string, o: CallOpts = {}): Promise<Reply> {
     const who = o.who === undefined ? "alice" : o.who;
@@ -212,4 +228,29 @@ export async function seedOrder(stores: Stores, over: Partial<OrderRecord> & { i
     pageRedos: {},
     ...over,
   });
+}
+
+/** A catalog entry with valid defaults (published, personalizable, sort 10). */
+export function catalogEntry(id = "sample", over: Partial<CatalogRecord> = {}): CatalogRecord {
+  return {
+    id,
+    title: `Book ${id}`,
+    language: "en",
+    status: "published",
+    sortOrder: 10,
+    version: "1.0.0",
+    personalizable: true,
+    bundle: { kind: "static", bookUrl: id === "hanukkah" ? "/book/book.json" : `/books/${id}/book.json` },
+    updatedAt: "2026-12-01T12:00:00.000Z",
+    ...over,
+  };
+}
+
+/** Stores one catalog entry through the catalog port. */
+export async function seedCatalog(
+  stores: Stores,
+  id = "sample",
+  over: Partial<CatalogRecord> = {},
+): Promise<CatalogRecord> {
+  return stores.catalog.put(catalogEntry(id, over));
 }

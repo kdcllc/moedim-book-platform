@@ -79,6 +79,7 @@ describe("POST /api/orders", () => {
       "readerUrl",
       "pdfUrl",
       "share",
+      "baseBook",
     ]);
     expect(r.json.orderId).toMatch(/^fam-[0-9a-f]{8}$/);
     expect(r.json.step).toBe("start");

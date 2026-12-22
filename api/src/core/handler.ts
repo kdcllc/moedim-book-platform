@@ -4,6 +4,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { type AuthContext, handleAuth } from "../auth/routes.js";
 import { siteUrlOf } from "../email/support.js";
 import {
+  DEFAULT_BOOK_ID,
   estimateRun,
   loadConfig,
   MAX_PAGE_REDOS,
@@ -26,6 +27,7 @@ import {
 } from "../ports.js";
 import { handleAdmin } from "./admin.js";
 import type { PrincipalReader } from "./auth.js";
+import { createCatalog } from "./catalog.js";
 import { emptyResponse, errorResponse, fileResponse, HttpError, isObject, jsonResponse } from "./http.js";
 import {
   type EffectiveSettings,
@@ -58,6 +60,8 @@ export interface CoreDeps {
   readPrincipal: PrincipalReader;
   now?: () => number;
   env?: Record<string, string | undefined>;
+  /** Where the repo's books are (default: this checkout); the built-in catalog entry is read from there. */
+  repoRoot?: string;
   /** The parsed public/book/book.json. */
   foundation: unknown;
   /** Called with the cause of an unexpected error (the answer is a plain 500); the Functions trigger logs it. */
@@ -110,6 +114,8 @@ export function createCoreHandler(deps: CoreDeps): (req: CoreRequest) => Promise
       /* logging must not change the answer */
     }
   };
+
+  const catalog = createCatalog({ stores, iso, repoRoot: deps.repoRoot, reportError });
 
   // ------------------------------------------------------------ settings, admins and accounts
 
@@ -377,6 +383,9 @@ export function createCoreHandler(deps: CoreDeps): (req: CoreRequest) => Promise
     const body = jsonBody(req);
     if (!isObject(body) || body.consent !== true || body.adult !== true)
       throw new HttpError(400, "consent and adult must both be true");
+    const baseBook = body.baseBook === undefined || body.baseBook === null ? DEFAULT_BOOK_ID : body.baseBook;
+    if (typeof baseBook !== "string" || !(await catalog.canPersonalize(baseBook)))
+      throw new HttpError(400, "this book cannot be personalized");
     const at = iso();
     for (let tries = 0; tries < 5; tries++) {
       const id = `fam-${randomBytes(4).toString("hex")}`;
@@ -404,6 +413,7 @@ export function createCoreHandler(deps: CoreDeps): (req: CoreRequest) => Promise
         },
         sheetRedos: {},
         pageRedos: {},
+        baseBook,
       });
       await addOrderToAccount(who, id);
       await stores.audit.add({ at, action: "order.create", orderId: id, userHash: userHashOf(who.userId) });
@@ -838,7 +848,7 @@ export function createCoreHandler(deps: CoreDeps): (req: CoreRequest) => Promise
     if (seg[0] === "admin") {
       if (!(await adminWho(who))) throw new HttpError(404, "not found");
       return handleAdmin(
-        { stores, env, iso, userHash: userHashOf, jsonBody, settingsNow, support: supportCtx },
+        { stores, env, iso, userHash: userHashOf, jsonBody, settingsNow, support: supportCtx, catalog },
         req,
         who,
         seg.slice(1),
@@ -874,8 +884,20 @@ export function createCoreHandler(deps: CoreDeps): (req: CoreRequest) => Promise
   return async function handle(req: CoreRequest): Promise<CoreResponse> {
     if (req.path !== "/api" && !req.path.startsWith("/api/")) return errorResponse(404, "not found");
     if (wrongOrigin(req)) return errorResponse(403, "wrong origin");
+    if (req.path === "/api/catalog" || req.path === "/api/catalog/") {
+      // Anonymous like the share route: the public list of published books. Nothing here reads the caller.
+      if (req.method.toUpperCase() !== "GET") return errorResponse(404, "not found");
+      try {
+        return jsonResponse(200, await catalog.publicList());
+      } catch (e) {
+        const safe = new Error("catalog route failed");
+        if (e instanceof Error) safe.name = e.name;
+        reportError(safe);
+        return errorResponse(500, "something went wrong");
+      }
+    }
     if (req.path === "/api/share" || req.path.startsWith("/api/share/")) {
-      // The only anonymous route: handled before the sign-in check; every miss is the same 404.
+      // An anonymous route (like /api/catalog and /api/auth): handled before the sign-in check; every miss is the same 404.
       try {
         if (req.method.toUpperCase() !== "GET") return errorResponse(404, "not found");
         const seg = req.path.slice("/api/".length).split("/").map(decodeURIComponent);

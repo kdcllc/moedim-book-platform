@@ -1,6 +1,7 @@
 // Typed fetch client for the wizard API (see docs/family-book/ux-api.md).
 import type {
   ApiError,
+  CatalogListView,
   EstimateView,
   OrderView,
   PersonInput,
@@ -82,7 +83,13 @@ export function createApiClient({ baseUrl = "/api", fetch = globalThis.fetch }: 
   }
 
   return {
-    createOrder: (): Promise<OrderView> => json<OrderView>(`${baseUrl}/orders`, "POST", { consent: true, adult: true }),
+    getCatalog: (): Promise<CatalogListView> => json<CatalogListView>(`${baseUrl}/catalog`, "GET"),
+    createOrder: (baseBook?: string): Promise<OrderView> =>
+      json<OrderView>(`${baseUrl}/orders`, "POST", {
+        consent: true,
+        adult: true,
+        ...(baseBook ? { baseBook } : {}),
+      }),
     getOrder: (orderId: string): Promise<OrderView> => json<OrderView>(orderPath(orderId), "GET"),
     putFamily: (
       orderId: string,

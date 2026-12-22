@@ -22,6 +22,7 @@ import { orderPaths } from "../family/order.mjs";
 const SCRIPT = "scripts/family/book.mjs";
 const ESTIMATE_TIMEOUT_MS = 60_000;
 
+// The base book travels in family-test/<id>/family.json (baseBook); the pipeline reads it there.
 /** The exact argument list (after the node executable) for one run or dry run. */
 export function buildArgs(orderId, { until, redo, capUsd, dryRun = false } = {}) {
   return [

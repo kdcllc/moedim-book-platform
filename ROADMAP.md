@@ -8,8 +8,8 @@ re-checked, so check them in the Azure pricing calculator before a decision rest
 ## Phases
 
 1. **MVP-platform.** The Hanukkah book and the family-book add-on run as a free friends-and-family site.
-   This repository holds the code, Terraform and workflows. Next step inside this phase: the book as one of
-   several (a catalog and a library page), without breaking existing share links, `/?order=` and `/?share=`
+   This repository holds the code, Terraform and workflows. The book as one of several (a catalog and a
+   library page) shipped in version 1.4.0, without breaking existing share links, `/?order=` and `/?share=`
    routes or the installed PWA's offline caches.
 2. **Purim book.** A second foundation book with its own story, a shared style bible and optional framing
    characters. Whether the family-book personalization extends to Purim is an open question.
@@ -43,7 +43,8 @@ The brief was checked against the code on 2026-12-08. Seven things differ from, 
    historical characters. The series design shrinks to a shared style bible plus optional framing characters.
 6. **`book.json` is hard-wired.** The reader, the validator, the service worker cache names, the PDF build and
    the family pipeline all assume `public/book/book.json`. Multi-book work touches all of them, and a family
-   book must name which base book it personalizes.
+   book must name which base book it personalizes. Resolved in 1.4.0: path resolvers (`scripts/book-paths.mjs`,
+   `src/books.ts`) give each book its files, and an order names its `baseBook`.
 7. **Log Analytics daily cap.** Log Analytics is pay-per-GB. The cap is set in Terraform at 0.15 GB a day
    (`resources/observability/envs/dev.tfvars`); applied on 2026-12-13.
 

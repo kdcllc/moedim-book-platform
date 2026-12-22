@@ -3,8 +3,10 @@
 // version as the app (the version names the offline caches; see README "Version and cache reset").
 // `npm version …` runs this automatically (the "version" script in package.json).
 //
-// Usage: node scripts/sync-book-version.mjs [package.json] [book.json]
+// Usage: node scripts/sync-book-version.mjs [package.json] [book.json]   (one explicit book file)
+//        node scripts/sync-book-version.mjs [--book <id>]                 (every book, or just that one)
 import { readFileSync, writeFileSync } from "node:fs";
+import { bookPaths, checkBookId, listBooks } from "./book-paths.mjs";
 
 /** Returns the book object with `version` set, keeping "version" right after title/subtitle. */
 export function withVersion(book, version) {
@@ -33,8 +35,21 @@ export function syncBookVersion(packagePath = "package.json", bookPath = "public
 
 if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) {
   try {
-    const { version, changed } = syncBookVersion(process.argv[2], process.argv[3]);
-    console.log(changed ? `book.json version set to ${version}` : `book.json already at version ${version}`);
+    const args = process.argv.slice(2);
+    const at = args.indexOf("--book");
+    if (args.length === 0 || at !== -1) {
+      // No file arguments: sync the books of the catalog (`npm version` runs it this way).
+      const root = ".";
+      const ids = at === -1 ? listBooks(root) : [checkBookId(args[at + 1])];
+      for (const id of ids) {
+        const { version, changed } = syncBookVersion("package.json", bookPaths(root, id).bookFile);
+        const tag = id === "hanukkah" ? "book.json" : `${id} book.json`;
+        console.log(changed ? `${tag} version set to ${version}` : `${tag} already at version ${version}`);
+      }
+    } else {
+      const { version, changed } = syncBookVersion(args[0], args[1]);
+      console.log(changed ? `book.json version set to ${version}` : `book.json already at version ${version}`);
+    }
   } catch (e) {
     console.error(e instanceof Error ? e.message : e);
     process.exit(1);

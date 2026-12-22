@@ -58,3 +58,16 @@ describe("shareTokenFrom", () => {
     expect(orderIdFrom(q)).toBe("levi-2026");
   });
 });
+
+describe("source order", () => {
+  it("catalog ids are ignored next to order or share, and the foundation URL stays", async () => {
+    const { readBookParam } = await import("../../src/books");
+    expect(readBookParam("")).toBe("hanukkah");
+    expect(readBookParam("?book=sample")).toBe("sample");
+    expect(readBookParam("?book=BAD!")).toBeNull();
+    // the reader only reads ?book= when neither "order" nor "share" is present; both parsers stay as they were
+    expect(orderIdFrom("?order=levi-2026&book=sample")).toBe("levi-2026");
+    expect(shareTokenFrom(`?share=${"a".repeat(40)}&book=sample`)).toBe("a".repeat(40));
+    expect(BOOK_URL).toBe("/book/book.json");
+  });
+});

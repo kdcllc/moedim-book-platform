@@ -24,6 +24,18 @@ const orderMod = (await import("../../scripts/family/order.mjs")) as Record<stri
 // @ts-expect-error plain .mjs script, no type declarations
 const serverMod = (await import("../../scripts/create-api/server.mjs")) as Record<string, any>;
 
+// @ts-expect-error plain .mjs script, no type declarations
+const bookPathsMod = (await import("../../scripts/book-paths.mjs")) as Record<"DEFAULT_BOOK_ID", string> &
+  Record<"BOOK_ID", RegExp>;
+
+describe("book catalog constants match the Node resolver", () => {
+  it("DEFAULT_BOOK_ID and BOOK_ID equal scripts/book-paths.mjs", () => {
+    expect(types.DEFAULT_BOOK_ID).toBe("hanukkah");
+    expect(types.DEFAULT_BOOK_ID).toBe(bookPathsMod.DEFAULT_BOOK_ID);
+    expect(types.BOOK_ID.source).toBe(bookPathsMod.BOOK_ID.source);
+  });
+});
+
 describe("wizard constants match the pipeline", () => {
   it("ROLES and AGE_GROUPS equal order.mjs", () => {
     expect([...types.ROLES]).toEqual(orderMod.ROLES);
@@ -348,6 +360,7 @@ describe("run progress helpers (stage, counts, time, live pictures)", () => {
     readerUrl: null,
     pdfUrl: null,
     share: null,
+    baseBook: "hanukkah",
     ...rest,
   });
   const page = (

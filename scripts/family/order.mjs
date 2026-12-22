@@ -8,6 +8,7 @@
 
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { extname, join, resolve } from "node:path";
+import { DEFAULT_BOOK_ID } from "../book-paths.mjs";
 
 export const ROLES = ["abba", "ima", "savta", "saba", "child"];
 export const ROLE_LABELS = {
@@ -23,7 +24,7 @@ export const MODES = ["reference", "described"];
 const PERSON_ID = /^[a-z][a-z0-9-]{0,23}$/;
 const ORDER_ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
-const TOP_KEYS = ["consent", "people", "titleLine", "dedication", "orderId"];
+const TOP_KEYS = ["consent", "people", "titleLine", "dedication", "orderId", "baseBook"];
 const PERSON_KEYS = ["id", "name", "role", "ageGroup", "mode"];
 
 /** True for the three child-* age groups and teen. */
@@ -38,7 +39,12 @@ export function validateFamily(value) {
   const problems = [];
   if (!isObject(value)) return { ok: false, problems: ["family.json: must be a JSON object"] };
   for (const k of Object.keys(value))
-    if (!TOP_KEYS.includes(k)) problems.push(`${k}: unknown key (allowed: ${TOP_KEYS.join(", ")})`);
+    if (!TOP_KEYS.includes(k)) {
+      // baseBook is optional and not named in the legacy allowed list; catch a misspelled form of it
+      if (k.replace(/[_-]/g, "").toLowerCase() === "basebook")
+        problems.push(`${k}: unknown key (did you mean baseBook?)`);
+      else problems.push(`${k}: unknown key (allowed: ${TOP_KEYS.filter((t) => t !== "baseBook").join(", ")})`);
+    }
   if (value.consent !== true)
     problems.push("consent: must be exactly true (the family agrees to its photos being used for the book)");
   if (value.titleLine !== undefined && (typeof value.titleLine !== "string" || value.titleLine.length > 80))
@@ -396,7 +402,12 @@ export function buildOrderBook(foundation, personalization, replaced = {}) {
 
 /** The order book's personalization block. Never holds photo paths or appearance text. */
 export function makePersonalization({ orderId, foundation, family, plan, modes = {}, createdAt }) {
-  const out = { orderId, foundationVersion: foundation.version, createdAt };
+  const out = {
+    orderId,
+    baseBook: family.baseBook ?? DEFAULT_BOOK_ID,
+    foundationVersion: foundation.version,
+    createdAt,
+  };
   if (family.titleLine) out.titleLine = family.titleLine;
   if (family.dedication) out.dedication = family.dedication;
   out.people = family.people.map((p) => ({

@@ -31,7 +31,7 @@ tier.
 | 3 | `key-vaults` | Key Vault, roles `Key Vault Secrets User` (API) and `Key Vault Secrets Officer` (deploying principal) |
 | 3 | `container-registry` | ACR Basic, roles `AcrPull` (API) and `AcrPush` (deploying principal) |
 | 3 | `storage` | data account (7-day soft delete) and Durable account, both with prevent_destroy, the four storage roles of the API |
-| 3 | `databases` | Cosmos DB serverless (keys off, continuous 7-day backup, prevent_destroy), database and containers `orders`, `costs`, `audit`, `accounts`, `settings`, `support`, `codes`, `sessions` (the last two with TTL on, `default_ttl = -1`, so each item's own `ttl` removes it), data role of the API |
+| 3 | `databases` | Cosmos DB serverless (keys off, continuous 7-day backup, prevent_destroy), database and containers `orders`, `costs`, `audit`, `accounts`, `settings`, `support`, `catalog`, `codes`, `sessions` (the last two with TTL on, `default_ttl = -1`, so each item's own `ttl` removes it), data role of the API |
 | 3 | `communication` | the `noreply` sender username on the reused email domain `moedim.dev`, and the API identity's assignment of the custom role "ACS Email Sender" (created by hand, setup step 3) on the existing Communication Service |
 | 4 | `container-apps` | Container Apps environment, the API Container App (`container_app_url`) |
 | 5 | `static-web-apps` | dev Static Web App and its linked backend |
@@ -198,6 +198,11 @@ Set `ADMIN_OWNER` before running `deploy-dev` (setup step 5).
 
 Rollout note (support messaging): the same order applies to the new `support` container; apply `terraform-databases` (or
 `terraform-dev-all`) before `deploy-dev`. Optionally set the repository variable `SITE_URL` first (setup step 5).
+
+Rollout note (book catalog): the same order applies to the new `catalog` container. Apply `terraform-databases` (or
+`terraform-dev-all`) through the GitHub workflow behind the `dev` environment. Then, signed in with Azure CLI, run
+`STORE=azure COSMOS_ENDPOINT=<endpoint> npm run catalog:seed -- --dry-run`, and, if it looks right, the same command
+without `--dry-run`. Until the seed has run, `GET /api/catalog` serves the built-in Hanukkah entry.
 
 Rollout note (own sign-in): the same order applies to the new `codes` and `sessions` containers; the full steps are in
 [Switching to own sign-in](#switching-to-own-sign-in).
