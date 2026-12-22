@@ -1,77 +1,107 @@
 {
-  "version": 2,
   "skills": {
     "agent-kit": {
-      "source": "kdcllc/skills",
-      "commit": "3daedf981b2212a5318d9970c77acd942fbfb94a",
-      "sourceType": "github",
+      "commit": "44ebfa4273a40aa76e5fc18b869c5930ad04fb8c",
+      "computedHash": "71356c91babc7208e917f106474485a3cbf2c872c941fc4dfe6f17ae434640ae",
       "skillPath": "skills/agent-kit/SKILL.md",
-      "computedHash": "6bd5b0b9a031f8aab34b91518c544cb3a45216c6596535adca891300d30c0847"
+      "source": "kdcllc/skills",
+      "sourceType": "github"
     },
     "browser-use": {
-      "source": "browser-use/browser-use",
       "commit": "4b5b1b0aa0ab45a1d6a2a31984d37d3e748c0134",
-      "sourceType": "github",
+      "computedHash": "a0ff9f179f814a49b2f28a3985c1192dcfcc9eda6d4e7def4f7b9a7f7e20418f",
       "skillPath": "skills/browser-use/SKILL.md",
-      "computedHash": "a0ff9f179f814a49b2f28a3985c1192dcfcc9eda6d4e7def4f7b9a7f7e20418f"
+      "source": "browser-use/browser-use",
+      "sourceType": "github"
     },
     "orchestration-advisor": {
-      "source": "kdcllc/skills",
-      "sourceType": "github",
+      "computedHash": "14902e925c8f6c8268832b95687222f1017bace9628609ed90f09ad57c2bd077",
       "skillPath": "skills/orchestration-advisor/SKILL.md",
-      "computedHash": "14902e925c8f6c8268832b95687222f1017bace9628609ed90f09ad57c2bd077"
+      "source": "kdcllc/skills",
+      "sourceType": "github"
+    },
+    "playwright-best-practices": {
+      "commit": "0b75b5835a87de1fdd202ba965f3bc5a27738fdf",
+      "computedHash": "111e9d3e9d63dea34814120fb6583c0b28ee45371662801d8e8d8bdf4b05dcb0",
+      "skillPath": "playwright-best-practices/SKILL.md",
+      "source": "currents-dev/playwright-best-practices-skill",
+      "sourceType": "github"
+    },
+    "playwright-cli": {
+      "commit": "e21cc1fbaaff0f57dedc4e1a07f174978f729403",
+      "computedHash": "96f6387ae279535deef88f8cb397c60b5bc4a3902c7f987e1b44920f746cd277",
+      "skillPath": "skills/playwright-cli/SKILL.md",
+      "source": "microsoft/playwright-cli",
+      "sourceType": "github"
     },
     "pwa-development": {
-      "source": "alinaqi/maggy",
-      "sourceType": "github",
+      "computedHash": "dfff1cfb9ced1ba365ac56c65d52eac9aed14783674e76374da3751d6ac8c251",
       "skillPath": "skills/pwa-development/SKILL.md",
-      "computedHash": "dfff1cfb9ced1ba365ac56c65d52eac9aed14783674e76374da3751d6ac8c251"
+      "source": "alinaqi/maggy",
+      "sourceType": "github"
     },
     "terraform-azure": {
-      "source": "kdcllc/skills",
       "commit": "9c83939650a50ab3473c270cf1067ebcd161dc7e",
-      "sourceType": "github",
+      "computedHash": "3a011774d1ef95e6bcdc5ed62f1b0af22dac9149ce7084542506211ca0bbf7f6",
       "skillPath": "skills/terraform-azure/SKILL.md",
-      "computedHash": "3a011774d1ef95e6bcdc5ed62f1b0af22dac9149ce7084542506211ca0bbf7f6"
+      "source": "kdcllc/skills",
+      "sourceType": "github"
     },
     "terraform-azure-modules": {
-      "source": "kdcllc/skills",
       "commit": "9c83939650a50ab3473c270cf1067ebcd161dc7e",
-      "sourceType": "github",
+      "computedHash": "202c3bd9bc46e84f082ff6b425c1f8d98c2609d90d4ad6971a850d2933e0a429",
       "skillPath": "skills/terraform-azure-modules/SKILL.md",
-      "computedHash": "202c3bd9bc46e84f082ff6b425c1f8d98c2609d90d4ad6971a850d2933e0a429"
+      "source": "kdcllc/skills",
+      "sourceType": "github"
     },
     "terraform-azure-pipelines": {
-      "source": "kdcllc/skills",
       "commit": "9c83939650a50ab3473c270cf1067ebcd161dc7e",
-      "sourceType": "github",
+      "computedHash": "4cfa0cc5399b38c77a510a10ddace142ceaec171f3b64242d5bb96a37db56c85",
       "skillPath": "skills/terraform-azure-pipelines/SKILL.md",
-      "computedHash": "4cfa0cc5399b38c77a510a10ddace142ceaec171f3b64242d5bb96a37db56c85"
+      "source": "kdcllc/skills",
+      "sourceType": "github"
     },
     "terraform-azure-upgrade": {
-      "source": "kdcllc/skills",
       "commit": "9c83939650a50ab3473c270cf1067ebcd161dc7e",
-      "sourceType": "github",
+      "computedHash": "758219ad1bb2b9763514853d3a6459ad6a7e3384ae1f6f7cda97ad55df3332c7",
       "skillPath": "skills/terraform-azure-upgrade/SKILL.md",
-      "computedHash": "758219ad1bb2b9763514853d3a6459ad6a7e3384ae1f6f7cda97ad55df3332c7"
+      "source": "kdcllc/skills",
+      "sourceType": "github"
+    },
+    "terraform-style-guide": {
+      "commit": "5e30fa5c867ba6777c37e4206babfd08049c396f",
+      "computedHash": "39a686ad7d71d99e5fbead0a5cbd666c096af8d38d152f7597eb314e5b2b622c",
+      "skillPath": "plugins/terraform/skills/terraform-style-guide/SKILL.md",
+      "source": "hashicorp/agent-skills",
+      "sourceType": "github"
     },
     "typescript-advanced-types": {
-      "source": "wshobson/agents",
-      "sourceType": "github",
+      "commit": "9b7e23a38c2224c4e5d04bcda73b690a529f9e97",
+      "computedHash": "4ec5abb7c8d48abd6dfea0c4acd9816b5e114ac4c8da9be0fdac68bed92e9abf",
       "skillPath": "plugins/javascript-typescript/skills/typescript-advanced-types/SKILL.md",
-      "computedHash": "34c5b3863fde1fc85981ac583ecaf0140471b374d0b7002ac5bc0bea2cf38b24"
+      "source": "wshobson/agents",
+      "sourceType": "github"
     },
     "ui-ux-pro-max": {
-      "source": "nextlevelbuilder/ui-ux-pro-max-skill",
-      "sourceType": "github",
+      "computedHash": "9700c4f6c9460810a4158f3a6d3238d8ee58bc682e0aa7190c2c333cf6c666b1",
       "skillPath": ".claude/skills/ui-ux-pro-max/SKILL.md",
-      "computedHash": "9700c4f6c9460810a4158f3a6d3238d8ee58bc682e0aa7190c2c333cf6c666b1"
+      "source": "nextlevelbuilder/ui-ux-pro-max-skill",
+      "sourceType": "github"
+    },
+    "vitest": {
+      "commit": "33347c73b1227a4e15ee653fc4d617ac2e820b86",
+      "computedHash": "bd95e41d66d76da9008893c9bc48c30f0a68f352cd2b00017767f5e4c129501d",
+      "skillPath": "skills/vitest/SKILL.md",
+      "source": "antfu/skills",
+      "sourceType": "github"
     },
     "web-design-guidelines": {
-      "source": "vercel-labs/agent-skills",
-      "sourceType": "github",
+      "commit": "18e8440f8e9eebe072fe1617bf19af957e942a97",
+      "computedHash": "5994e4cfd86144903d2ba750f862b9e36af15e3297aac983679e347b99f6cb71",
       "skillPath": "skills/web-design-guidelines/SKILL.md",
-      "computedHash": "4f68ae07187fb0d1fb78c88b503d089da4cf5a9d9625d1f2e425b1590bf96d92"
+      "source": "vercel-labs/agent-skills",
+      "sourceType": "github"
     }
-  }
+  },
+  "version": 2
 }

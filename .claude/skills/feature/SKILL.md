@@ -41,7 +41,7 @@ Rewrite `_memory/work/goals/[goal]/progress.md` from `templates/progress.md` per
 
 ## Phase 1 — Alignment (no files)
 
-Ask 5–20 MCQs: problem, layer (Book content (public/book/book.json: story, glossary, cast, prompts) → Art (public/images, public/coloring via generate-images + scripts/generate-images.sh) → Reader app (src/*.ts, src/styles.css, index.html) → PWA shell & deploy (public/sw.js, manifest.webmanifest, staticwebapp.config.json, .github/workflows)), surfaces, auth, errors, interface,
+Ask 5–20 MCQs: problem, layer (Book content (story/, public/book/book.json: story, glossary, cast, prompts; scripts/build-book.mjs, write-prompts.mjs, validate-book.mjs) → Art (art/, public/images, public/coloring via generate-images + scripts/generate-images.sh, art-copies.mjs, check-lampstand.mjs) → Reader app (src/*.ts, src/styles.css, index.html) → Family-book pipeline and print PDF (scripts/family/, prompts/family/, scripts/pdf/) → Family-book wizard and local API (src/create/, src/admin/, create.html, admin.html, sign-in pages, scripts/create-api/) → Hosted API (api/: Azure Functions v4, api/mock-foundry) → PWA shell & deploy (public/sw.js, manifest.webmanifest, staticwebapp.config.json, .github/workflows) → Infra (modules/, resources/<domain>/, Terraform workflows; plan only, never applied without the owner)), surfaces, auth, errors, interface,
 patterns, priority; Phase 6 default **no** (yes when user-facing docs change), Phase 7 default yes. "My
 Understanding" + **wait for explicit confirmation** before Phase 2. Record Phase 6/7, `ladder:` (default `escalate`), `qa:` in
 `goal.md` `phases:`.
@@ -60,7 +60,7 @@ once `_memory/work/goals/<goal>/` exists.
 Create `_memory/work/goals/[goal-name]/` containing:
 - `goal.md` from `templates/goal.md` (Phase 1 Q&A + `phases:` block)
 - One `NN-task-name.md` per task from `templates/task.md`, in dependency order along
-  Book content (public/book/book.json: story, glossary, cast, prompts) → Art (public/images, public/coloring via generate-images + scripts/generate-images.sh) → Reader app (src/*.ts, src/styles.css, index.html) → PWA shell & deploy (public/sw.js, manifest.webmanifest, staticwebapp.config.json, .github/workflows), then a final test task.
+  Book content (story/, public/book/book.json: story, glossary, cast, prompts; scripts/build-book.mjs, write-prompts.mjs, validate-book.mjs) → Art (art/, public/images, public/coloring via generate-images + scripts/generate-images.sh, art-copies.mjs, check-lampstand.mjs) → Reader app (src/*.ts, src/styles.css, index.html) → Family-book pipeline and print PDF (scripts/family/, prompts/family/, scripts/pdf/) → Family-book wizard and local API (src/create/, src/admin/, create.html, admin.html, sign-in pages, scripts/create-api/) → Hosted API (api/: Azure Functions v4, api/mock-foundry) → PWA shell & deploy (public/sw.js, manifest.webmanifest, staticwebapp.config.json, .github/workflows) → Infra (modules/, resources/<domain>/, Terraform workflows; plan only, never applied without the owner), then a final test task.
 
 Every task file carries the ownership contract (see
 `templates/task.md`), `## Acceptance Criteria` (criterion +
@@ -77,8 +77,12 @@ Decision gate: multiple approaches → present tradeoffs and **wait**.
 |---------------|--------|---------------------|
 | Book content | `add-page` | none |
 | Art | `generate-images` | none |
-| Reader app | `web-design-guidelines`, `ui-ux-pro-max`, `typescript-advanced-types` | none |
-| PWA shell & deploy | `pwa-development` | none |
+| Reader app | `web-design-guidelines`, `typescript-advanced-types`, `vitest`, `playwright-best-practices` | none |
+| Family-book pipeline and print PDF | `typescript-advanced-types`, `vitest` | none |
+| Family-book wizard and local API | `family-book-wizard`, `web-design-guidelines`, `typescript-advanced-types`, `vitest`, `playwright-best-practices`, `playwright-cli` | none |
+| Hosted API | `family-book-wizard`, `typescript-advanced-types`, `vitest` | none |
+| PWA shell & deploy | `playwright-best-practices` | none |
+| Infra | `terraform-azure`, `terraform-azure-modules`, `terraform-azure-pipelines`, `terraform-style-guide` | none |
 
 Plus the ground-truth doc (README.md) for any content or art task.
 
@@ -138,20 +142,19 @@ Read `.claude/skills/align-docs/SKILL.md` and execute. Docs-only — never code;
 
 Read `.claude/skills/ship-pr/SKILL.md`: draft PR, **wait for approval**, push if needed; report URL. Skip on default branch (say so) or user decline.
 
-## Orchestration log (append-only spawn ledger)
+## Orchestration log (append-only)
 
 `_memory/work/goals/[goal]/orchestration-log.md` ONLY via `_kit/log-spawn.sh` (Win:
-`_kit\log-spawn.cmd`; Git for Windows — ORCHESTRATION.md). **Before** spawn: full package at
-`_memory/work/goals/[goal]/spawns/NN-context.md` (NN = next free number), then `_kit/log-spawn.sh spawn --goal [goal] --agent [agent] --phase "…" --model-requested [id] --context [that file] [--writes --why --expect]` (measures `context_chars`).
-**After**: verbatim report at `spawns/NN-report.md`, then `_kit/log-spawn.sh outcome --goal [goal] --spawn NN --report [that file] --verdict "…" --model-reported "…"` (`model_check`,
-`report_chars`, `io_est_tokens`, `work_est_tokens`; `n/a` → flag evaluator). Roles
+`_kit\log-spawn.cmd`; Git for Windows — ORCHESTRATION.md). **Before** spawn: package at
+`_memory/work/goals/[goal]/spawns/NN-context.md` (NN = next free), then `_kit/log-spawn.sh spawn --goal [goal] --agent [agent] --phase "…" --model-requested [id] --context [that file] [--writes --why --expect]` (measures `context_chars`).
+**After**: verbatim report at `spawns/NN-report.md`, then `_kit/log-spawn.sh outcome --goal [goal] --spawn NN --report [that file] --verdict "…" --model-reported "…"` (`model_check`, `report_chars`, `*_est_tokens`; `n/a` → flag evaluator). Roles
 (`evaluator`, `qa-evaluator`, `diagnostician`): re-spawn once on `MISMATCH`; second → escalate.
 Workers: log+continue. `unverified`: log only. Phase/ladder (**rung name**)/guard trips/skips: `_kit/log-spawn.sh note --goal [goal] --text "…"`.
-No placeholder lines ("TBD"). Append-only — rejections/respawns are new entries.
+No placeholder lines ("TBD"). Append-only; rejections/respawns are new entries.
 
 ## Context packages
 
-Every launch (= the `spawns/NN-context.md` file) uses this structure:
+Each launch (`spawns/NN-context.md`) uses:
 
 ```
 You are the [subagent-name] subagent. Read: .claude/agents/[subagent-name].md
@@ -174,7 +177,13 @@ CURRENT_DATETIME: [literal ISO timestamp — never guess dates]
 [the task's `writes` block copied verbatim — the ONLY paths this subagent may create or modify]
 
 ## Model
-requested: [resolved ID from the model map for this agent's tier] · tier: [fast|light|frontier] · rotation: [cycle N or n/a]
+requested: [model-map ID for this agent's tier] · tier: [fast|light|frontier] · rotation: [cycle N or n/a]
+
+## Budget
+[per .claude/skills/dispatch-budget/SKILL.md]
+
+## Context contract
+[cap, path:line refs, ≤ 2 KB return]
 
 ## Rules
 [must-do / must-not-do constraints for this task]
@@ -185,7 +194,7 @@ requested: [resolved ID from the model map for this agent's tier] · tier: [fast
 
 ## Report integrity
 
-Verbatim report at `spawns/NN-report.md` — never edit; log references it. Paraphrase only in summary. Repository safety: ORCHESTRATION.md § Repository safety (backup; post-spawn HEAD/config/fence check).
+Never edit `spawns/NN-report.md`; log references it. Paraphrase only in summary. ORCHESTRATION.md § Repository safety (backup; post-spawn HEAD/config/fence check).
 
 ## Escalation format
 

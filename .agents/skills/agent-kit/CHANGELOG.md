@@ -6,6 +6,60 @@ The kit version is `metadata.version` in [SKILL.md](SKILL.md); the emitter write
 
 ## [Unreleased]
 
+## [2.7.2] - 2026-12-17
+
+### Fixed
+
+- **`memory.sh check` validates every record in one batch** — it now makes a fixed number of process launches per run (plus one `git show` per staged file with `--staged`) instead of about 40 per record. A full-store check took tens of minutes on hosts where starting a process is slow, such as Windows Git Bash with real-time antivirus. Output, failure reasons and exit codes are unchanged. A record containing a NUL byte cannot hide other records' results, because the batch greps read binary files as text.
+
+## [2.7.1] - 2026-12-17
+
+### Fixed
+
+- The README now has a `## Use it` section with usage walkthroughs: install the kit, build a feature with /feature, resume a goal, upgrade.
+
+## [2.7.0] - 2026-12-16
+
+### Added
+
+- **Split evaluator and diagnostician** — their long procedures (task-criteria: `arbitration-mode`, `calibration-exemplars`, `diagnostician-routing`; goal-criteria: `consumer-trace-mode`, `searches-to-re-run`, `final-audit-mode`) now live in criteria-skill `reference/` files. The agent templates pull them in with an emit-time `<!-- INCLUDE ... -->` marker: `full` (and Codex, always) inlines the procedure text, `thin` emits a pointer line so the agent reads the file on demand. `qa-evaluator` is unchanged.
+- **`_kit/budget-stats.sh`** (plus a `.cmd` launcher, emitted to every install) — reads the orchestration logs and prints per-tier context and work-estimate percentiles with suggested context caps and token budgets.
+- **Eval runner `--answers FILE`** — `tests/agent-kit/evals/run.sh` accepts an answers file, so an eval can run the kit with a chosen `scaffold` setting.
+- **Thin frontier eval** — a paired eval of frontier `full` against frontier `thin` is recorded in `reference/freehand.md` § Thin frontier eval (2.7.0): full passed 11/12 runs at $22.58, thin passed 12/12 at $25.33.
+
+### Changed
+
+- **`scaffold` is real** — the `scaffold` answers key now selects between inlined procedures and pointer lines for the evaluator and diagnostician. The frontier default is `full` for every tier: thin cost more in the paired eval, so it ships as an opt-in (`scaffold.frontier: thin`). Emit no longer warns when `frontier` is `full`; other values still exit 3.
+- **Resume and delta packages** — a resumed or delta context package carries `## Budget` and `## Context contract` like a fresh one (dispatch-budget skill and the feature references). `log-spawn.sh` is unchanged.
+- **Re-derived budgets** — from this repository's orchestration logs: the frontier context cap moves 12000 to 6000 bytes and the light context cap 10000 to 15000 (clamped to 1.5x of the old value). Token budgets and the fast tier are unchanged because each has fewer than 20 samples. Derivation and the FreeHand source ([arXiv 2612.02442v2](https://arxiv.org/abs/2612.02442v2), [github.com/microsoft/FreeHand](https://github.com/microsoft/FreeHand)) are in `reference/freehand.md`.
+
+### Upgrade notes
+
+- Re-run `/agent-kit` (or re-emit) to pick up the new reference files, the INCLUDE marker and `_kit/budget-stats.sh`.
+- Installs that set no `scaffold` now get frontier `full`; 2.6.0 defaulted to `thin`. Set `scaffold.frontier: thin` in the answers to opt in.
+- The default context caps changed as above (frontier 6000, light 15000).
+- Installs set up with 2.6.0's `/agent-kit` likely carry `scaffold.frontier: thin` from its answers template. On upgrade they now get the short thin prompts, and emit prints `warning: scaffold.frontier is thin from a 2.6.x install; ...`. Check `answers.scaffold` in `orchestration-kit.manifest.json` and set `full` or remove `scaffold` to keep the full prompts. In the paired eval thin passed all 12 runs (full 11/12) but cost about 12% more ($25.33 against $22.58), so the effect is on cost, not correctness (`reference/freehand.md` § Thin frontier eval).
+
+## [2.6.0] - 2026-12-14
+
+### Added
+
+- **Dispatch budgets (`dispatch-budget` skill)** — a new emitted skill that tells the orchestrator how to size each spawn: every context package gets a `## Budget` section (`tokens`, `context_cap`, `usd`, `wall_clock`, `remaining_story_budget`) and a `## Context contract` section (the inputs the worker reads and the outputs it returns). Cheaper tiers get fuller scaffolding, frontier tiers get thinner prompts. The orchestration doc and the feature skill point at it, and the model map gains a § Dispatch budgets table with the per-tier defaults.
+- **`scaffold` answers key** — optional object `{frontier, light, fast}` whose values are `thin` or `full`; defaults are thin, full, full. Any other value exits 3, and setting `frontier` to `full` emits a warning. Installs that do not set it need no change.
+- **log-spawn budget flags** — `log-spawn.sh spawn` accepts `--budget-tokens N` and `--context-cap B`. When either is given, the spawn entry gets a `- budget:` line (`budget_tokens`, `context_cap`, `over_cap`, `contract`), and the outcome entry gets `over_budget` (only when the spawn had a numeric `--budget-tokens`). A non-numeric flag value exits 2. Entries written without the flags are byte-identical to before.
+- **log-spawn warnings** — on stderr, never blocking: `CONTRACT-MISSING` fires on every spawn whose context package lacks a `## Budget` or `## Context contract` section (with or without the new flags), and `CONTEXT-OVER-CAP` fires when the package exceeds `--context-cap`.
+- **FreeHand reference** — `reference/freehand.md` records what agent-kit took from the FreeHand paper ([arXiv 2612.02442v2](https://arxiv.org/abs/2612.02442v2)) and project ([github.com/microsoft/FreeHand](https://github.com/microsoft/FreeHand)), what it left, and how the budget defaults were derived. The harness matrix gains a FreeHand row.
+
+### Changed
+
+- **Terminal agent** — when the prompt names an expected duration, the terminal sets its tool timeout to cover it and waits in a single call; it never polls or adds sleep loops, runs a caller-given detached form exactly and never detaches on its own. It keeps the `Result` at most 2 KB and writes longer output to a log returned as a path; when a goal is named and no log location is given, logs go under `_memory/work/goals/<goal>/evidence/`.
+- **Evidence-collector hand-off** — the report lists at most one line per surface (status and path) and never pastes artifact contents; the orchestrator passes only `qa/index.md` to `qa-evaluator`, which opens artifacts by path.
+
+### Upgrade notes
+
+- Re-run `/agent-kit` (or re-emit) to pick up the new skill and template changes. No answers change is needed: the `scaffold` key is optional and the defaults apply when it is absent.
+- Existing `orchestration-log.md` entries are unaffected. The new log-spawn checks only warn; they never block a spawn.
+
 ## [2.5.0] - 2026-12-10
 
 ### Added
