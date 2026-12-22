@@ -31,7 +31,7 @@ One domain per stack. Workload values: `organization_name = famb`, `resource = f
 The subscription id above is the pack's all-zero placeholder; the real one comes from the CI login. No key, secret,
 tenant, object id or email is stored here.
 
-- Catalog row: `databases` (pack row, tier 3). Cosmos DB serverless, local (key) authentication OFF, database `familybook` with containers `orders`, `costs`, `audit`, `accounts` (partition key `/id`), `settings` (partition key `/id`) and `support` (partition key `/id`).
+- Catalog row: `databases` (pack row, tier 3). Cosmos DB serverless, local (key) authentication OFF, database `familybook` with containers `orders`, `costs`, `audit`, `accounts` (partition key `/id`), `settings` (partition key `/id`), `support` (partition key `/id`) and `catalog` (partition key `/id`).
 - The Cosmos DB built-in data role of the API identity is assigned here. **Deviation:** role assignments live in the stack that owns their scope.
 - Names come from `modules/naming` (one formula for every stack); globally unique names add a `-<sfx>` suffix and storage/registry names drop hyphens, a departure from the pack's single pattern forced by Azure rules.
 - **Deviation:** every module keeps the pack's own `provider "azurerm" { features {} }` block, so module resources do not inherit this stack's provider settings and module calls cannot use `count`, `for_each` or `depends_on`; modules are ordered through references only (see resources/README.md, Deviations).

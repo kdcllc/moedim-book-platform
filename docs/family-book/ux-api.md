@@ -28,9 +28,10 @@ Besides the statuses listed per route:
 ## Routes
 
 1. `POST /api/orders`
-   - Body: `{ consent: true, adult: true }`
-   - Success: 201 `OrderView`
-   - Errors: 400 if either is not `true`.
+   - Body: `{ consent: true, adult: true, baseBook?: string }`; `baseBook` defaults to `"hanukkah"` (see "Catalog").
+   - Success: 201 `OrderView` (`OrderView.baseBook` is the chosen book id).
+   - Errors: 400 if either is not `true`; 400 `this book cannot be personalized` unless `baseBook` is a published,
+     personalizable entry of `GET /api/catalog`'s list.
 2. `GET /api/orders/:id`
    - Success: 200 `OrderView`
    - Errors: 404 unknown.
@@ -121,6 +122,33 @@ Reader rule: `/?share=<token>` loads `/api/share/<token>/book/book.json`. In tha
 Limits: share links work only where `/api` exists (the local dev API and the hosted dev site). A production build
 without the API shows the "link does not work" notice. The token travels in the URL path, so browser history, chat
 previews and platform request logs may record it; replacing or revoking the link is the remedy.
+
+## Catalog
+
+The catalog lists the books the reader offers. Types are in `src/create/api-types.ts` (`Catalog*`, `AdminCatalog*`).
+A book id matches `BOOK_ID` (`/^[a-z0-9][a-z0-9-]{0,39}$/`). `hanukkah` (`DEFAULT_BOOK_ID`) has `bundle.bookUrl`
+`/book/book.json`; any other id has `/books/<id>/book.json`. Limits: title `CATALOG_TITLE_MAX` 120, subtitle
+`CATALOG_SUBTITLE_MAX` 200, ages `CATALOG_AGES_MAX` 40, `sortOrder` an integer 0 to `CATALOG_SORT_MAX` 9999,
+`version` matches `CATALOG_VERSION` (`x.y.z`), `language` matches `CATALOG_LANGUAGE`, status one of `draft`,
+`published`, `hidden`, at most `CATALOG_MAX_ENTRIES` 200 entries. `coverImage` is at most 300 characters. Text fields
+may not hold control characters.
+
+- `GET /api/catalog`: no sign-in. Published entries only, sorted by `sortOrder` then `title` (compared by code point). 200 `CatalogListView`.
+  The built-in Hanukkah entry is listed whenever the store has no `hanukkah` record; a stored `hanukkah` record wins.
+  `source` is `"built-in"` when the store has no entries or the read fails, else `"database"`.
+- `GET /api/admin/catalog`: all statuses. 200 `AdminCatalogListView`.
+- `PUT /api/admin/catalog/{id}`: body `AdminCatalogInput`. 200 `CatalogEntryView`. 400 for an invalid id or field
+  (per the limits above), a `bundle.kind` other than `static`, or a `bundle.bookUrl` other than the book's URL from
+  the rule above. 409 when `expectedUpdatedAt` is given and differs, or on a concurrent write, or when
+  `CATALOG_MAX_ENTRIES` would be exceeded.
+- `DELETE /api/admin/catalog/{id}`: 204. 409 for `hanukkah`. Removes the entry only, never files or orders.
+
+All admin catalog routes answer 401 when signed out and 404 to non-admins (the same admins as /api/admin/*).
+
+Orders: `POST /api/orders` takes an optional `baseBook` (default `"hanukkah"`); 400 `this book cannot be
+personalized` unless the id is a published, personalizable entry of `GET /api/catalog`'s list. `OrderView.baseBook`
+is always set; old orders report `"hanukkah"`. A local `family.json` gets `baseBook` when the client sent it; the hosted order record
+always stores it.
 
 ## Support
 

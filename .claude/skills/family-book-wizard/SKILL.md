@@ -74,6 +74,8 @@ it together with `scripts/create-api/server.mjs`, the hosted core `api/src/core/
 
 The customer support routes (`/api/support/threads...`) exist in both APIs (`api/src/core/support.ts`, `scripts/create-api/server.mjs`); the admin support routes (`/api/admin/support...`) are hosted only. The admin routes (`/api/admin/*`, in `api/src/core/admin.ts`) and the reader book route (`/api/orders/{id}/book/<path>`, `getBookFile` in `handler.ts`) exist only in the hosted API, not in `scripts/create-api/`. The share routes (`POST`/`DELETE /api/orders/{id}/share`, anonymous `GET /api/share/{token}/book/<path>`) exist in both APIs (`api/src/core/handler.ts`, `scripts/create-api/server.mjs`); see `docs/family-book/ux-api.md` "Share links". So under `npm run dev` the admin page (`/admin.html`) has no admin API; test it with mocked routes or `npm run api:dev`.
 
+Which book: the wizard's Start step shows a "Which book?" choice only when the catalog lists two or more published books that can be personalized (`src/create/steps/start.ts`); the intro names the chosen book. `POST /api/orders` takes an optional `baseBook` (default `hanukkah`; 400 "this book cannot be personalized"), and the order view and the order book's `personalization.baseBook` carry it. The catalog is read from the anonymous `GET /api/catalog`, which both APIs serve: the local dev API (`catalogList` in `scripts/create-api/server.mjs`) lists `catalog/*.json` under `STORE_FS_ROOT` and falls back to the built-in Hanukkah entry; the hosted one is `api/src/core/catalog.ts`. Admin catalog routes (`/api/admin/catalog`) and the Books section of `/admin.html` are hosted only. `/library.html` (`library.html`, `src/library/main.ts`) is part of the `VITE_CREATE=1` build only and needs no sign-in; contract in `docs/family-book/ux-api.md` (Catalog). `npm run catalog:seed` fills a catalog store.
+
 Wording differs by build: `src/create/hosted.ts` (`HOSTED = !import.meta.env.DEV`) gives the production build the hosted texts (free for family and friends, no developer details, friendly 5xx and network errors) and `npm run dev` the local texts.
 
 ## Safety rules
@@ -100,6 +102,8 @@ Wording differs by build: `src/create/hosted.ts` (`HOSTED = !import.meta.env.DEV
 - `tests/unit/create-support.test.ts` — the support pages' helpers (badge text, unread count, polling interval, hash routes); the "support messages (local API)" block in `create-api.test.ts` and the support constants and routes in `create-contract.test.ts`
 - `api/test/support.test.ts`, `api/test/support-email.test.ts` — the hosted support routes and notice emails
 - `tests/e2e/share.create.spec.ts` — the delivery step's "Share with family" panel (create, copy, new link, stop sharing)
+- `api/test/catalog.test.ts`, `admin-catalog.test.ts`, `basebook.test.ts` — the hosted catalog routes and `baseBook`; `tests/unit/create-api-catalog.test.ts` — the local API's `GET /api/catalog` and `baseBook`
+- `tests/e2e/library.create.spec.ts`, `library-link.create.spec.ts`, `catalog-flow.create.spec.ts`, `basebook.create.spec.ts`, `admin-catalog.create.spec.ts` — the library page, its link, the catalog-to-order flow, the Which-book step and the admin Books section (all `*.create.spec.ts`, so they run in the wizard projects)
 - `tests/e2e/crop.create.spec.ts` — the Photos step's "Crop from a family photo" dialog (code in `src/create/crop.ts`, `steps/crop-dialog.ts`, `steps/photos.ts`, `image-prep.ts`)
 
 Run only the file you changed (`npx vitest run tests/unit/create-api.test.ts`, `npx playwright test tests/e2e/create.spec.ts`);

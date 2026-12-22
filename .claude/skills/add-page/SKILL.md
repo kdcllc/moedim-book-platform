@@ -5,7 +5,8 @@ description: Write or revise a page of the Maccabees book app — its entry in p
 
 # Add or fix a book page
 
-The whole book is one file, `public/book/book.json`. Its format is defined in
+The whole book is one file. Hanukkah's is `public/book/book.json`; another catalog book `<id>` has its own file,
+`public/books/<id>/book.json` (picture names such as `images/p03.jpg` are relative to that book's folder). Its format is defined in
 [src/types.ts](../../../src/types.ts) and described in the [README](../../../README.md).
 Read two existing pages before writing, and match them.
 
@@ -76,9 +77,12 @@ the page lists + the page's `image.prompt`. So:
 ## 5. Check
 
 ```bash
-npm run validate
+npm run validate                    # every book
+node scripts/validate-book.mjs --book <id>   # one catalog book (no flag checks them all)
 npm test
 ```
+
+For a book other than Hanukkah, `npm run book -- --book <id>` and `npm run prompts -- --book <id>` work too; its story source lives in `story/books/<id>/`.
 
 Fix every `PROBLEM`. A "not made yet" warning is expected until the pictures exist. Then hand off to
 the **generate-images** skill if the user wants pictures now.

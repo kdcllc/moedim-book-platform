@@ -14,6 +14,14 @@ requests-per-minute limit. It runs `scripts/art-copies.mjs` (`npm run art:copies
 batch that made a picture, so `public/<dir>/<file>` gets the reader copy of 400 KB or less that the app uses. Settings are in the README section
 "Making the images".
 
+## Another catalog book
+
+Hanukkah is the default. For another book `<id>` add `--book <id>` (or set `BOOK_ID=<id>`; the flag wins):
+the script then reads `public/books/<id>/book.json`, saves full-size pictures in `art/books/<id>/images` and
+`art/books/<id>/coloring`, and the reader copies go to `public/books/<id>/`. `npm run art:copies`,
+`npm run art:lampstand` and `npm run validate` take `--book <id>` as well, for example
+`./scripts/generate-images.sh --book <id> --dry-run`.
+
 ## Before starting
 
 - `AZURE_IMAGE_ENDPOINT` (`https://<your-resource>.cognitiveservices.azure.com`, no default; in `.env` or the

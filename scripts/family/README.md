@@ -235,7 +235,7 @@ copies of the pictures) and `order.mjs` (the family folder check, the output pat
 copy keeps the master's base name, `.jpg` for pages and `.png` for coloring pages, and a master name that is empty,
 has a slash or `..`, or has no base or no extension is rejected with an error). After step G,
 step H (no AI cost) writes the reader copies, assembles the book, runs the order validator and, only when the book is
-valid, builds the print PDF (`npm run book-pdf -- --order <id>` makes it again on its own). If the PDF fails, the
+valid, builds the print PDF (`npm run book-pdf -- --order <id>` makes it again on its own; `npm run book-pdf -- --book <id>` builds another catalog book to `pdf/<id>.pdf`, and `--book` cannot be used with `--order`). If the PDF fails, the
 book stays assembled and valid, the run exits 1 and prints that command. Run it with `npm run family-book -- <folder>`; add
 `--help` for all options. Use `--dry-run` first: it checks the folder and prints the plan and the cost
 estimate, and calls and writes nothing.
@@ -258,7 +258,9 @@ coloring; e.g. `pages=4,14`) and `--quality low|medium|high`. When the book is m
 - `consent: true` is required.
 - `people`: 1 to 8 (`MAX_MEMBERS`; every child is on every family page, the adults fill the remaining places), each with `id`, `name`, `role` (`abba`, `ima`, `savta`, `saba` or `child`), `ageGroup`
   (`child-2-5`, `child-6-9`, `child-10-13`, `teen`, `adult` or `older-adult`) and an optional `mode`.
-- Optional: `titleLine` (80 characters at most), `dedication` (300 at most), `orderId`.
+- Optional: `titleLine` (80 characters at most), `dedication` (300 at most), `orderId`, `baseBook` (the book id to
+  personalize; default `hanukkah`). An unknown base book stops the run before any spend; a misspelled key is reported
+  with "did you mean baseBook?".
 
 ### Where the files go
 
