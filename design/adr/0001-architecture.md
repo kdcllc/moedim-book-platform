@@ -67,7 +67,7 @@ Everything not listed is forbidden.
 
 | Rule | Tool | Config path |
 | --- | --- | --- |
-| Import direction, contract-only sharing, no cycles | dependency-cruiser (`npm run check:arch`, in `test:all` and CI) | `.dependency-cruiser.cjs` |
+| Import direction, contract-only sharing, no cycles | dependency-cruiser (`npm run check:arch`, in `test:all`; `check:api` in pre-push and CI) | `.dependency-cruiser.cjs` |
 | No cloud SDK in the core | dependency-cruiser rules `core-is-sdk-free`, `cloud-sdk-only-in-adapters` | `.dependency-cruiser.cjs` |
 | Layer folders, kebab-case names, test locations | software-design layout unit | `design/layout.txt` |
 | Lint, format, identifier naming | Biome (gate, ratcheted) | `biome.json`, `design/baseline/` |
@@ -84,8 +84,10 @@ share routes in `api/src/core/handler.ts`, and the Terraform under `modules/` an
 
 - The core stays testable on fakes; a new Azure service means a new adapter behind a port, not a change
   to the rules.
-- The gate's TypeScript adapter only scans `src/` with the root `tsconfig.json`; the API's import rules
-  are covered by `npm run check:arch` and its types by `api:build` and `api:test`, not by the gate.
+- The gate's TypeScript adapter only scans `src/` with the root `tsconfig.json`. `npm run check:api`
+  (import rules over `src` and `api/src`, the API build and the API test types) covers the API; it runs in
+  the lefthook `pre-push` hook next to the gate and in the `software-design-typescript` workflow. Biome
+  and knip already cover `api/` from the repo root.
 - The `.mjs` pipeline scripts are untyped; `api/src/pipeline-modules.d.ts` must follow their shapes.
-- Follow-up: remove the 5 known `core` exceptions; consider `exactOptionalPropertyTypes`
-  (`tsconfig.strict.json`) once the baseline is lower.
+- Follow-up: remove the 5 known `core` exceptions; consider `exactOptionalPropertyTypes` once the
+  baseline is lower.

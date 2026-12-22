@@ -12,5 +12,5 @@ jobs:
         with: { node-version: 22 }
       - run: npm ci
       - run: npm --prefix api ci
-      - run: npm run check:arch
+      - run: npm run check:api
       - run: bash ".agents/skills/software-design/scripts/gate" --scope full --harness git --stack typescript

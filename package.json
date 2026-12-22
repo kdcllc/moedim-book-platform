@@ -32,6 +32,7 @@
     "check:identifiers": "node scripts/repo/check-identifiers.mjs",
     "check:workflows": "node scripts/repo/check-workflows.mjs",
     "check:arch": "depcruise src api/src -c .dependency-cruiser.cjs -T err --ignore-known .dependency-cruiser-known-violations.json",
+    "check:api": "npm run -s check:arch && npm --prefix api run -s build && tsc -p api/test/tsconfig.json --noEmit",
     "gate": "bash .agents/skills/software-design/scripts/gate --scope full --harness git",
     "test:all": "npm run check:identifiers && npm run check:workflows && npm run check:arch && npm run validate && npm run build && vitest run && npm run api:build && npm run api:test && playwright test"
   },
