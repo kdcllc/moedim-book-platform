@@ -6,8 +6,8 @@
 //   area orders  <path>                  <-> public/orders/<id>/<path>
 //   area pdf     book.pdf                <-  orders-work/<id>/book.pdf                     (persist only)
 //   family.json                          <-  order.family (consent: true), never persisted
-//   public/book/book.json, public/images, public/coloring, art/images, art/coloring, art/reader-copies.json
-//                                         <-  the repo's foundation book and pictures (read-only links, never persisted)
+//   the base book's book file, pictures, art masters and reader-copies file (public/book/book.json, public/images, public/coloring, art/images, art/coloring, art/reader-copies.json for Hanukkah; public/books/<id>/... for another book)
+//                                         <-  the repo's base book and pictures (read-only links, never persisted)
 //
 // The folder is a stable per-order path (not a random name): the pipeline remembers photo checks by absolute photo
 // path, so a new path per run would pay for every check again and could flip modes and redraw sheets and pages.
@@ -15,6 +15,7 @@ import { promises as fsp } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { bookPaths, DEFAULT_BOOK_ID } from "../pipeline.js";
 import type { FileArea, OrderRecord, Stores } from "../ports.js";
 
 /** Default repo root: this file is api/src/workflow or api/dist/workflow, three levels below it. */
@@ -133,19 +134,24 @@ export async function hydrate(
   await fsp.rm(dir, { recursive: true, force: true });
   await fsp.mkdir(dir, { recursive: true });
 
-  // The foundation book (a copy: the pipeline never writes it) and its pictures (read-only links).
-  await fsp.mkdir(path.join(dir, "public", "book"), { recursive: true });
-  await fsp.copyFile(path.join(repo, "public", "book", "book.json"), path.join(dir, "public", "book", "book.json"));
-  await link(path.join(repo, "public", "images"), path.join(dir, "public", "images"));
-  await link(path.join(repo, "public", "coloring"), path.join(dir, "public", "coloring"));
-  await link(path.join(repo, "art", "images"), path.join(dir, "art", "images"));
-  await link(path.join(repo, "art", "coloring"), path.join(dir, "art", "coloring"));
-  await link(path.join(repo, "art", "reader-copies.json"), path.join(dir, "art", "reader-copies.json"));
+  // The base book (a copy: the pipeline never writes it) and its pictures (read-only links). Every catalog book has
+  // the same layout under the workspace as under the repo (Hanukkah: public/book, public/images, art/images ...).
+  const base = order.baseBook ?? DEFAULT_BOOK_ID;
+  const from = bookPaths(repo, base);
+  const to = bookPaths(dir, base);
+  await fsp.mkdir(path.dirname(to.bookFile), { recursive: true });
+  await fsp.copyFile(from.bookFile, to.bookFile);
+  await link(from.imagesDir, to.imagesDir);
+  await link(from.coloringDir, to.coloringDir);
+  await link(from.artImagesDir, to.artImagesDir);
+  await link(from.artColoringDir, to.artColoringDir);
+  await link(from.readerCopiesFile, to.readerCopiesFile);
 
   // family.json holds the order's family only (descriptions come through the work area's descriptions.json).
   const family: Record<string, unknown> = { consent: true, people: order.family.people };
   if (order.family.titleLine) family.titleLine = order.family.titleLine;
   if (order.family.dedication) family.dedication = order.family.dedication;
+  if (base !== DEFAULT_BOOK_ID) family.baseBook = base;
   const famDir = path.join(dir, "family-test", id);
   await fsp.mkdir(famDir, { recursive: true });
   await fsp.writeFile(path.join(famDir, "family.json"), JSON.stringify(family, null, 2) + "\n");

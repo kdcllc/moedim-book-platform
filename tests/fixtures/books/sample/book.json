@@ -1,0 +1,40 @@
+{
+  "title": "The Sample Lantern",
+  "subtitle": "A made-up test book",
+  "version": "1.0.0",
+  "publisher": { "name": "Sample Press", "url": "https://example.com" },
+  "language": "en",
+  "showPageTitles": true,
+  "imageStyle": "Simple flat test illustration.",
+  "coloringStyle": "Simple black outline test drawing.",
+  "cast": {
+    "pip": "A small round test character with a blue hat."
+  },
+  "glossary": [{ "term": "lantern", "definition": "A light you can carry." }],
+  "pages": [
+    {
+      "number": 0,
+      "title": "Cover",
+      "text": [],
+      "image": {
+        "file": "images/p00.jpg",
+        "alt": "Pip holds a small lantern.",
+        "cast": ["pip"],
+        "prompt": "Pip holds a small lantern on a quiet hill."
+      }
+    },
+    {
+      "number": 1,
+      "title": "The Small Light",
+      "text": ["Pip found a lantern and carried it home."],
+      "references": [],
+      "image": {
+        "file": "images/p01.jpg",
+        "alt": "Pip walks home with the lantern.",
+        "cast": ["pip"],
+        "prompt": "Pip walks down a path at dusk carrying a glowing lantern."
+      },
+      "coloring": { "file": "coloring/p01.png" }
+    }
+  ]
+}

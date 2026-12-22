@@ -8,6 +8,8 @@ import {
   type AccountStore,
   type AuditEntry,
   type AuditLog,
+  type CatalogRecord,
+  type CatalogStore,
   type CodeStore,
   ConflictError,
   type CostEntry,
@@ -26,6 +28,14 @@ import {
 } from "../ports.js";
 import { asAccount } from "./accounts.js";
 import { checkOrderId } from "./paths.js";
+
+// Duplicate of BOOK_ID (src/create/api-types.ts): the API cannot import runtime values from src/create.
+const BOOK_ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
+
+function checkBookId(id: string): string {
+  if (typeof id !== "string" || !BOOK_ID.test(id)) throw new Error("bad id");
+  return id;
+}
 
 function code(e: unknown): number | undefined {
   const c = (e as { code?: number | string })?.code;
@@ -73,6 +83,7 @@ export function createCosmosStores(endpoint: string, database: string, credentia
   const accountsC = db.container("accounts");
   const settingsC = db.container("settings");
   const supportC = db.container("support");
+  const catalogC = db.container("catalog");
   const codesC = db.container("codes");
   const sessionsC = db.container("sessions");
 
@@ -337,5 +348,50 @@ export function createCosmosStores(endpoint: string, database: string, credentia
     },
   };
 
-  return { orders, costs, audit, accounts, settings, support, codes, sessions };
+  // Catalog: partition /id, document id = book id. A missing container reads as "no data" (list() -> null).
+  const catalog: CatalogStore = {
+    async list() {
+      try {
+        const { resources } = await catalogC.items.query({ query: "SELECT * FROM c" }).fetchAll();
+        return resources.map((r) => strip<CatalogRecord>(r as unknown as Record<string, unknown>));
+      } catch (e) {
+        if (code(e) === 404) return null;
+        throw e;
+      }
+    },
+    async get(id) {
+      return readDoc<CatalogRecord>(catalogC, checkBookId(id));
+    },
+    async create(r) {
+      checkBookId(r.id);
+      try {
+        const { resource } = await catalogC.items.create(withoutEtag(r));
+        return strip<CatalogRecord>(resource as unknown as Record<string, unknown>);
+      } catch (e) {
+        if (code(e) === 409) throw new ConflictError();
+        throw e;
+      }
+    },
+    async put(r, ifMatch) {
+      checkBookId(r.id);
+      try {
+        if (!ifMatch) {
+          const { resource } = await catalogC.items.upsert(withoutEtag(r));
+          return strip<CatalogRecord>(resource as unknown as Record<string, unknown>);
+        }
+        const { resource } = await catalogC
+          .item(r.id, r.id)
+          .replace(withoutEtag(r), { accessCondition: { type: "IfMatch", condition: ifMatch } });
+        return strip<CatalogRecord>(resource as unknown as Record<string, unknown>);
+      } catch (e) {
+        if (code(e) === 412 || code(e) === 409 || code(e) === 404) throw new ConflictError();
+        throw e;
+      }
+    },
+    async delete(id) {
+      await deleteDoc(catalogC, checkBookId(id));
+    },
+  };
+
+  return { orders, costs, audit, accounts, settings, support, catalog, codes, sessions };
 }

@@ -49,6 +49,7 @@ export default defineConfig({
               signedOut: "signed-out.html",
               signIn: "sign-in.html",
               admin: "admin.html",
+              library: "library.html",
             },
           },
         }

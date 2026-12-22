@@ -14,6 +14,7 @@
 #   ./scripts/generate-images.sh --only pictures # or: --only coloring
 #   ./scripts/generate-images.sh --pages 3,7     # just these page numbers
 #   ./scripts/generate-images.sh --pages 7 --force   # make page 7 again (overwrites)
+#   ./scripts/generate-images.sh --book <id>     # another catalog book (or BOOK_ID=<id>); default hanukkah
 #
 # Settings (environment variables):
 #   AZURE_IMAGE_API_KEY    required (the key of your image resource)
@@ -24,10 +25,11 @@
 #   IMAGE_SIZE             default 1024x1536 (portrait). Others: 1024x1024, 1536x1024
 #   IMAGE_QUALITY          default medium. Others: low, high
 #   REQUESTS_PER_MINUTE    default 10 (your deployment's limit)
-#   BOOK                   default public/book/book.json
+#   BOOK                   default public/book/book.json (a path; overrides the book file)
+#   BOOK_ID                the catalog book (default hanukkah); --book <id> wins over it
 #
-# Full-size pictures are written to art/<file> (never deployed); scripts/art-copies.mjs then makes the
-# reader copy (400 KB or less) in public/<file>. It runs once before the first picture (a picture you
+# Full-size pictures are written to art/<file> (art/books/<id>/<file> for another book; never deployed); scripts/art-copies.mjs then makes the
+# reader copy (400 KB or less) in public/<file> (public/books/<id>/<file> for another book). It runs once before the first picture (a picture you
 # dropped into public/ by hand becomes the full-size one first) and once after the batch.
 #
 # Needs: bash, curl, jq, base64, node.
@@ -44,21 +46,47 @@ AUTH="${AZURE_AUTH:-bearer}"
 SIZE="${IMAGE_SIZE:-1024x1536}"
 QUALITY="${IMAGE_QUALITY:-medium}"
 RPM="${REQUESTS_PER_MINUTE:-10}"
+BOOK_FROM_ENV="${BOOK:-}"
 BOOK="${BOOK:-public/book/book.json}"
 MAX_TRIES=5
 
-ONLY="all"; PAGES=""; FORCE=0; DRY=0
+ONLY="all"; PAGES=""; FORCE=0; DRY=0; BOOK_ARG=""; BOOK_ARG_SET=0
 while [ $# -gt 0 ]; do
+  case "$1" in --only|--pages|--book) [ $# -ge 2 ] || { echo "$1 needs a value (try --help)" >&2; exit 2; } ;; esac
   case "$1" in
     --only)    ONLY="${2:-}"; shift 2 ;;
     --pages)   PAGES="${2:-}"; shift 2 ;;
     --force)   FORCE=1; shift ;;
     --dry-run) DRY=1; shift ;;
-    -h|--help) sed -n '2,32p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    --book)    BOOK_ARG="${2:-}"; BOOK_ARG_SET=1; shift 2 ;;
+    -h|--help) sed -n '2,35p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "Unknown option: $1 (try --help)" >&2; exit 2 ;;
   esac
 done
 case "$ONLY" in all|pictures|coloring) ;; *) echo "--only must be pictures or coloring" >&2; exit 2 ;; esac
+
+# Which catalog book: --book wins over BOOK_ID; neither means Hanukkah's original paths (no lookup needed).
+ART_DIR_OVERRIDE=""; BOOK_ID_SEL=""
+if [ "$BOOK_ARG_SET" -eq 1 ]; then BOOK_ID_SEL="$BOOK_ARG"; else BOOK_ID_SEL="${BOOK_ID:-}"; fi
+if [ "$BOOK_ARG_SET" -eq 1 ] || [ -n "${BOOK_ID:-}" ]; then
+  command -v node >/dev/null 2>&1 || { echo "Missing tool: node. Please install it." >&2; exit 2; }
+  if ! paths_out="$(node --input-type=module -e '
+const { pathToFileURL } = await import("node:url");
+const m = await import(pathToFileURL(process.argv[1]).href);
+const p = m.bookPaths(process.argv[2], process.argv[3]);
+console.log(p.bookFile); console.log(p.artDir); console.log(p.id === m.DEFAULT_BOOK_ID ? "default" : "other");
+' "$(cd "$(dirname "$0")" && pwd)/book-paths.mjs" "$PWD" "$BOOK_ID_SEL" 2>/dev/null)"; then
+    echo "bad book id: $BOOK_ID_SEL (use lowercase letters, digits and dashes, at most 40)" >&2; exit 2
+  fi
+  RESOLVED_BOOK="$(printf '%s\n' "$paths_out" | sed -n 1p)"
+  RESOLVED_ART="$(printf '%s\n' "$paths_out" | sed -n 2p)"
+  RESOLVED_KIND="$(printf '%s\n' "$paths_out" | sed -n 3p)"
+  if [ "$RESOLVED_KIND" = "other" ]; then
+    ART_DIR_OVERRIDE="$RESOLVED_ART"
+    [ -z "$BOOK_FROM_ENV" ] || RESOLVED_BOOK="$BOOK_FROM_ENV"
+    BOOK="$RESOLVED_BOOK"
+  fi
+fi
 
 for tool in curl jq base64; do
   command -v "$tool" >/dev/null 2>&1 || { echo "Missing tool: $tool. Please install it." >&2; exit 2; }
@@ -72,9 +100,16 @@ if [ "$DRY" -eq 0 ] && { [ -z "$ENDPOINT" ] || [ "${ENDPOINT#*<your-}" != "$ENDP
   echo 'AZURE_IMAGE_ENDPOINT is not set. Put it in .env (see .env.example) or run:  export AZURE_IMAGE_ENDPOINT="https://<your-resource>.cognitiveservices.azure.com"' >&2; exit 2
 fi
 
-PUBLIC_DIR="$(cd "$(dirname "$BOOK")/.." && pwd)"     # public/
-ROOT_DIR="$(dirname "$PUBLIC_DIR")"                   # the project folder
-ART_DIR="$ROOT_DIR/art"                               # full-size pictures
+if [ -n "$ART_DIR_OVERRIDE" ]; then
+  ROOT_DIR="$PWD"                                     # the project folder
+  ART_DIR="$ART_DIR_OVERRIDE"                         # art/books/<id>: full-size pictures
+  ART_BOOK_ARGS=(--book "$BOOK_ID_SEL")
+else
+  PUBLIC_DIR="$(cd "$(dirname "$BOOK")/.." && pwd)"   # public/
+  ROOT_DIR="$(dirname "$PUBLIC_DIR")"                 # the project folder
+  ART_DIR="$ROOT_DIR/art"                             # full-size pictures
+  ART_BOOK_ARGS=()
+fi
 URL="$ENDPOINT/openai/deployments/$DEPLOYMENT/images/generations?api-version=$API_VERSION"
 if [ "$AUTH" = "api-key" ]; then AUTH_HEADER="api-key: ${AZURE_IMAGE_API_KEY:-}"; else AUTH_HEADER="Authorization: Bearer ${AZURE_IMAGE_API_KEY:-}"; fi
 PAUSE=$(( 60 / RPM + 1 ))
@@ -102,7 +137,7 @@ build_prompt() {
 # art_copies: scripts/art-copies.mjs makes the reader copies in public/ from the full-size pictures in art/.
 # Prints its output; returns non-zero when it fails.
 art_copies() {
-  if ! art_out="$(node "$(dirname "$0")/art-copies.mjs" --root "$ROOT_DIR" 2>&1)"; then
+  if ! art_out="$(node "$(dirname "$0")/art-copies.mjs" --root "$ROOT_DIR" ${ART_BOOK_ARGS[@]+"${ART_BOOK_ARGS[@]}"} 2>&1)"; then
     echo "$art_out" >&2
     echo "art-copies failed: the reader copies in public/ are not up to date. Fix the message above and run: npm run art:copies" >&2
     return 1
@@ -184,6 +219,7 @@ summary() {
   fi
 }
 
+[ "$DRY" -eq 0 ] || printf 'Book file: %s\nOutput folder: %s\n' "$BOOK" "$ART_DIR"
 [ "$DRY" -eq 1 ] || echo "Endpoint: $ENDPOINT   api-version: $API_VERSION"
 [ "$DRY" -eq 1 ] || echo "Model: $DEPLOYMENT   size: $SIZE   quality: $QUALITY   pause: ${PAUSE}s between requests"
 if [ "$DRY" -eq 0 ]; then art_copies || exit 1; fi    # a picture dropped into public/ by hand becomes the full-size one first

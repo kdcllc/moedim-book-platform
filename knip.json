@@ -3,7 +3,7 @@
   "workspaces": {
     ".": {
       "entry": [
-        "index.html", "create.html", "admin.html", "sign-in.html", "signed-out.html",
+        "index.html", "create.html", "admin.html", "library.html", "sign-in.html", "signed-out.html",
         "public/sw.js",
         "scripts/**/*.{mjs,js,cjs}",
         "tests/**/*.{test,spec}.ts"

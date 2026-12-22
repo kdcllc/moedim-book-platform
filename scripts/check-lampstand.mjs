@@ -10,7 +10,7 @@
 //   npm run art:lampstand -- --pages 3,7        # only these page numbers
 //   npm run art:lampstand -- --only pictures    # or: --only coloring (default: both)
 //   npm run art:lampstand -- --no-redo          # check only; never redraw
-//   npm run art:lampstand -- --book <path>      # default public/book/book.json
+//   npm run art:lampstand -- --book <id|path>   # a catalog book id, or a book.json path (default public/book/book.json)
 //
 // Settings (.env, see .env.example): ANTHROPIC_FOUNDRY_API_KEY (or AZURE_IMAGE_API_KEY) for the check,
 // AZURE_IMAGE_API_KEY for a redraw. Keys are never printed. Exit 0 = all ok, 1 = a person has to look,
@@ -19,8 +19,9 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { bookPaths, DEFAULT_BOOK_ID, parseBookArg } from "./book-paths.mjs";
 import {
   callClaudeJson,
   configKeys,
@@ -45,13 +46,21 @@ const HELP = `Usage: node scripts/check-lampstand.mjs [flags]
   --pages 3,7          only these page numbers (default: every page whose scene names a lampstand)
   --only pictures|coloring   only pictures or only coloring pages (default: both)
   --no-redo            check only; do not redraw a failing file (default: redraw once, then check again)
-  --book <path>        the book file (default public/book/book.json)
+  --book <id|path>     a catalog book id (default ${DEFAULT_BOOK_ID}), or a path to a book file ending in .json
+                       (default public/book/book.json)
   -h, --help           this text
 Exit: 0 all ok, 1 a person has to look, 2 usage or configuration error.`;
 
 /** Parses argv; returns { opts } or { error }. */
 export function parseArgs(argv) {
-  const opts = { dryRun: false, pages: null, only: "all", redo: true, book: "public/book/book.json", help: false };
+  const opts = {
+    dryRun: false,
+    pages: null,
+    only: "all",
+    redo: true,
+    book: "public/book/book.json",
+    help: false,
+  };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     const val = () => (i + 1 < argv.length ? argv[++i] : undefined);
@@ -74,8 +83,14 @@ export function parseArgs(argv) {
       opts.only = v;
     } else if (a === "--book") {
       const v = val();
-      if (!v) return { error: "--book needs a path" };
-      opts.book = v;
+      if (!v) return { error: "--book needs a book id or a path ending in .json" };
+      try {
+        const b = parseBookArg(v);
+        if (b.path) opts.book = b.path;
+        else opts.bookId = b.id;
+      } catch {
+        return { error: `--book needs a book id or a path ending in .json (bad book id: ${v})` };
+      }
     } else return { error: `unknown option: ${a} (try --help)` };
   }
   return { opts };
@@ -180,6 +195,14 @@ export async function checkLampstands({
   return { results, failed };
 }
 
+/** The environment for a redraw: an id selects the book itself, so an exported BOOK must not override it. */
+function redrawEnv(bookId, bookPath) {
+  const env = { ...process.env };
+  if (bookId) delete env.BOOK;
+  else env.BOOK = bookPath;
+  return env;
+}
+
 async function main(argv) {
   const parsed = parseArgs(argv);
   if (parsed.error) {
@@ -192,19 +215,22 @@ async function main(argv) {
     return 0;
   }
 
-  const bookPath = resolve(opts.book);
+  const idPaths = opts.bookId ? bookPaths(process.cwd(), opts.bookId) : null;
+  const bookPath = idPaths ? idPaths.bookFile : resolve(opts.book);
+  const shownBook = idPaths ? relative(process.cwd(), bookPath) : opts.book;
   if (!existsSync(bookPath)) {
-    console.error(`Cannot find ${opts.book}.`);
+    console.error(`Cannot find ${shownBook}.`);
     return 2;
   }
   let book;
   try {
     book = JSON.parse(readFileSync(bookPath, "utf8"));
   } catch {
-    console.error(`${opts.book} is not valid JSON.`);
+    console.error(`${shownBook} is not valid JSON.`);
     return 2;
   }
-  const artDir = resolve(dirname(bookPath), "..", "..", "art");
+  const artDir = idPaths ? idPaths.artDir : resolve(dirname(bookPath), "..", "..", "art");
+  const artShown = idPaths ? relative(process.cwd(), artDir) : "art";
   const plan = planFiles(book, opts);
 
   if (opts.dryRun) {
@@ -212,7 +238,9 @@ async function main(argv) {
       `Would check ${plan.length} file(s) for the seven-branched lampstand${opts.redo ? " (redraw once on a wrong count)" : " (no redraw)"}:`,
     );
     for (const f of plan)
-      console.log(`  page ${f.page} ${f.kind}: art/${f.file}${existsSync(join(artDir, f.file)) ? "" : "  (missing)"}`);
+      console.log(
+        `  page ${f.page} ${f.kind}: ${artShown}/${f.file}${existsSync(join(artDir, f.file)) ? "" : "  (missing)"}`,
+      );
     console.log("Dry run: nothing was called or written.");
     return 0;
   }
@@ -266,13 +294,18 @@ async function main(argv) {
           "bash",
           [
             join(ROOT, "scripts", "generate-images.sh"),
+            ...(opts.bookId ? ["--book", opts.bookId] : []),
             "--pages",
             String(page),
             "--force",
             "--only",
             kind === "coloring" ? "coloring" : "pictures",
           ],
-          { cwd: ROOT, env: { ...process.env, BOOK: bookPath }, encoding: "utf8" },
+          {
+            cwd: opts.bookId ? process.cwd() : ROOT,
+            env: redrawEnv(opts.bookId, bookPath),
+            encoding: "utf8",
+          },
         );
         if (r.status !== 0)
           console.error(

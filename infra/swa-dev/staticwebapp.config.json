@@ -1,7 +1,7 @@
 {
   "navigationFallback": {
     "rewrite": "/index.html",
-    "exclude": ["/create.html", "/admin.html", "/admin", "/signed-out.html", "/sign-in.html", "/api/*", "/.auth/*", "/assets/*", "/book/*", "/images/*", "/coloring/*", "/icons/*", "/*.{json,js,css,webmanifest,png,webp}"]
+    "exclude": ["/create.html", "/admin.html", "/admin", "/library.html", "/signed-out.html", "/sign-in.html", "/api/*", "/.auth/*", "/assets/*", "/book/*", "/books/*", "/images/*", "/coloring/*", "/icons/*", "/*.{json,js,css,webmanifest,png,webp}"]
   },
   "routes": [
     { "route": "/.auth/login/github", "statusCode": 404 },
@@ -13,9 +13,11 @@
     { "route": "/sign-in.html", "headers": { "Cache-Control": "no-cache" } },
     { "route": "/admin", "headers": { "Cache-Control": "no-cache" } },
     { "route": "/admin.html", "headers": { "Cache-Control": "no-cache" } },
+    { "route": "/library.html", "headers": { "Cache-Control": "no-cache" } },
     { "route": "/sw.js", "headers": { "Cache-Control": "no-cache" } },
     { "route": "/index.html", "headers": { "Cache-Control": "no-cache" } },
     { "route": "/book/*", "headers": { "Cache-Control": "no-cache" } },
+    { "route": "/books/*", "headers": { "Cache-Control": "no-cache" } },
     { "route": "/assets/*", "headers": { "Cache-Control": "public, max-age=31536000, immutable" } },
     { "route": "/images/*", "headers": { "Cache-Control": "public, max-age=604800" } },
     { "route": "/coloring/*", "headers": { "Cache-Control": "public, max-age=604800" } },

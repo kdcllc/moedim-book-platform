@@ -2,7 +2,8 @@
 // Keeps the foundation book's full-size pictures in art/ and gives the reader copies of at most
 // 400 KB in public/ (same file names, so book.json does not change).
 //
-// Usage: node scripts/art-copies.mjs [--root <dir>] [--dry-run]     (npm run art:copies)
+// Usage: node scripts/art-copies.mjs [--root <dir>] [--book <id>] [--dry-run]     (npm run art:copies)
+//   --book <id>   another catalog book (default hanukkah): its folders are public/books/<id>/ and art/books/<id>/
 //   art/images, art/coloring   full-size pictures (tracked, never deployed)
 //   public/images, public/coloring   reader copies (what the app serves)
 //   art/reader-copies.json     which copy was made from which full-size picture
@@ -17,20 +18,22 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync } 
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { bookPaths, checkBookId, DEFAULT_BOOK_ID } from "./book-paths.mjs";
 import { READER_MAX_BYTES, readerFileName } from "./family/order.mjs";
 import { makeReaderCopies, migrateMasters } from "./family/reader-copies.mjs";
 
 const sha256 = (data) => createHash("sha256").update(data).digest("hex");
 
-/** The folders art-copies works in; the shape reader-copies.mjs expects. */
-export function artPaths(repoRoot) {
+/** The folders art-copies works in; the shape reader-copies.mjs expects. Hanukkah (the default) keeps its original folders. */
+export function artPaths(repoRoot, bookId = DEFAULT_BOOK_ID) {
+  const b = bookPaths(repoRoot, bookId);
   return {
-    imagesDir: join(repoRoot, "public", "images"),
-    coloringDir: join(repoRoot, "public", "coloring"),
-    masterImagesDir: join(repoRoot, "art", "images"),
-    masterColoringDir: join(repoRoot, "art", "coloring"),
-    readerCopiesFile: join(repoRoot, "art", "reader-copies.json"),
-    workDir: join(repoRoot, "art"),
+    imagesDir: b.imagesDir,
+    coloringDir: b.coloringDir,
+    masterImagesDir: b.artImagesDir,
+    masterColoringDir: b.artColoringDir,
+    readerCopiesFile: b.readerCopiesFile,
+    workDir: b.artDir,
   };
 }
 
@@ -97,9 +100,15 @@ async function classify(paths, group, name, maxBytes) {
 
 /** Make the reader copies for the book's pictures in <repoRoot>/public from the full-size pictures in <repoRoot>/art.
  * Returns { moved, replaced, copied, notMade, errors }; errors are strings that start with "<dir>/<file>". */
-export async function runArtCopies({ repoRoot, dryRun = false, log = console.log, maxBytes = READER_MAX_BYTES } = {}) {
-  const paths = artPaths(repoRoot);
-  const bookFile = join(repoRoot, "public", "book", "book.json");
+export async function runArtCopies({
+  repoRoot,
+  bookId = DEFAULT_BOOK_ID,
+  dryRun = false,
+  log = console.log,
+  maxBytes = READER_MAX_BYTES,
+} = {}) {
+  const paths = artPaths(repoRoot, bookId);
+  const bookFile = bookPaths(repoRoot, bookId).bookFile;
   if (!existsSync(bookFile)) throw new Error(`Cannot find ${bookFile}`);
   const referenced = referencedPictures(JSON.parse(readFileSync(bookFile, "utf8")));
   const result = { moved: [], replaced: [], copied: [], notMade: [], errors: [] };
@@ -150,9 +159,10 @@ export async function runArtCopies({ repoRoot, dryRun = false, log = console.log
 // ---------------------------------------------------------------- command line
 function help() {
   console.log(
-    "Usage: node scripts/art-copies.mjs [--root <dir>] [--dry-run]\n" +
+    "Usage: node scripts/art-copies.mjs [--root <dir>] [--book <id>] [--dry-run]\n" +
       "Moves new full-size pictures of the book into art/ and makes the reader copies (400 KB or less) in public/.\n" +
       "  --root <dir>  the project folder (default: this repository)\n" +
+      "  --book <id>   the catalog book (default: hanukkah)\n" +
       "  --dry-run     print what would happen, write nothing\n" +
       "  -h, --help    this text",
   );
@@ -160,6 +170,7 @@ function help() {
 
 async function main(argv) {
   let root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+  let bookId = DEFAULT_BOOK_ID;
   let dryRun = false;
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -168,7 +179,19 @@ async function main(argv) {
       return 0;
     }
     if (a === "--dry-run") dryRun = true;
-    else if (a === "--root") {
+    else if (a === "--book") {
+      if (i + 1 >= argv.length || argv[i + 1].startsWith("--")) {
+        console.error("--book needs a book id");
+        return 2;
+      }
+      bookId = argv[++i];
+      try {
+        checkBookId(bookId);
+      } catch (e) {
+        console.error(e.message);
+        return 2;
+      }
+    } else if (a === "--root") {
       if (i + 1 >= argv.length || argv[i + 1].startsWith("--")) {
         console.error("--root needs a folder");
         return 2;
@@ -179,13 +202,14 @@ async function main(argv) {
       return 2;
     }
   }
-  if (!existsSync(join(root, "public", "book", "book.json"))) {
-    console.error(`Cannot find public/book/book.json in ${root}`);
+  const bookFile = bookPaths(root, bookId).bookFile;
+  if (!existsSync(bookFile)) {
+    console.error(`Cannot find ${bookFile.slice(root.length + 1)} in ${root}`);
     return 2;
   }
   let result;
   try {
-    result = await runArtCopies({ repoRoot: root, dryRun });
+    result = await runArtCopies({ repoRoot: root, bookId, dryRun });
   } catch (e) {
     console.error(e instanceof Error ? e.message : String(e));
     return 1;

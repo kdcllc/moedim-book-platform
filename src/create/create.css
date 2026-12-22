@@ -1047,3 +1047,9 @@ pre.log {
   overflow: hidden;
   visibility: hidden;
 }
+
+fieldset.book-choice {
+  border: 0;
+  margin: 1rem 0;
+  padding: 0;
+}

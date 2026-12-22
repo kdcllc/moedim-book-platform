@@ -132,3 +132,39 @@ declare module "*/scripts/create-api/server.mjs" {
   export const MAX_PAGE_REDOS: number;
   export const MAX_PHOTO_BYTES: number;
 }
+
+declare module "*/scripts/book-paths.mjs" {
+  export interface BookPaths {
+    id: string;
+    publicDir: string;
+    bookFile: string;
+    imagesDir: string;
+    coloringDir: string;
+    artDir: string;
+    artImagesDir: string;
+    artColoringDir: string;
+    readerCopiesFile: string;
+    storyDir: string;
+    pdfFile: string;
+  }
+  export interface BuiltInCatalogEntry {
+    id: string;
+    title: string;
+    subtitle?: string;
+    language: string;
+    coverImage?: string;
+    status: "published";
+    sortOrder: number;
+    version: string;
+    personalizable: boolean;
+    bundle: { kind: "static"; bookUrl: string };
+    updatedAt: string;
+  }
+  export const DEFAULT_BOOK_ID: string;
+  export const BOOK_ID: RegExp;
+  export function checkBookId(id: string): string;
+  export function bookPaths(repoRoot: string, id?: string): BookPaths;
+  export function listBooks(repoRoot: string): string[];
+  export function parseBookArg(value: string): { id: string } | { path: string };
+  export function builtInCatalogEntry(repoRoot: string): BuiltInCatalogEntry;
+}

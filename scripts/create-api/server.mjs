@@ -22,6 +22,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { basename, dirname, join, resolve, sep } from "node:path";
+import { BOOK_ID, bookPaths, builtInCatalogEntry, DEFAULT_BOOK_ID } from "../book-paths.mjs";
 import { redactKeys } from "../family/lib.mjs";
 import { orderPaths, personalizedPages, readerFileName, validateFamily } from "../family/order.mjs";
 import { PROGRESS_FILE, readRunCurrent } from "../family/progress-file.mjs";
@@ -295,9 +296,10 @@ export function createApiHandler({ repoRoot, runner, now = Date.now, env = proce
   }
 
   // The number of pages that get a family picture, from the foundation book (re-read when the file changes).
-  let foundationCache = { mtimeMs: -1, total: null };
-  function pagesTotal() {
-    const file = join(root, "public", "book", "book.json");
+  const foundationCaches = new Map();
+  function pagesTotal(baseBook = DEFAULT_BOOK_ID) {
+    const file = bookPaths(root, baseBook).bookFile;
+    const foundationCache = foundationCaches.get(baseBook) ?? { mtimeMs: -1, total: null };
     let st;
     try {
       st = statSync(file);
@@ -312,7 +314,8 @@ export function createApiHandler({ repoRoot, runner, now = Date.now, env = proce
       } catch {
         total = null;
       }
-      foundationCache = { mtimeMs: st.mtimeMs, total };
+      foundationCaches.set(baseBook, { mtimeMs: st.mtimeMs, total });
+      return total;
     }
     return foundationCache.total;
   }
@@ -351,6 +354,35 @@ export function createApiHandler({ repoRoot, runner, now = Date.now, env = proce
     return isObject(s) && typeof s.token === "string" && SHARE_TOKEN.test(s.token) && typeof s.createdAt === "string"
       ? { url: `/?share=${s.token}`, createdAt: s.createdAt }
       : null;
+  }
+
+  const baseBookOf = (marker) =>
+    typeof marker?.baseBook === "string" && BOOK_ID.test(marker.baseBook) ? marker.baseBook : DEFAULT_BOOK_ID;
+
+  // The published catalog: catalog/*.json under STORE_FS_ROOT (the API's fs store layout), else the built-in entry.
+  function catalogList() {
+    const builtIn = () => ({ books: [builtInCatalogEntry(root)], source: "built-in" });
+    try {
+      const dir = resolve(env.STORE_FS_ROOT || ".api-data", "catalog");
+      const all = readdirSync(dir)
+        .filter((n) => n.endsWith(".json") && BOOK_ID.test(n.slice(0, -5)))
+        // a corrupt file fails the whole read (built-in below), as the hosted fs adapter's list() does
+        .map((n) => JSON.parse(readFileSync(join(dir, n), "utf8")))
+        .filter((e) => isObject(e) && typeof e.id === "string" && BOOK_ID.test(e.id))
+        .map(({ etag, ...entry }) => entry); // the same shape as the hosted view(): no etag
+      if (all.length === 0) return builtIn();
+      const books = all.filter((e) => e.status === "published");
+      // Hanukkah is always offered unless the store has its own record (whatever its status): that one wins.
+      if (!all.some((e) => e.id === DEFAULT_BOOK_ID)) books.push(builtInCatalogEntry(root));
+      books.sort(
+        (a, b) =>
+          (Number(a.sortOrder) || 0) - (Number(b.sortOrder) || 0) ||
+          (a.title < b.title ? -1 : a.title > b.title ? 1 : 0),
+      );
+      return { books, source: "database" };
+    } catch {
+      return builtIn();
+    }
   }
 
   function buildView(id) {
@@ -475,7 +507,7 @@ export function createApiHandler({ repoRoot, runner, now = Date.now, env = proce
       descriptions,
       sheets,
       pages,
-      pagesTotal: pagesTotal(),
+      pagesTotal: pagesTotal(baseBookOf(marker)),
       run: runView(id, marker),
       cost: {
         spentUsd: Number(ledger.spentUsd) || 0,
@@ -484,6 +516,7 @@ export function createApiHandler({ repoRoot, runner, now = Date.now, env = proce
       readerUrl: existsSync(paths.bookFile) ? `/?order=${id}` : null,
       pdfUrl: existsSync(paths.pdfFile) ? urlOf(id, "pdf") : null,
       share: shareView(marker),
+      baseBook: baseBookOf(marker),
     };
   }
 
@@ -543,6 +576,10 @@ export function createApiHandler({ repoRoot, runner, now = Date.now, env = proce
     const body = await readJsonBody(req);
     if (!isObject(body) || body.consent !== true || body.adult !== true)
       throw new HttpError(400, "consent and adult must both be true");
+    const explicit = body.baseBook !== undefined && body.baseBook !== null;
+    const baseBook = explicit ? body.baseBook : DEFAULT_BOOK_ID;
+    if (!catalogList().books.some((b) => b.id === baseBook && b.personalizable === true))
+      throw new HttpError(400, "this book cannot be personalized");
     mkdirSync(famRoot, { recursive: true });
     for (let tries = 0; tries < 20; tries++) {
       const id = `fam-${randomBytes(4).toString("hex")}`;
@@ -556,6 +593,7 @@ export function createApiHandler({ repoRoot, runner, now = Date.now, env = proce
         version: 1,
         createdAt: new Date(now()).toISOString(),
         step: "start",
+        ...(explicit ? { baseBook } : {}), // only a chosen book is recorded; the rest keep today's shape
         sheetRedos: {},
         pageRedos: {},
       });
@@ -569,6 +607,8 @@ export function createApiHandler({ repoRoot, runner, now = Date.now, env = proce
     notRunning(id);
     if (!isObject(body)) throw new HttpError(400, "the body must be a JSON object");
     const fam = { consent: true, orderId: id, people: body.people };
+    const chosen = readMarker(id)?.baseBook;
+    if (typeof chosen === "string") fam.baseBook = baseBookOf({ baseBook: chosen }); // only when the client sent one
     for (const key of ["titleLine", "dedication"]) {
       if (body[key] !== undefined && body[key] !== null && body[key] !== "") fam[key] = body[key];
     }
@@ -1060,6 +1100,7 @@ export function createApiHandler({ repoRoot, runner, now = Date.now, env = proce
       throw pathname.startsWith("/api/share/") ? new HttpError(404, "not found") : new HttpError(400, "bad path");
     }
     if (seg.at(-1) === "") seg.pop();
+    if (seg[0] === "catalog" && seg.length === 1 && method === "GET") return sendJson(res, 200, catalogList());
     if (seg[0] === "share" && seg[2] === "book" && method === "GET") return getShareBook(res, seg[1], seg.slice(3));
     if (seg[0] === "support" && seg[1] === "threads") return supportRoute(req, res, seg, method);
     if (seg[0] !== "orders") throw new HttpError(404, "not found");

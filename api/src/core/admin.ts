@@ -18,6 +18,7 @@ import {
   type SettingsRecord,
   type Stores,
 } from "../ports.js";
+import type { Catalog } from "./catalog.js";
 import { HttpError, isObject, jsonResponse } from "./http.js";
 import { type EffectiveSettings, envUserCap, isAdmin, isOwner, personCap } from "./limits.js";
 import { envCap, readerUrlOf } from "./order-view.js";
@@ -38,6 +39,8 @@ export interface AdminContext {
   settingsNow: () => Promise<EffectiveSettings>;
   /** The support routes' context (email sender, rate clock, error reporter). */
   support: SupportContext;
+  /** The book catalog rules (/api/admin/catalog). */
+  catalog: Catalog;
 }
 
 const validCap = (v: unknown): v is number =>
@@ -101,6 +104,10 @@ export async function handleAdmin(
 
   // /api/admin/support...
   if (key === "support") return handleAdminSupport(ctx.support, req, who, rest.slice(1), settings);
+
+  // /api/admin/catalog...
+  if (key === "catalog")
+    return ctx.catalog.handleAdmin(req, rest.slice(1), ctx.userHash(who.userId), (r) => ctx.jsonBody(r));
 
   // GET /api/admin/me
   if (key === "me" && rest.length === 1 && method === "GET") {

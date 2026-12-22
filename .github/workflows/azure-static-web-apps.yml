@@ -56,7 +56,8 @@ jobs:
           else
             npm version patch --no-git-tag-version
             NEW_VERSION=$(node -p 'require("./package.json").version')
-            git add package.json package-lock.json public/book/book.json
+            shopt -s nullglob
+            git add package.json package-lock.json public/book/book.json public/books/*/book.json
             git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
               commit -m "Version $NEW_VERSION"
             git push origin "HEAD:$HEAD_REF"

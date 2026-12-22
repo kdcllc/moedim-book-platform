@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
-import { assetUrl } from "../../src/data";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { assetUrl, bookAssetUrl, catalogKey, loadBook, pageKey, store } from "../../src/data";
 import { referenceUrl } from "../../src/links";
 import type { Book } from "../../src/types";
 
@@ -59,5 +59,75 @@ describe("referenceUrl", () => {
   it("returns null when no link can be made", () => {
     expect(referenceUrl("Josephus, Antiquities 12")).toBeNull();
     expect(referenceUrl("nonsense")).toBeNull();
+  });
+});
+
+describe("catalog books", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("resolves book-relative files against the book's base", () => {
+    expect(bookAssetUrl("images/p01.jpg", "/books/sample/")).toBe("/books/sample/images/p01.jpg");
+    expect(bookAssetUrl("/coloring/p01.png", "/books/sample/")).toBe("/books/sample/coloring/p01.png");
+  });
+
+  it("loadBook fetches the book's file and routes its pictures; the default book is unchanged", async () => {
+    const sample = JSON.parse(readFileSync(join(__dirname, "../fixtures/books/sample/book.json"), "utf8"));
+    const fetched: string[] = [];
+    vi.stubGlobal("fetch", async (u: string) => {
+      fetched.push(u);
+      return new Response(JSON.stringify(sample), { status: 200 });
+    });
+    const loaded = await loadBook(null, null, "sample");
+    expect(fetched).toEqual(["/books/sample/book.json"]);
+    expect(loaded.files).toContain("/books/sample/images/p01.jpg");
+    expect(assetUrl("images/p01.jpg")).toBe("/books/sample/images/p01.jpg");
+    await loadBook(null, null, "hanukkah");
+    expect(fetched[1]).toBe("/book/book.json");
+    expect(assetUrl("images/p01.jpg")).toBe("/images/p01.jpg");
+  });
+
+  it("an order or share wins over a book id", async () => {
+    const fetched: string[] = [];
+    vi.stubGlobal("fetch", async (u: string) => {
+      fetched.push(u);
+      return new Response(JSON.stringify({ pages: [], glossary: [] }), { status: 200 });
+    });
+    await loadBook("levi-2026", null, "sample");
+    expect(fetched[0]).toBe("/orders/levi-2026/book.json");
+    expect(assetUrl("images/p01.jpg")).toBe("/images/p01.jpg");
+  });
+
+  it("a missing or non-JSON catalog book fails with status 404", async () => {
+    vi.stubGlobal("fetch", async () => new Response("<html>", { status: 200 }));
+    await expect(loadBook(null, null, "nope")).rejects.toMatchObject({ status: 404 });
+    vi.stubGlobal("fetch", async () => new Response("", { status: 404 }));
+    await expect(loadBook(null, null, "nope")).rejects.toMatchObject({ status: 404 });
+  });
+
+  it("valid JSON that is not a book fails with status 404 for a catalog book", async () => {
+    for (const body of ["{}", "null", "[]", '{"pages":"x"}']) {
+      vi.stubGlobal("fetch", async () => new Response(body, { status: 200 }));
+      await expect(loadBook(null, null, "nope"), body).rejects.toMatchObject({ name: "BookLoadError", status: 404 });
+    }
+  });
+
+  it("keeps a separate reading position and offline marker per book", () => {
+    const mem = new Map<string, string>();
+    vi.stubGlobal("localStorage", {
+      getItem: (k: string) => mem.get(k) ?? null,
+      setItem: (k: string, v: string) => void mem.set(k, v),
+    });
+    expect(catalogKey("hanukkah")).toBeNull();
+    expect(pageKey(catalogKey("sample"))).toContain("sample");
+    store.setPage(3, catalogKey("sample"));
+    store.setPage(5, catalogKey("other"));
+    expect(store.getPage(catalogKey("sample"))).toBe(3);
+    expect(store.getPage(catalogKey("other"))).toBe(5);
+    expect(store.getPage(null)).toBeNull();
+    store.setSavedVersion("1.0.0", "sample");
+    expect(store.getSavedVersion("sample")).toBe("1.0.0");
+    expect(store.getSavedVersion()).toBeNull();
+    store.setSavedVersion("2.0.0");
+    expect(mem.has("maccabees.offlineSaved")).toBe(true);
   });
 });

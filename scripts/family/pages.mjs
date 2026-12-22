@@ -28,6 +28,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { bookPaths } from "../book-paths.mjs";
 import { headerComment } from "../book-utils.mjs";
 import {
   assertSafePrompt,
@@ -215,7 +216,7 @@ export async function runPages({
   }
   const family = readJson(familyFile);
   const probes = readJson(probesFile);
-  const book = deps.book ?? readJson(join(REPO_ROOT, "public", "book", "book.json"));
+  const book = deps.book ?? readJson(bookPaths(REPO_ROOT).bookFile);
   const members = family.members ?? [];
   const pageObjs = [];
   for (const n of pages) {

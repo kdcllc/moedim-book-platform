@@ -1,4 +1,4 @@
-// npm run book-pdf -- [--order <id>] [--out <file>] [--print-dir <folder>]
+// npm run book-pdf -- [--book <id> | --order <id>] [--out <file>] [--print-dir <folder>]
 // Turns the foundation book or an order book into one print-ready PDF (8.75 x 8.75 in, 300 ppi pictures).
 
 import { createHash } from "node:crypto";
@@ -7,6 +7,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
 import { artPaths } from "../art-copies.mjs";
+import { bookPaths, checkBookId, DEFAULT_BOOK_ID } from "../book-paths.mjs";
 import { orderPaths } from "../family/order.mjs";
 import { describePage, PICTURE_BOXES, planPages } from "./layout.mjs";
 import { renderPdf } from "./render.mjs";
@@ -20,7 +21,7 @@ export const MAX_PDF_BYTES = 40 * 1024 * 1024;
 const ORDER_ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
 
 export const USAGE =
-  "Usage: node scripts/pdf/book-pdf.mjs [--order <id>] [--out <file>] [--print-dir <folder>] [-h|--help]";
+  "Usage: node scripts/pdf/book-pdf.mjs [--book <id> | --order <id>] [--out <file>] [--print-dir <folder>] [-h|--help]";
 
 function readJson(file) {
   return JSON.parse(readFileSync(file, "utf8"));
@@ -31,9 +32,10 @@ function readJson(file) {
  * A picture resolves to its full-size master when a reader-copies.json names one (foundation files: art/;
  * an order's own files: orders-work/<id>/), else to the public reader copy (with a warning).
  */
-export function makePictureResolver({ repoRoot, orderId = null }) {
+export function makePictureResolver({ repoRoot, orderId = null, bookId = DEFAULT_BOOK_ID }) {
   const publicDir = join(repoRoot, "public");
-  const art = artPaths(repoRoot);
+  const basePublicDir = bookPaths(repoRoot, bookId).publicDir;
+  const art = artPaths(repoRoot, bookId);
   const load = (f) => {
     if (!existsSync(f)) return null;
     try {
@@ -74,7 +76,7 @@ export function makePictureResolver({ repoRoot, orderId = null }) {
       if (!master) warning = `${label}: no full-size master; the reader copy is printed`;
     } else if (file.startsWith(`${dirName}/`)) {
       const master = pickMaster(artRecords, file, kind === "coloring" ? art.masterColoringDir : art.masterImagesDir);
-      path = master ?? join(publicDir, file);
+      path = master ?? join(basePublicDir, file);
       if (!master) warning = `${label}: no full-size master; the reader copy is printed`;
     } else {
       throw new Error(
@@ -125,19 +127,25 @@ async function preparePicture({ source, kind, box, printDir }) {
 export async function buildBookPdf({
   repoRoot,
   orderId = null,
+  bookId = null,
   outFile = null,
   printDir = null,
   log = console.log,
 } = {}) {
   if (!repoRoot) throw new Error("repoRoot is required");
+  if (orderId !== null && orderId !== undefined && bookId !== null && bookId !== undefined)
+    throw new Error("--book and --order cannot be used together (an order uses its own base book)");
   let bookFile;
   let defaultOut;
   let defaultPrint;
+  let baseBook = DEFAULT_BOOK_ID;
   if (orderId === null || orderId === undefined) {
     orderId = null;
-    bookFile = join(repoRoot, "public", "book", "book.json");
-    defaultOut = join(repoRoot, "pdf", "foundation.pdf");
-    defaultPrint = join(repoRoot, "pdf", "print-foundation");
+    baseBook = checkBookId(bookId ?? DEFAULT_BOOK_ID);
+    const bp = bookPaths(repoRoot, baseBook);
+    bookFile = bp.bookFile;
+    defaultOut = bp.pdfFile;
+    defaultPrint = join(repoRoot, "pdf", `print-${baseBook === DEFAULT_BOOK_ID ? "foundation" : baseBook}`);
   } else {
     if (typeof orderId !== "string" || !ORDER_ID.test(orderId))
       throw new Error(`invalid order id "${orderId}" (use ^[a-z0-9][a-z0-9-]{0,39}$)`);
@@ -149,11 +157,15 @@ export async function buildBookPdf({
   }
   if (!existsSync(bookFile)) throw new Error(`book not found: ${bookFile}`);
   const book = readJson(bookFile);
+  if (orderId) {
+    const declared = book.personalization?.baseBook;
+    if (declared !== undefined) baseBook = checkBookId(declared);
+  }
   const file = resolve(outFile ?? defaultOut);
   const dir = resolve(printDir ?? defaultPrint);
 
   const pages = planPages(book);
-  const resolvePicture = makePictureResolver({ repoRoot, orderId });
+  const resolvePicture = makePictureResolver({ repoRoot, orderId, bookId: baseBook });
   const warnings = [];
   const used = new Set();
   for (let i = 0; i < pages.length; i++) {
@@ -192,7 +204,7 @@ export async function buildBookPdf({
 }
 
 function parseArgs(argv) {
-  const opts = { orderId: null, outFile: null, printDir: null, help: false };
+  const opts = { orderId: null, bookId: null, outFile: null, printDir: null, help: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     const value = () => {
@@ -202,10 +214,13 @@ function parseArgs(argv) {
     };
     if (a === "-h" || a === "--help") opts.help = true;
     else if (a === "--order") opts.orderId = value();
+    else if (a === "--book") opts.bookId = value();
     else if (a === "--out") opts.outFile = value();
     else if (a === "--print-dir") opts.printDir = value();
     else throw new UsageError(`unknown option ${a}`);
   }
+  if (opts.bookId !== null && !ORDER_ID.test(opts.bookId)) throw new UsageError(`invalid book id "${opts.bookId}"`);
+  if (opts.bookId !== null && opts.orderId !== null) throw new UsageError("--book and --order cannot be used together");
   if (opts.orderId !== null && !ORDER_ID.test(opts.orderId)) throw new UsageError(`invalid order id "${opts.orderId}"`);
   return opts;
 }
@@ -223,7 +238,7 @@ async function main() {
   }
   if (opts.help) {
     console.log(
-      `${USAGE}\n\nBuilds an 8.75 x 8.75 in print PDF (8.5 in trim plus 0.125 in bleed).\nDefault: the foundation book to pdf/foundation.pdf; with --order, public/orders/<id>/book.json to orders-work/<id>/book.pdf.`,
+      `${USAGE}\n\nBuilds an 8.75 x 8.75 in print PDF (8.5 in trim plus 0.125 in bleed).\nDefault: the foundation book to pdf/foundation.pdf; --book <id> builds another catalog book to pdf/<id>.pdf; with --order, public/orders/<id>/book.json to orders-work/<id>/book.pdf.`,
     );
     return 0;
   }

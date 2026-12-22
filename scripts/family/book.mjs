@@ -44,6 +44,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { bookPaths, checkBookId, DEFAULT_BOOK_ID, listBooks } from "../book-paths.mjs";
 import { headerComment } from "../book-utils.mjs";
 import { drawColoring, drawPages, planMembers, writeScenes } from "./book-pages.mjs";
 import { checkPhotos, describePeople, makeSheets } from "./book-people.mjs";
@@ -397,11 +398,26 @@ export async function runFamilyBook(options = {}, deps = {}) {
 
   const orderId = options.orderId ?? defaultOrderId(family, new Date(now()));
   const paths = orderPaths(repoRoot, orderId);
+  const baseBook = family.baseBook ?? DEFAULT_BOOK_ID;
+  let baseKnown = false;
+  try {
+    checkBookId(baseBook);
+    baseKnown = listBooks(repoRoot).includes(baseBook);
+  } catch {
+    baseKnown = false;
+  }
+  if (!baseKnown) {
+    log(`PROBLEM: unknown base book ${baseBook}`);
+    return { exitCode: 1, orderId, summary: "" };
+  }
+  const baseFile = bookPaths(repoRoot, baseBook).bookFile;
   let foundation;
   try {
-    foundation = readJson(join(repoRoot, "public", "book", "book.json"));
+    foundation = readJson(baseFile);
   } catch (e) {
-    log(`PROBLEM: cannot read the foundation book public/book/book.json (${e.message})`);
+    log(
+      `PROBLEM: cannot read the foundation book ${baseBook === DEFAULT_BOOK_ID ? "public/book/book.json" : baseFile} (${e.message})`,
+    );
     return { exitCode: 1, orderId, summary: "" };
   }
   const quality = options.quality ?? "high";
@@ -439,6 +455,7 @@ export async function runFamilyBook(options = {}, deps = {}) {
 
   if (options.dryRun) {
     log("Dry run: nothing is called or written.");
+    log(`Base book: ${baseBook}`);
     for (const k of keyProblems) log(`warning: ${k}`);
     printPlan();
     const pending = readerCopies.pendingMigration(paths);

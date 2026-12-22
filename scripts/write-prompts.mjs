@@ -34,13 +34,14 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import AnthropicFoundry from "@anthropic-ai/foundry-sdk";
+import { bookPaths, parseBookArg } from "./book-paths.mjs";
 import { freshFileName, headerComment, loadDotEnv, RISKY_WORDS, textHash } from "./book-utils.mjs";
 
 const PLACEHOLDER = /…$/;
 
 /** Runs the prompt writer. Returns { changed, failed, skippedReason }. */
 export async function writePrompts({
-  book: bookPath = "public/book/book.json",
+  book: bookArg = "public/book/book.json", // a book id, or the path of a book.json
   data = null,
   pages: only = null,
   review = false,
@@ -49,8 +50,13 @@ export async function writePrompts({
 } = {}) {
   loadDotEnv();
   // data: the book already in memory (build-book passes it, so a dry run checks the rebuilt pages).
+  // A book id resolves through book-paths.mjs; a path keeps the old behaviour (pictures in ../../images).
+  const parsed = parseBookArg(bookArg);
+  const paths = parsed.id ? bookPaths(".", parsed.id) : null;
+  const bookPath = paths ? paths.bookFile : parsed.path;
   const book = data ?? JSON.parse(readFileSync(bookPath, "utf8"));
-  const publicDir = resolve(bookPath, "..", "..");
+  // File names in book.json are relative to the book's own folder: "images/…" and "coloring/…" for every book.
+  const publicDir = paths ? resolve(paths.publicDir) : resolve(bookPath, "..", "..");
   const story = book.pages.filter((p) => p.number !== 0);
 
   // Decide what each page needs.

@@ -12,7 +12,7 @@ export type {
   WizardStep,
 } from "../../src/create/api-types.js";
 
-import type { RunCurrent, RunRequest, SupportStatus } from "../../src/create/api-types.js";
+import type { CatalogEntryView, RunCurrent, RunRequest, SupportStatus } from "../../src/create/api-types.js";
 
 export type { CodeStore, LoginCodeRecord, RateRecord, SessionRecord, SessionStore } from "./auth/ports.js";
 export type { EmailSender } from "./email/ports.js";
@@ -78,6 +78,8 @@ export interface OrderRecord {
   pageRedos: Record<string, number>;
   /** The read-only share link (token in plaintext); absent or null when none exists. Deleting the order deletes it. */
   share?: { token: string; createdAt: string } | null;
+  /** The catalog book this order personalizes; absent = "hanukkah". */
+  baseBook?: string;
   etag?: string;
 }
 
@@ -139,6 +141,8 @@ export interface AuditEntry {
   userHash: string | null;
   /** Support audits only: the thread id (never message text). */
   threadId?: string | null;
+  /** Catalog audits only: the book id. */
+  bookId?: string | null;
 }
 
 export interface AuditLog {
@@ -222,6 +226,26 @@ export interface SupportStore {
   listAll(): Promise<SupportThreadRecord[]>;
 }
 
+/** A catalog entry as stored. */
+export interface CatalogRecord extends CatalogEntryView {
+  etag?: string;
+}
+
+/**
+ * The book catalog. Filesystem layout: `catalog/<id>.json` under the store root. Cosmos: container `catalog`,
+ * partition `/id`, document id = book id.
+ */
+export interface CatalogStore {
+  /** All entries; null when the store's container or folder is missing. */
+  list(): Promise<CatalogRecord[] | null>;
+  get(id: string): Promise<CatalogRecord | null>;
+  /** Creates a new entry; an entry with that id already there is a ConflictError. */
+  create(r: CatalogRecord): Promise<CatalogRecord>;
+  /** Creates or replaces; with `ifMatch` a stale etag is a ConflictError. */
+  put(r: CatalogRecord, ifMatch?: string): Promise<CatalogRecord>;
+  delete(id: string): Promise<void>;
+}
+
 export interface Stores {
   orders: OrderStore;
   files: FileStore;
@@ -230,6 +254,7 @@ export interface Stores {
   accounts: AccountStore;
   settings: SettingsStore;
   support: SupportStore;
+  catalog: CatalogStore;
   /** Login codes and rate windows; absent = /api/auth/* answers 503. */
   codes?: CodeStore;
   /** Sign-in sessions; absent = /api/auth/* answers 503 and nobody is signed in. */

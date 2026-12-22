@@ -271,3 +271,39 @@ input[type="email"][aria-invalid="true"] {
 .adm-detail .badge {
   vertical-align: middle;
 }
+
+/* Books (catalog) section */
+.adm-cat-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  align-items: center;
+}
+.adm-cat-form {
+  display: block;
+  max-width: 32rem;
+  margin: 1rem 0;
+}
+.adm-cat-form h3 {
+  margin: 0 0 0.75rem;
+}
+.adm-cat-form .field {
+  margin: 0 0 1rem;
+}
+.adm-cat-form .hint {
+  margin: 0.25rem 0 0.5rem;
+}
+.adm-cat-form fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+.adm-cat-form .check {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  margin: 0.5rem 0;
+}
+.adm-cat-note {
+  margin: 0 0 0.75rem;
+}

@@ -1,11 +1,14 @@
 import "./styles.css";
 import { readerSignInHelp } from "./account-help";
+import { contentCacheName, readBookParam } from "./books";
 import { downloadColoring, printColoring } from "./coloring";
 import { signInPageHref } from "./create/account";
+import { DEFAULT_BOOK_ID } from "./create/api-types";
 import {
   assetUrl,
   BookLoadError,
   CREATE_AVAILABLE,
+  catalogKey,
   hashIsDedication,
   type LoadedBook,
   loadBook,
@@ -22,9 +25,8 @@ import { buildPage, DEDICATION_NUMBER, dedicationView, speechText } from "./page
 import { groupVoices, type ReadAloudSettings, type ReadSpeed, resolveVoice, speechLang, speechRate } from "./readAloud";
 import type { Page } from "./types";
 
-// Must match CONTENT_CACHE in public/sw.js. Raising "version" in package.json resets it.
+// Must match the content cache names in public/sw.js (pinned by tests/unit/sw-cache.test.ts). Raising "version" in package.json resets them.
 const APP_VERSION = __APP_VERSION__;
-const CONTENT_CACHE = `maccabees-content-${APP_VERSION}`;
 
 const ui = {
   stage: byId("stage"),
@@ -50,8 +52,15 @@ const ui = {
 // "/?share=<token>" opens a shared family book read-only without sign-in; it wins over "?order=".
 const shareToken = shareTokenFrom(location.search);
 const orderId = shareToken ? null : orderIdFrom(location.search);
+// "/?book=<id>" opens a catalog book; it is ignored when "share" or "order" is present. null: the id is not valid.
+const hasSource =
+  new URLSearchParams(location.search).has("share") || new URLSearchParams(location.search).has("order");
+const bookId: string | null = hasSource ? DEFAULT_BOOK_ID : readBookParam(location.search);
+const contentCache = (): string => contentCacheName(bookId ?? DEFAULT_BOOK_ID, APP_VERSION);
 // A shared book keeps its own reading position (the token itself is never used as a storage key).
-const bookKey: string | null = shareToken ? `share-${shareToken.slice(0, 12)}` : orderId;
+const bookKey: string | null = shareToken
+  ? `share-${shareToken.slice(0, 12)}`
+  : (orderId ?? catalogKey(bookId ?? DEFAULT_BOOK_ID));
 const isFamilyBook = Boolean(shareToken || orderId);
 // A "?share=" value that is not a valid token is still a share attempt: it shows the notice, not the foundation book.
 const badShare = !shareToken && new URLSearchParams(location.search).has("share");
@@ -75,7 +84,8 @@ let busy = false;
 // ---------------------------------------------------------------- start
 async function start(): Promise<void> {
   if (badShare) throw new BookLoadError("shared book: invalid link", 404);
-  data = await loadBook(orderId, shareToken);
+  if (bookId === null) throw new BookLoadError("book: invalid id", 404);
+  data = await loadBook(orderId, shareToken, bookId);
   const titleLine = data.book.personalization?.titleLine;
   document.title = titleLine ? `${data.book.title} — ${titleLine}` : data.book.title;
   // Family and shared books are never put into a cache from the page (the service worker ignores /api/ and order files).
@@ -101,7 +111,11 @@ async function start(): Promise<void> {
   render();
   // A new version was published since this device saved the book offline: save it again.
   // Order books are never put into a cache from the page.
-  if (!isFamilyBook && needsResave(store.getSavedVersion(), APP_VERSION) && navigator.onLine !== false)
+  if (
+    !isFamilyBook &&
+    needsResave(store.getSavedVersion(bookId ?? DEFAULT_BOOK_ID), APP_VERSION) &&
+    navigator.onLine !== false
+  )
     void saveOffline(true);
 }
 
@@ -362,10 +376,17 @@ function buildBookInfo(): void {
   }
   foot.append(info);
   foot.querySelector(".make-wrap")?.remove();
+  foot.querySelector(".library-wrap")?.remove();
   if (CREATE_AVAILABLE) {
     const wrap = el("p", "make-wrap");
     wrap.append(makeLink("make-link"));
     info.before(wrap);
+    // The catalog of books (wizard and dev builds only).
+    const lib = el("p", "make-wrap library-wrap");
+    const a = el("a", "make-link", "Library");
+    a.href = "/library.html";
+    lib.append(a);
+    info.before(lib);
   }
 }
 
@@ -852,7 +873,7 @@ async function saveOffline(update = false): Promise<void> {
     ui.offlineStatus.textContent = "This browser can't save the book offline.";
     return;
   }
-  const cache = await caches.open(CONTENT_CACHE);
+  const cache = await caches.open(contentCache());
   const urls = data.files;
   let done = 0;
   let failed = 0;
@@ -867,7 +888,7 @@ async function saveOffline(update = false): Promise<void> {
     done++;
     ui.offlineStatus.textContent = `${update ? "Updating the saved book" : "Saving"}… ${done} of ${urls.length}`;
   }
-  if (!failed) store.setSavedVersion(APP_VERSION);
+  if (!failed) store.setSavedVersion(APP_VERSION, bookId ?? DEFAULT_BOOK_ID);
   ui.offlineStatus.textContent = failed
     ? `Saved ${done - failed} of ${urls.length} files. Some pictures are missing.`
     : update
@@ -944,9 +965,28 @@ start().catch((err) => {
   ui.stage.textContent = "";
   const status = err instanceof BookLoadError ? err.status : 0;
   const sharedHandled = (!!shareToken || badShare) && (status === 404 || status === 401);
-  const handled = sharedHandled || (!!orderId && ORDERS_VIA_API && (status === 401 || status === 404));
+  // Only an explicit non-default ?book= id gets the "not found" message; the default book keeps the generic error.
+  const bookMissing = !isFamilyBook && !badShare && !hasSource && bookId !== DEFAULT_BOOK_ID && status === 404;
+  const handled = bookMissing || sharedHandled || (!!orderId && ORDERS_VIA_API && (status === 401 || status === 404));
   if (handled) console.warn(err);
   else console.error(err);
+  if (bookMissing) {
+    // The page header must not name Hanukkah's book above a "not found" message.
+    ui.title.textContent = "moedim.dev";
+    document.title = "Book not found — moedim.dev";
+    document.body.classList.add("reader-notice");
+    const box = el("div", "notice-box");
+    const h = el("h2", undefined, "This book was not found.");
+    h.tabIndex = -1;
+    const links = el("p", "notice-links");
+    const back = el("a", "notice-btn", CREATE_AVAILABLE ? "Back to the library" : "Read the Hanukkah book");
+    back.href = CREATE_AVAILABLE ? "/library.html" : "/";
+    links.append(back);
+    box.append(h, links);
+    ui.stage.append(box);
+    h.focus();
+    return;
+  }
   if (handled) {
     document.body.classList.add("reader-notice");
     const box = el("div", "notice-box");
