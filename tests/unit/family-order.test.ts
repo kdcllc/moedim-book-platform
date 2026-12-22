@@ -280,7 +280,7 @@ describe("readerFileName throw messages", () => {
   it("rejects a missing extension with the no-extension message", () => {
     for (const bad of ["page-04", "page-04.", ".png"]) {
       expect(() => readerFileName("image", bad), bad).toThrow(
-        new RegExp(`^master file name "${bad.replace(/\./g, "\\.")}" has no extension$`),
+        new RegExp(`^master file name "${bad.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}" has no extension$`),
       );
     }
   });

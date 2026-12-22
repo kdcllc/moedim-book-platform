@@ -324,8 +324,17 @@ function fail(msg) {
   process.exit(1);
 }
 
+function stripTags(s) {
+  let prev;
+  do {
+    prev = s;
+    s = s.replace(/<[^>]+>/g, "");
+  } while (s !== prev);
+  return s;
+}
+
 function clean(s) {
-  return decodeEntities(s.replace(/<[^>]+>/g, ""))
+  return decodeEntities(stripTags(s))
     .replace(/[\s\u00a0\u2028\u2029]+/g, " ")
     .trim();
 }

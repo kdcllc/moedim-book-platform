@@ -50,7 +50,7 @@ const HOST_SUFFIXES = [
   "azurestaticapps.net",
   "ciamlogin.com",
   "onmicrosoft.com",
-].map((s) => s.replace(/[.-]/g, "\\$&"));
+].map((s) => s.replace(/[.*+?^${}()|[\]\\-]/g, "\\$&"));
 
 // Each pattern: kind, regex (global), optional filter on the match.
 const PATTERNS = [

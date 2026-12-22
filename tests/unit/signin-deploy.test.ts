@@ -74,7 +74,7 @@ describe("sign-in.html", () => {
     expect(html).not.toMatch(/<style[\s>]/i);
     expect(html).not.toMatch(/\sstyle\s*=/i);
     expect(html).not.toMatch(/<script(?![^>]*\ssrc=)[^>]*>/i); // every <script> has a src
-    for (const m of html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)) expect(m[1]!.trim()).toBe("");
+    for (const m of html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script\s*>/gi)) expect(m[1]!.trim()).toBe("");
     expect(html).not.toMatch(/\son[a-z]+\s*=/i); // no inline event handlers
     expect(html).toContain('<script type="module" src="/src/sign-in.ts"></script>');
   });
