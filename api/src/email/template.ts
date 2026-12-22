@@ -7,23 +7,17 @@ const IGNORE = "If you didn't ask for this code, you can ignore this email.";
 const PUBLISHER = "moedim.dev";
 
 function esc(s: string): string {
-  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+  return s
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
 }
 
 export function buildSignInEmail(to: string, code: string): EmailMessage {
   const subject = `Your sign-in code for ${TITLE}`;
-  const text = [
-    TITLE,
-    "",
-    "Your sign-in code:",
-    code,
-    "",
-    EXPIRY,
-    IGNORE,
-    "",
-    PUBLISHER,
-    "",
-  ].join("\n");
+  const text = [TITLE, "", "Your sign-in code:", code, "", EXPIRY, IGNORE, "", PUBLISHER, ""].join("\n");
   const html = `<!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><title>${esc(subject)}</title></head>

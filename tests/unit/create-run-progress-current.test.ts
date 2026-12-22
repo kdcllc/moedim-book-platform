@@ -1,32 +1,67 @@
 // run.current-driven progress numbers: fractional bar, now line, estimate and announce rules. Pure, no DOM.
 import { describe, expect, it } from "vitest";
-import { announcePct, percentOf, shouldAnnounce } from "../../src/create/ui";
-import { expectedText, heartbeatText, runProgress } from "../../src/create/run-progress";
 import type { OrderView, PageView, PersonInput, RunCurrent } from "../../src/create/api-types";
+import { expectedText, heartbeatText, runProgress } from "../../src/create/run-progress";
+import { announcePct, percentOf, shouldAnnounce } from "../../src/create/ui";
 
 const T0 = Date.parse("2026-01-01T10:00:00Z");
-const person = (id: string): PersonInput => ({ id, name: id, role: "child", ageGroup: "child-6-9", mode: "described" } as PersonInput);
+const person = (id: string): PersonInput =>
+  ({ id, name: id, role: "child", ageGroup: "child-6-9", mode: "described" }) as PersonInput;
 const desc = (...ids: string[]) => Object.fromEntries(ids.map((id) => [id, { description: "x", edited: false }]));
-const page = (number: number, extra: Partial<PageView> = {}): PageView => ({ number, imageUrl: `/p${number}.jpg`, drawnAt: null, needsHuman: false, problems: [], redos: 0, ...extra });
+const page = (number: number, extra: Partial<PageView> = {}): PageView => ({
+  number,
+  imageUrl: `/p${number}.jpg`,
+  drawnAt: null,
+  needsHuman: false,
+  problems: [],
+  redos: 0,
+  ...extra,
+});
 const cur = (extra: Partial<RunCurrent> = {}, agoMs = 0): RunCurrent => ({
-  step: "descriptions", index: 1, total: 3, label: "Grandma", itemStartedAt: new Date(T0 - agoMs).toISOString(), avgItemMs: 10000, ...extra,
+  step: "descriptions",
+  index: 1,
+  total: 3,
+  label: "Grandma",
+  itemStartedAt: new Date(T0 - agoMs).toISOString(),
+  avgItemMs: 10000,
+  ...extra,
 });
 
 function order(extra: Partial<Omit<OrderView, "run">> & { run?: Partial<OrderView["run"]> } = {}): OrderView {
   const { run, ...rest } = extra;
   return {
-    orderId: "fam-test", step: "making",
+    orderId: "fam-test",
+    step: "making",
     family: { people: [person("ima"), person("ava"), person("noah")], titleLine: null, dedication: null },
-    photos: {}, checks: null, descriptions: null, sheets: null, pages: null, pagesTotal: null,
-    run: { state: "running", status: "", steps: {}, logTail: [], until: "book", startedAt: null, redoPages: null, current: null, ...run },
-    cost: { spentUsd: 0, capUsd: 20 }, readerUrl: null, pdfUrl: null, share: null, ...rest,
+    photos: {},
+    checks: null,
+    descriptions: null,
+    sheets: null,
+    pages: null,
+    pagesTotal: null,
+    run: {
+      state: "running",
+      status: "",
+      steps: {},
+      logTail: [],
+      until: "book",
+      startedAt: null,
+      redoPages: null,
+      current: null,
+      ...run,
+    },
+    cost: { spentUsd: 0, capUsd: 20 },
+    readerUrl: null,
+    pdfUrl: null,
+    share: null,
+    ...rest,
   } as OrderView;
 }
 
 describe("runProgress with run.current: fractional bar", () => {
   it("adds the share of the current item; whole counts stay whole in the label", () => {
     const o = order({ descriptions: desc("ima"), run: { current: cur({ index: 2 }) } });
-    const p = runProgress(o, "describe", T0 + 5000);   // 5 s of a 10 s item
+    const p = runProgress(o, "describe", T0 + 5000); // 5 s of a 10 s item
     expect(p.done).toBeCloseTo(1.5, 5);
     expect(p.label).toBe("1 of 3 people described");
     expect(Number.isInteger(Number(p.label.split(" ")[0]))).toBe(true);
@@ -34,7 +69,7 @@ describe("runProgress with run.current: fractional bar", () => {
   it("caps the share at 0.9 of an item", () => {
     const o = order({ run: { current: cur({ index: 1 }) } });
     expect(runProgress(o, "describe", T0 + 10_000_000).done).toBeCloseTo(0.9, 5);
-    expect(runProgress(o, "describe", T0 + 9000).done).toBeCloseTo(0.9, 5);   // exactly 0.9 of the item
+    expect(runProgress(o, "describe", T0 + 9000).done).toBeCloseTo(0.9, 5); // exactly 0.9 of the item
     expect(runProgress(o, "describe", T0 + 8000).done).toBeCloseTo(0.8, 5);
   });
   it("never exceeds total", () => {
@@ -61,13 +96,20 @@ describe("runProgress with run.current: fractional bar", () => {
     expect(runProgress(o, "describe", T0 + 5000).done).toBe(1);
   });
   it("uses the typical item time when avgItemMs is null", () => {
-    const o = order({ run: { current: cur({ avgItemMs: null }) } });   // descriptions: 30 s typical
+    const o = order({ run: { current: cur({ avgItemMs: null }) } }); // descriptions: 30 s typical
     expect(runProgress(o, "describe", T0 + 15000).done).toBeCloseTo(0.5, 5);
   });
   it("page redo: counts and fraction on the pages step", () => {
     const o = order({
-      pagesTotal: 12, pages: [page(1, { drawnAt: "2026-01-01T09:00:00Z" })],
-      run: { until: "book", startedAt: "2026-01-01T09:30:00Z", redoPages: [1, 2], steps: { photos: "done" }, current: cur({ step: "pages", index: 1, total: 2, label: "Page 1" }) },
+      pagesTotal: 12,
+      pages: [page(1, { drawnAt: "2026-01-01T09:00:00Z" })],
+      run: {
+        until: "book",
+        startedAt: "2026-01-01T09:30:00Z",
+        redoPages: [1, 2],
+        steps: { photos: "done" },
+        current: cur({ step: "pages", index: 1, total: 2, label: "Page 1" }),
+      },
     });
     const p = runProgress(o, "making", T0 + 5000);
     expect(p.total).toBe(2);
@@ -78,7 +120,9 @@ describe("runProgress with run.current: fractional bar", () => {
 
 describe("runProgress: making", () => {
   it("step-count mode (not on the pages step) has no fraction and no estimate, but a now line", () => {
-    const o = order({ run: { steps: { photos: "done" }, current: cur({ step: "scenes", index: 2, total: 12, label: "Page 2" }) } });
+    const o = order({
+      run: { steps: { photos: "done" }, current: cur({ step: "scenes", index: 2, total: 12, label: "Page 2" }) },
+    });
     const p = runProgress(o, "making", T0 + 5000);
     expect(p.done).toBe(1);
     expect(p.total).toBe(10);
@@ -88,30 +132,49 @@ describe("runProgress: making", () => {
   });
   it("picture mode on the pages step: fraction, whole label, estimate", () => {
     const o = order({
-      pagesTotal: 10, pages: [page(1), page(2)],
+      pagesTotal: 10,
+      pages: [page(1), page(2)],
       run: { steps: done5(), current: cur({ step: "pages", index: 3, total: 10, label: "Page 3", avgItemMs: 60000 }) },
     });
     const p = runProgress(o, "making", T0 + 30000);
     expect(p.done).toBeCloseTo(2.5, 5);
     expect(p.label).toBe("2 of 10 pictures drawn");
-    expect(p.etaText).toBe("About 8 minutes left");   // (10 - 2.5) * 60 s = 7.5 min
+    expect(p.etaText).toBe("About 8 minutes left"); // (10 - 2.5) * 60 s = 7.5 min
   });
 });
-function done5() { return Object.fromEntries(["photos", "descriptions", "sheets", "plan", "scenes"].map((k) => [k, "done"])); }
+function done5() {
+  return Object.fromEntries(["photos", "descriptions", "sheets", "plan", "scenes"].map((k) => [k, "done"]));
+}
 
 describe("nowLine wording", () => {
   const line = (c: Partial<RunCurrent>) => runProgress(order({ run: { current: cur(c) } }), "describe", T0).nowLine;
   it("is null without run.current", () => {
     expect(runProgress(order(), "describe", T0).nowLine).toBeNull();
   });
-  it("photos", () => expect(line({ step: "photos", label: "Grandma", index: 2, total: 5 })).toBe("Now: Checking Grandma's photos (2 of 5)"));
-  it("descriptions", () => expect(line({ step: "descriptions", label: "Grandma", index: 1, total: 3 })).toBe("Now: Describing Grandma (1 of 3)"));
-  it("sheets", () => expect(line({ step: "sheets", label: "Noah", index: 3, total: 3 })).toBe("Now: Drawing Noah (3 of 3)"));
-  it("scenes lower-cases the first letter of the label", () => expect(line({ step: "scenes", label: "Page 4", index: 4, total: 11 })).toBe("Now: Writing the scene for page 4 (4 of 11)"));
-  it("pages", () => expect(line({ step: "pages", label: "Page 4", index: 4, total: 11 })).toBe("Now: Drawing page 4 (4 of 11)"));
-  it("pages: the cover", () => expect(line({ step: "pages", label: "the cover", index: 1, total: 11 })).toBe("Now: Drawing the cover (1 of 11)"));
-  it("coloring", () => expect(line({ step: "coloring", label: "Page 4", index: 4, total: 11 })).toBe("Now: Making the coloring page for page 4 (4 of 11)"));
-  it("any other step falls back to Working on", () => expect(line({ step: "plan", label: "Page 4", index: 1, total: 2 })).toBe("Now: Working on page 4 (1 of 2)"));
+  it("photos", () =>
+    expect(line({ step: "photos", label: "Grandma", index: 2, total: 5 })).toBe(
+      "Now: Checking Grandma's photos (2 of 5)",
+    ));
+  it("descriptions", () =>
+    expect(line({ step: "descriptions", label: "Grandma", index: 1, total: 3 })).toBe(
+      "Now: Describing Grandma (1 of 3)",
+    ));
+  it("sheets", () =>
+    expect(line({ step: "sheets", label: "Noah", index: 3, total: 3 })).toBe("Now: Drawing Noah (3 of 3)"));
+  it("scenes lower-cases the first letter of the label", () =>
+    expect(line({ step: "scenes", label: "Page 4", index: 4, total: 11 })).toBe(
+      "Now: Writing the scene for page 4 (4 of 11)",
+    ));
+  it("pages", () =>
+    expect(line({ step: "pages", label: "Page 4", index: 4, total: 11 })).toBe("Now: Drawing page 4 (4 of 11)"));
+  it("pages: the cover", () =>
+    expect(line({ step: "pages", label: "the cover", index: 1, total: 11 })).toBe("Now: Drawing the cover (1 of 11)"));
+  it("coloring", () =>
+    expect(line({ step: "coloring", label: "Page 4", index: 4, total: 11 })).toBe(
+      "Now: Making the coloring page for page 4 (4 of 11)",
+    ));
+  it("any other step falls back to Working on", () =>
+    expect(line({ step: "plan", label: "Page 4", index: 1, total: 2 })).toBe("Now: Working on page 4 (1 of 2)"));
 });
 
 describe("etaText branches", () => {
@@ -125,16 +188,17 @@ describe("etaText branches", () => {
   };
   it("less than a minute", () => expect(eta({}, T0)).toBe("Less than a minute left"));
   it("about a minute (60 s to under 120 s)", () => {
-    expect(eta({ avgItemMs: 20000 }, T0, 3)).toBe("About a minute left");        // 60 s exactly
-    expect(eta({ avgItemMs: 39000 }, T0, 3)).toBe("About a minute left");        // 117 s
+    expect(eta({ avgItemMs: 20000 }, T0, 3)).toBe("About a minute left"); // 60 s exactly
+    expect(eta({ avgItemMs: 39000 }, T0, 3)).toBe("About a minute left"); // 117 s
   });
   it("N minutes, rounded up (120 s and above)", () => {
-    expect(eta({ avgItemMs: 40000 }, T0, 3)).toBe("About 2 minutes left");       // 120 s exactly
-    expect(eta({ avgItemMs: 61000 }, T0, 3)).toBe("About 4 minutes left");       // 183 s
+    expect(eta({ avgItemMs: 40000 }, T0, 3)).toBe("About 2 minutes left"); // 120 s exactly
+    expect(eta({ avgItemMs: 61000 }, T0, 3)).toBe("About 4 minutes left"); // 183 s
   });
-  it("59 s is still under a minute", () => expect(eta({ avgItemMs: 59000 / 3 }, T0, 3)).toBe("Less than a minute left"));
+  it("59 s is still under a minute", () =>
+    expect(eta({ avgItemMs: 59000 / 3 }, T0, 3)).toBe("Less than a minute left"));
   it("taking longer than usual once the item has run over twice its typical time", () => {
-    expect(eta({}, T0 + 20000)).toMatch(/^Less than|^About/);                     // exactly 2x is not over
+    expect(eta({}, T0 + 20000)).toMatch(/^Less than|^About/); // exactly 2x is not over
     expect(eta({}, T0 + 20001)).toBe("Taking a bit longer than usual — still working");
   });
   it("null without run.current", () => {
@@ -156,7 +220,9 @@ describe("etaText branches", () => {
 
 describe("expectedText", () => {
   it("describe: 30 s per person, rounded up to whole minutes", () => {
-    const o = order({ family: { people: Array.from({ length: 7 }, (_, i) => person(`p${i}`)), titleLine: null, dedication: null } });
+    const o = order({
+      family: { people: Array.from({ length: 7 }, (_, i) => person(`p${i}`)), titleLine: null, dedication: null },
+    });
     expect(expectedText(o, "describe")).toBe("This usually takes about 4 minutes for 7 people");
   });
   it("describe: one person is singular, at least 1 minute", () => {
@@ -167,7 +233,7 @@ describe("expectedText", () => {
     expect(expectedText(order(), "characters")).toBe("This usually takes about 3 minutes for 3 people");
   });
   it("making: pages x (page + coloring) typical time", () => {
-    expect(expectedText(order({ pagesTotal: 12 }), "making")).toBe("This usually takes about 27 minutes");   // 12 * 135 s
+    expect(expectedText(order({ pagesTotal: 12 }), "making")).toBe("This usually takes about 27 minutes"); // 12 * 135 s
   });
   it("making: null when pagesTotal is unknown or zero", () => {
     expect(expectedText(order({ pagesTotal: null }), "making")).toBeNull();
@@ -205,7 +271,15 @@ describe("percentOf", () => {
 });
 
 describe("announce rules", () => {
-  const info = (done: number, total = 4, extra = {}) => ({ done, total, label: "", stageLabel: "S", nowLine: null, etaText: null, ...extra });
+  const info = (done: number, total = 4, extra = {}) => ({
+    done,
+    total,
+    label: "",
+    stageLabel: "S",
+    nowLine: null,
+    etaText: null,
+    ...extra,
+  });
   it("announcePct uses whole counts: a fractional done crossing 25% does not change it", () => {
     expect(announcePct(info(0.9))).toBe(0);
     expect(announcePct(info(0.9))).toBe(announcePct(info(0)));
@@ -229,6 +303,8 @@ describe("announce rules", () => {
     const a = runProgress(order({ run: { current: cur({ index: 1, label: "Grandma" }) } }), "describe", T0);
     const b = runProgress(order({ run: { current: cur({ index: 1, label: "Grandpa" }) } }), "describe", T0);
     expect(a.nowLine).not.toBe(b.nowLine);
-    expect(shouldAnnounce({ pct: announcePct(a), stage: a.stageLabel }, { pct: announcePct(b), stage: b.stageLabel })).toBe(false);
+    expect(
+      shouldAnnounce({ pct: announcePct(a), stage: a.stageLabel }, { pct: announcePct(b), stage: b.stageLabel }),
+    ).toBe(false);
   });
 });

@@ -4,9 +4,22 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { SUPPORT_BODY_MAX, SUPPORT_HOURLY_LIMIT, SUPPORT_JSON_BYTES, SUPPORT_MAX_ENTRIES, SUPPORT_SUBJECT_MAX, SUPPORT_THREAD_ID } from "../src/core/support.js";
-import { ConflictError, NotFoundError, type Stores, type SupportEntryRecord, type SupportThreadRecord } from "../src/ports.js";
-import { REPO, cleanTempRoots, enc, makeHarness, type Harness, type Reply } from "./helpers.js";
+import {
+  SUPPORT_BODY_MAX,
+  SUPPORT_HOURLY_LIMIT,
+  SUPPORT_JSON_BYTES,
+  SUPPORT_MAX_ENTRIES,
+  SUPPORT_SUBJECT_MAX,
+  SUPPORT_THREAD_ID,
+} from "../src/core/support.js";
+import {
+  ConflictError,
+  NotFoundError,
+  type Stores,
+  type SupportEntryRecord,
+  type SupportThreadRecord,
+} from "../src/ports.js";
+import { cleanTempRoots, enc, type Harness, makeHarness, REPO, type Reply } from "./helpers.js";
 
 afterAll(cleanTempRoots);
 
@@ -25,15 +38,27 @@ const HOUR = 60 * 60 * 1000;
 async function setup(over: Parameters<typeof makeHarness>[0] = {}) {
   const h = makeHarness({ env: ENV, ...over });
   // a stored admin by email (the owner is admin through OWNER_EMAIL)
-  await h.stores.settings.put({ id: "global", userCapUsd: 20, orderCapUsd: 20, admins: [ADMIN2.email], updatedAt: "2026-12-01T00:00:00.000Z", updatedBy: null });
+  await h.stores.settings.put({
+    id: "global",
+    userCapUsd: 20,
+    orderCapUsd: 20,
+    admins: [ADMIN2.email],
+    updatedAt: "2026-12-01T00:00:00.000Z",
+    updatedBy: null,
+  });
   return h;
 }
 
 const nowIso = (h: Harness) => new Date(h.clock.t).toISOString();
 const as = (h: Harness, w: Who, method: string, p: string, json?: unknown) =>
   h.call(method, p, { who: w.who, email: w.email ?? null, ...(json !== undefined ? { json } : {}) });
-const open = (h: Harness, w: Who, subject = "Question about my book", body = "Hello, the last page looks odd.", extra: object = {}) =>
-  as(h, w, "POST", "/api/support/threads", { subject, body, ...extra });
+const open = (
+  h: Harness,
+  w: Who,
+  subject = "Question about my book",
+  body = "Hello, the last page looks odd.",
+  extra: object = {},
+) => as(h, w, "POST", "/api/support/threads", { subject, body, ...extra });
 async function newThread(h: Harness, w: Who = DANA, extra: object = {}): Promise<string> {
   const r = await open(h, w, "Question about my book", "Hello, the last page looks odd.", extra);
   if (r.status !== 201) throw new Error(`newThread: ${r.status} ${JSON.stringify(r.json)}`);
@@ -42,21 +67,40 @@ async function newThread(h: Harness, w: Who = DANA, extra: object = {}): Promise
 const inbox = (h: Harness, status?: string) =>
   h.call("GET", "/api/admin/support", { who: OWNER.who, email: OWNER.email, ...(status ? { query: { status } } : {}) });
 const adminGet = (h: Harness, tid: string, w: Who = OWNER) => as(h, w, "GET", `/api/admin/support/${tid}`);
-const adminReply = (h: Harness, tid: string, body: string, w: Who = OWNER) => as(h, w, "POST", `/api/admin/support/${tid}/messages`, { body });
-const adminNote = (h: Harness, tid: string, body: string, w: Who = OWNER) => as(h, w, "POST", `/api/admin/support/${tid}/notes`, { body });
-const adminPut = (h: Harness, tid: string, json: unknown, w: Who = OWNER) => as(h, w, "PUT", `/api/admin/support/${tid}`, json);
+const adminReply = (h: Harness, tid: string, body: string, w: Who = OWNER) =>
+  as(h, w, "POST", `/api/admin/support/${tid}/messages`, { body });
+const adminNote = (h: Harness, tid: string, body: string, w: Who = OWNER) =>
+  as(h, w, "POST", `/api/admin/support/${tid}/notes`, { body });
+const adminPut = (h: Harness, tid: string, json: unknown, w: Who = OWNER) =>
+  as(h, w, "PUT", `/api/admin/support/${tid}`, json);
 
 let seq = 0;
 const entry = (kind: SupportEntryRecord["kind"], at: string, body = "text"): SupportEntryRecord => ({
-  id: `e${++seq}`.padEnd(30, "0"), at, kind, authorId: kind === "customer" ? null : OWNER.who, authorEmail: kind === "customer" ? null : OWNER.email, body,
+  id: `e${++seq}`.padEnd(30, "0"),
+  at,
+  kind,
+  authorId: kind === "customer" ? null : OWNER.who,
+  authorEmail: kind === "customer" ? null : OWNER.email,
+  body,
 });
 /** Writes a thread straight into the store (for states that are slow or impossible to reach through the routes). */
 async function seed(h: Harness, over: Partial<SupportThreadRecord> = {}): Promise<SupportThreadRecord> {
   const at = nowIso(h);
   const id = over.id ?? `${(++seq).toString(16).padStart(30, "a")}`;
   return h.stores.support.create({
-    id, ownerId: DANA.who, ownerEmail: DANA.email, subject: "Seeded", orderId: null, status: "open", createdAt: at, updatedAt: at,
-    entries: [entry("customer", at)], customerReadAt: at, adminReadAt: null, assignee: null, ...over,
+    id,
+    ownerId: DANA.who,
+    ownerEmail: DANA.email,
+    subject: "Seeded",
+    orderId: null,
+    status: "open",
+    createdAt: at,
+    updatedAt: at,
+    entries: [entry("customer", at)],
+    customerReadAt: at,
+    adminReadAt: null,
+    assignee: null,
+    ...over,
   });
 }
 const readRaw = async (h: Harness, tid: string) => (await h.stores.support.get(tid))!;
@@ -74,12 +118,29 @@ describe("POST /api/support/threads", () => {
     expect(Object.keys(r.json).sort()).toEqual(CUSTOMER_KEYS);
     expect(r.json.id).toMatch(TID);
     expect(SUPPORT_THREAD_ID.test(r.json.id)).toBe(true);
-    expect(r.json).toMatchObject({ subject: "Question about my book", orderId: null, status: "open", unread: false, createdAt: nowIso(h), updatedAt: nowIso(h) });
+    expect(r.json).toMatchObject({
+      subject: "Question about my book",
+      orderId: null,
+      status: "open",
+      unread: false,
+      createdAt: nowIso(h),
+      updatedAt: nowIso(h),
+    });
     expect(r.json.messages).toHaveLength(1);
     expect(Object.keys(r.json.messages[0]).sort()).toEqual(["at", "body", "from", "id"]);
-    expect(r.json.messages[0]).toMatchObject({ from: "customer", body: "Hello, the last page looks odd.", at: nowIso(h) });
+    expect(r.json.messages[0]).toMatchObject({
+      from: "customer",
+      body: "Hello, the last page looks odd.",
+      at: nowIso(h),
+    });
     const stored = await readRaw(h, r.json.id);
-    expect(stored).toMatchObject({ ownerId: DANA.who, ownerEmail: DANA.email, adminReadAt: null, assignee: null, status: "open" });
+    expect(stored).toMatchObject({
+      ownerId: DANA.who,
+      ownerEmail: DANA.email,
+      adminReadAt: null,
+      assignee: null,
+      status: "open",
+    });
   });
 
   it("is 401 when signed out and stores nothing", async () => {
@@ -111,7 +172,9 @@ describe("POST /api/support/threads", () => {
 
   it("measures the limits after the trim: padding does not count, a blank value is empty", async () => {
     const h = await setup();
-    expect((await open(h, DANA, ` ${"s".repeat(SUPPORT_SUBJECT_MAX)} `, `  ${"b".repeat(SUPPORT_BODY_MAX)}\n`)).status).toBe(201);
+    expect(
+      (await open(h, DANA, ` ${"s".repeat(SUPPORT_SUBJECT_MAX)} `, `  ${"b".repeat(SUPPORT_BODY_MAX)}\n`)).status,
+    ).toBe(201);
     expect((await open(h, DANA, "   ", "ok")).status).toBe(400);
     expect((await open(h, DANA, "ok", " \n\t ")).status).toBe(400);
     expect((await open(h, DANA, "", "ok")).status).toBe(400);
@@ -119,7 +182,13 @@ describe("POST /api/support/threads", () => {
 
   it("rejects values that are not text, and bodies that are not a JSON object (400)", async () => {
     const h = await setup();
-    for (const json of [{ body: "x" }, { subject: "x" }, { subject: 5, body: "x" }, { subject: "x", body: ["x"] }, { subject: null, body: "x" }]) {
+    for (const json of [
+      { body: "x" },
+      { subject: "x" },
+      { subject: 5, body: "x" },
+      { subject: "x", body: ["x"] },
+      { subject: null, body: "x" },
+    ]) {
       const r = await as(h, DANA, "POST", "/api/support/threads", json);
       expect(r.status, JSON.stringify(json)).toBe(400);
     }
@@ -130,7 +199,18 @@ describe("POST /api/support/threads", () => {
 
   it("rejects control characters other than newline and tab (400), in the subject and the body", async () => {
     const h = await setup();
-    for (const c of ["\u0000", "\u0001", "\u0007", "\u0008", "\u000b", "\u000c", "\u000d", "\u001b", "\u001f", "\u007f"]) {
+    for (const c of [
+      "\u0000",
+      "\u0001",
+      "\u0007",
+      "\u0008",
+      "\u000b",
+      "\u000c",
+      "\u000d",
+      "\u001b",
+      "\u001f",
+      "\u007f",
+    ]) {
       const inSubject = await open(h, DANA, `a${c}b`, "ok");
       expect(inSubject.status, `subject U+${c.charCodeAt(0).toString(16)}`).toBe(400);
       expect(inSubject.json.error).toBe("subject has characters that are not allowed");
@@ -144,9 +224,17 @@ describe("POST /api/support/threads", () => {
 
   it("answers 415 for a body that is not application/json and 400 for JSON that does not parse", async () => {
     const h = await setup();
-    const text = await h.call("POST", "/api/support/threads", { who: DANA.who, body: enc('{"subject":"a","body":"b"}'), type: "text/plain" });
+    const text = await h.call("POST", "/api/support/threads", {
+      who: DANA.who,
+      body: enc('{"subject":"a","body":"b"}'),
+      type: "text/plain",
+    });
     expect(text.status).toBe(415);
-    const broken = await h.call("POST", "/api/support/threads", { who: DANA.who, body: enc("{ not json"), type: "application/json" });
+    const broken = await h.call("POST", "/api/support/threads", {
+      who: DANA.who,
+      body: enc("{ not json"),
+      type: "application/json",
+    });
     expect(broken.status).toBe(400);
     expect(await h.stores.support.listAll()).toEqual([]);
   });
@@ -159,7 +247,9 @@ describe("POST /api/support/threads", () => {
     };
     const exact = make(SUPPORT_JSON_BYTES);
     expect(exact.length).toBe(SUPPORT_JSON_BYTES);
-    expect((await h.call("POST", "/api/support/threads", { who: DANA.who, body: exact, type: "application/json" })).status).toBe(201);
+    expect(
+      (await h.call("POST", "/api/support/threads", { who: DANA.who, body: exact, type: "application/json" })).status,
+    ).toBe(201);
     const over = make(SUPPORT_JSON_BYTES + 1);
     expect(over.length).toBe(SUPPORT_JSON_BYTES + 1);
     const r = await h.call("POST", "/api/support/threads", { who: DANA.who, body: over, type: "application/json" });
@@ -191,8 +281,16 @@ describe("POST /api/support/threads", () => {
   it("writes an audit entry with the thread id, a hashed user and no text", async () => {
     const h = await setup();
     const r = await open(h, DANA, "Secret subject", "Secret body text");
-    const a = h.audits.filter(x => x.action === "support.create");
-    expect(a).toEqual([{ at: nowIso(h), action: "support.create", orderId: null, userHash: createHash("sha256").update(DANA.who).digest("hex"), threadId: r.json.id }]);
+    const a = h.audits.filter((x) => x.action === "support.create");
+    expect(a).toEqual([
+      {
+        at: nowIso(h),
+        action: "support.create",
+        orderId: null,
+        userHash: createHash("sha256").update(DANA.who).digest("hex"),
+        threadId: r.json.id,
+      },
+    ]);
     expect(JSON.stringify(h.audits)).not.toMatch(/Secret|dana@example\.com/);
   });
 });
@@ -205,7 +303,12 @@ describe("GET /api/support/threads (the list)", () => {
     await seed(h, { id: "b".repeat(30), updatedAt: new Date(t0 - 1000).toISOString() });
     await seed(h, { id: "c".repeat(30), updatedAt: new Date(t0 - 1000).toISOString() });
     await seed(h, { id: "d".repeat(30), updatedAt: new Date(t0 - 2000).toISOString() });
-    await seed(h, { id: "e".repeat(30), ownerId: NOA.who, ownerEmail: NOA.email, updatedAt: new Date(t0).toISOString() });
+    await seed(h, {
+      id: "e".repeat(30),
+      ownerId: NOA.who,
+      ownerEmail: NOA.email,
+      updatedAt: new Date(t0).toISOString(),
+    });
     const r = await as(h, DANA, "GET", "/api/support/threads");
     expect(r.status).toBe(200);
     expect(r.json.map((t: any) => t.id)).toEqual(["c".repeat(30), "b".repeat(30), "d".repeat(30), "a".repeat(30)]);
@@ -246,7 +349,9 @@ describe("GET /api/support/threads/{tid}", () => {
     expect(r.status).toBe(200);
     expect(Object.keys(r.json).sort()).toEqual(CUSTOMER_KEYS);
     expect(r.json).toMatchObject({ id: tid, subject: "Question about my book", status: "open", unread: false });
-    expect(r.json.messages.map((m: any) => [m.from, m.body])).toEqual([["customer", "Hello, the last page looks odd."]]);
+    expect(r.json.messages.map((m: any) => [m.from, m.body])).toEqual([
+      ["customer", "Hello, the last page looks odd."],
+    ]);
   });
 
   it("marks the thread read and answers the state after: a support reply is unread:false in the same answer, and stays read", async () => {
@@ -274,7 +379,14 @@ describe("GET /api/support/threads/{tid}", () => {
   it("answers 404 for another person's thread, an unknown id and a malformed id; 401 when signed out", async () => {
     const h = await setup();
     const tid = await newThread(h);
-    for (const [w, id] of [[NOA, tid], [DANA, MISSING], [DANA, "SHORT"], [DANA, "A".repeat(30)], [DANA, "a".repeat(41)], [DANA, "../x"]] as Array<[Who, string]>) {
+    for (const [w, id] of [
+      [NOA, tid],
+      [DANA, MISSING],
+      [DANA, "SHORT"],
+      [DANA, "A".repeat(30)],
+      [DANA, "a".repeat(41)],
+      [DANA, "../x"],
+    ] as Array<[Who, string]>) {
       const r = await as(h, w, "GET", `/api/support/threads/${id}`);
       expect(r.status, id).toBe(404);
       expect(r.json).toEqual({ error: "not found" });
@@ -304,10 +416,13 @@ describe("POST /api/support/threads/{tid}/messages", () => {
     h.clock.t += 5000;
     const r = await as(h, DANA, "POST", `/api/support/threads/${tid}/messages`, { body: "  One more thing.  " });
     expect(r.status).toBe(201);
-    expect(r.json.messages.map((m: any) => [m.from, m.body])).toEqual([["customer", "Hello, the last page looks odd."], ["customer", "One more thing."]]);
+    expect(r.json.messages.map((m: any) => [m.from, m.body])).toEqual([
+      ["customer", "Hello, the last page looks odd."],
+      ["customer", "One more thing."],
+    ]);
     expect(r.json.updatedAt).toBe(nowIso(h));
     expect(r.json.createdAt).not.toBe(r.json.updatedAt);
-    expect(h.audits.map(a => a.action)).toEqual(["support.create", "support.reply"]);
+    expect(h.audits.map((a) => a.action)).toEqual(["support.create", "support.reply"]);
   });
 
   it("reopens a closed thread", async () => {
@@ -324,7 +439,9 @@ describe("POST /api/support/threads/{tid}/messages", () => {
   it("refreshes the stored account email from the caller", async () => {
     const h = await setup();
     const tid = await newThread(h);
-    await as(h, { who: DANA.who, email: "dana2@example.com" }, "POST", `/api/support/threads/${tid}/messages`, { body: "new address" });
+    await as(h, { who: DANA.who, email: "dana2@example.com" }, "POST", `/api/support/threads/${tid}/messages`, {
+      body: "new address",
+    });
     expect((await readRaw(h, tid)).ownerEmail).toBe("dana2@example.com");
     await as(h, { who: DANA.who, email: null }, "POST", `/api/support/threads/${tid}/messages`, { body: "no address" });
     expect((await readRaw(h, tid)).ownerEmail).toBe("dana2@example.com");
@@ -334,7 +451,11 @@ describe("POST /api/support/threads/{tid}/messages", () => {
     const h = await setup();
     const tid = await newThread(h);
     const before = await readRaw(h, tid);
-    for (const [w, id] of [[NOA, tid], [DANA, MISSING], [DANA, "bad"]] as Array<[Who, string]>) {
+    for (const [w, id] of [
+      [NOA, tid],
+      [DANA, MISSING],
+      [DANA, "bad"],
+    ] as Array<[Who, string]>) {
       expect((await as(h, w, "POST", `/api/support/threads/${id}/messages`, { body: "hi" })).status, id).toBe(404);
     }
     expect((await as(h, ANON, "POST", `/api/support/threads/${tid}/messages`, { body: "hi" })).status).toBe(401);
@@ -350,8 +471,18 @@ describe("POST /api/support/threads/{tid}/messages", () => {
     expect((await as(h, DANA, "POST", url, { body: "a\u0000b" })).status).toBe(400);
     expect((await as(h, DANA, "POST", url, { body: "b".repeat(SUPPORT_BODY_MAX + 1) })).status).toBe(400);
     expect((await as(h, DANA, "POST", url, ["x"])).status).toBe(400);
-    expect((await h.call("POST", url, { who: DANA.who, body: enc('{"body":"x"}'), type: "text/plain" })).status).toBe(415);
-    expect((await h.call("POST", url, { who: DANA.who, body: enc(JSON.stringify({ body: "x", pad: "y".repeat(SUPPORT_JSON_BYTES) })), type: "application/json" })).status).toBe(413);
+    expect((await h.call("POST", url, { who: DANA.who, body: enc('{"body":"x"}'), type: "text/plain" })).status).toBe(
+      415,
+    );
+    expect(
+      (
+        await h.call("POST", url, {
+          who: DANA.who,
+          body: enc(JSON.stringify({ body: "x", pad: "y".repeat(SUPPORT_JSON_BYTES) })),
+          type: "application/json",
+        })
+      ).status,
+    ).toBe(413);
     expect((await readRaw(h, tid)).entries).toHaveLength(1);
     expect((await as(h, DANA, "POST", url, { body: "b".repeat(SUPPORT_BODY_MAX) })).status).toBe(201);
   });
@@ -360,12 +491,19 @@ describe("POST /api/support/threads/{tid}/messages", () => {
     const h = await setup();
     const url = (id: string) => `/api/support/threads/${id}/messages`;
     // a full thread, and a person at the hourly limit
-    const full = await seed(h, { id: "f".repeat(30), entries: Array.from({ length: SUPPORT_MAX_ENTRIES }, () => entry("customer", new Date(h.clock.t - 2 * HOUR).toISOString())) });
+    const full = await seed(h, {
+      id: "f".repeat(30),
+      entries: Array.from({ length: SUPPORT_MAX_ENTRIES }, () =>
+        entry("customer", new Date(h.clock.t - 2 * HOUR).toISOString()),
+      ),
+    });
     // thread beats body
     expect((await as(h, NOA, "POST", url(full.id), { body: "" })).status).toBe(404);
     // body beats full
     expect((await as(h, DANA, "POST", url(full.id), { body: "" })).status).toBe(400);
-    expect((await h.call("POST", url(full.id), { who: DANA.who, body: enc("{}"), type: "text/plain" })).status).toBe(415);
+    expect((await h.call("POST", url(full.id), { who: DANA.who, body: enc("{}"), type: "text/plain" })).status).toBe(
+      415,
+    );
     // full beats rate
     const recent = Array.from({ length: SUPPORT_HOURLY_LIMIT }, () => entry("customer", nowIso(h)));
     await seed(h, { id: "9".repeat(30), entries: recent });
@@ -394,7 +532,10 @@ describe("POST /api/support/threads/{tid}/messages", () => {
   it("counts internal notes in the 200-entry cap", async () => {
     const h = await setup();
     const old = new Date(h.clock.t - 2 * HOUR).toISOString();
-    const entries = [...Array.from({ length: 150 }, () => entry("customer", old)), ...Array.from({ length: 50 }, () => entry("note", old))];
+    const entries = [
+      ...Array.from({ length: 150 }, () => entry("customer", old)),
+      ...Array.from({ length: 50 }, () => entry("note", old)),
+    ];
     const t = await seed(h, { entries });
     expect((await as(h, DANA, "POST", `/api/support/threads/${t.id}/messages`, { body: "x" })).status).toBe(409);
     expect((await adminNote(h, t.id, "x")).status).toBe(409);
@@ -444,8 +585,11 @@ describe("the hourly limit of 10 customer messages", () => {
       await adminNote(h, tid, `n${i}`);
     }
     for (let i = 0; i < SUPPORT_HOURLY_LIMIT; i++) await open(h, NOA, `N${i}`, "x");
-    for (let i = 2; i <= SUPPORT_HOURLY_LIMIT; i++) expect((await as(h, DANA, "POST", `/api/support/threads/${tid}/messages`, { body: `m${i}` })).status).toBe(201);
-    expect((await as(h, DANA, "POST", `/api/support/threads/${tid}/messages`, { body: "one too many" })).status).toBe(429);
+    for (let i = 2; i <= SUPPORT_HOURLY_LIMIT; i++)
+      expect((await as(h, DANA, "POST", `/api/support/threads/${tid}/messages`, { body: `m${i}` })).status).toBe(201);
+    expect((await as(h, DANA, "POST", `/api/support/threads/${tid}/messages`, { body: "one too many" })).status).toBe(
+      429,
+    );
   });
 });
 
@@ -467,14 +611,18 @@ describe("close and reopen", () => {
     expect(reopened.json.status).toBe("open");
     expect(reopened.json.updatedAt).toBe(nowIso(h));
     expect((await as(h, DANA, "POST", `/api/support/threads/${tid}/reopen`)).json.updatedAt).toBe(nowIso(h));
-    expect(h.audits.map(a => a.action)).toEqual(["support.create", "support.status", "support.status"]);
-    expect(h.audits.every(a => a.threadId === tid)).toBe(true);
+    expect(h.audits.map((a) => a.action)).toEqual(["support.create", "support.status", "support.status"]);
+    expect(h.audits.every((a) => a.threadId === tid)).toBe(true);
   });
 
   it("take no body: a text/plain or broken body is ignored", async () => {
     const h = await setup();
     const tid = await newThread(h);
-    const r = await h.call("POST", `/api/support/threads/${tid}/close`, { who: DANA.who, body: enc("{ not json"), type: "text/plain" });
+    const r = await h.call("POST", `/api/support/threads/${tid}/close`, {
+      who: DANA.who,
+      body: enc("{ not json"),
+      type: "text/plain",
+    });
     expect(r.status).toBe(200);
     expect(r.json.status).toBe("closed");
   });
@@ -488,7 +636,7 @@ describe("close and reopen", () => {
     expect((await as(h, DANA, "POST", `/api/support/threads/${MISSING}/close`)).status).toBe(404);
     expect((await as(h, ANON, "POST", `/api/support/threads/${tid}/close`)).status).toBe(401);
     expect(await readRaw(h, tid)).toEqual(before);
-    expect(h.audits.map(a => a.action)).toEqual(["support.create"]);
+    expect(h.audits.map((a) => a.action)).toEqual(["support.create"]);
   });
 
   it("an unknown action or method on a thread is 404", async () => {
@@ -524,7 +672,10 @@ describe("internal notes never reach the customer", () => {
       expect(raw).not.toContain("owner@example.com");
     }
     const view = seen[0]!.json;
-    expect(view.messages.map((m: any) => [m.from, m.body])).toEqual([["customer", "Hello, the last page looks odd."], ["support", "Public reply text"]]);
+    expect(view.messages.map((m: any) => [m.from, m.body])).toEqual([
+      ["customer", "Hello, the last page looks odd."],
+      ["support", "Public reply text"],
+    ]);
     for (const m of view.messages) expect(Object.keys(m).sort()).toEqual(["at", "body", "from", "id"]);
   });
 
@@ -556,7 +707,13 @@ describe("who may use the admin support routes", () => {
     const h = await setup();
     const tid = await newThread(h);
     const before = await readRaw(h, tid);
-    const routes = [...ADMIN_ROUTES, ["GET", `/api/admin/support/${tid}`], ["POST", `/api/admin/support/${tid}/messages`, { body: "x" }], ["POST", `/api/admin/support/${tid}/notes`, { body: "x" }], ["PUT", `/api/admin/support/${tid}`, { status: "closed" }]] as typeof ADMIN_ROUTES;
+    const routes = [
+      ...ADMIN_ROUTES,
+      ["GET", `/api/admin/support/${tid}`],
+      ["POST", `/api/admin/support/${tid}/messages`, { body: "x" }],
+      ["POST", `/api/admin/support/${tid}/notes`, { body: "x" }],
+      ["PUT", `/api/admin/support/${tid}`, { status: "closed" }],
+    ] as typeof ADMIN_ROUTES;
     for (const [m, p, json] of routes) {
       const r = await as(h, DANA, m, p, json);
       expect(r.status, `${m} ${p}`).toBe(404);
@@ -607,14 +764,25 @@ describe("GET /api/admin/support (the inbox)", () => {
     await as(h, DANA, "POST", `/api/support/threads/${tid}/messages`, { body: "second" });
     await adminPut(h, tid, { assignee: ADMIN2.email });
     const [t] = (await as(h, OWNER, "GET", "/api/admin/support")).json;
-    expect(Object.keys(t).sort()).toEqual([...SUMMARY_KEYS, "assignee", "customerEmail", "messageCount", "userId"].sort());
-    expect(t).toMatchObject({ id: tid, customerEmail: DANA.email, userId: DANA.who, assignee: ADMIN2.email, messageCount: 3, unread: true });
+    expect(Object.keys(t).sort()).toEqual(
+      [...SUMMARY_KEYS, "assignee", "customerEmail", "messageCount", "userId"].sort(),
+    );
+    expect(t).toMatchObject({
+      id: tid,
+      customerEmail: DANA.email,
+      userId: DANA.who,
+      assignee: ADMIN2.email,
+      messageCount: 3,
+      unread: true,
+    });
   });
 
   it("a customer with no email is listed with customerEmail null", async () => {
     const h = await setup();
     const tid = await newThread(h, { who: DANA.who });
-    expect((await as(h, OWNER, "GET", "/api/admin/support")).json.find((t: any) => t.id === tid).customerEmail).toBeNull();
+    expect(
+      (await as(h, OWNER, "GET", "/api/admin/support")).json.find((t: any) => t.id === tid).customerEmail,
+    ).toBeNull();
   });
 
   it("lists every person's threads, open first, then newest activity first, ties by id descending", async () => {
@@ -627,7 +795,7 @@ describe("GET /api/admin/support (the inbox)", () => {
     await seed(h, { id: "d".repeat(30), updatedAt: at(2) });
     await seed(h, { id: "e".repeat(30), updatedAt: at(9), status: "closed" });
     const r = await inbox(h, "all");
-    expect(r.json.map((t: any) => t.id)).toEqual(["d", "c", "b", "a", "e"].map(c => c.repeat(30)));
+    expect(r.json.map((t: any) => t.id)).toEqual(["d", "c", "b", "a", "e"].map((c) => c.repeat(30)));
   });
 
   it("an internal note, an assignment or a status change by an admin does not move a thread up", async () => {
@@ -668,7 +836,9 @@ describe("GET /api/admin/support/{tid}", () => {
     await adminNote(h, tid, "a note", ADMIN2);
     const r = await adminGet(h, tid, ADMIN2);
     expect(r.status).toBe(200);
-    expect(Object.keys(r.json).sort()).toEqual([...SUMMARY_KEYS, "assignee", "customerEmail", "entries", "messageCount", "pdfUrl", "readerUrl", "userId"].sort());
+    expect(Object.keys(r.json).sort()).toEqual(
+      [...SUMMARY_KEYS, "assignee", "customerEmail", "entries", "messageCount", "pdfUrl", "readerUrl", "userId"].sort(),
+    );
     expect(r.json.unread).toBe(false);
     expect(r.json.messageCount).toBe(2);
     expect(r.json.entries.map((e: any) => [e.kind, e.author, e.body])).toEqual([
@@ -737,7 +907,7 @@ describe("POST /api/admin/support/{tid}/messages and /notes", () => {
     expect(mine.updatedAt).toBe(nowIso(h));
     const view = (await as(h, DANA, "GET", `/api/support/threads/${tid}`)).json;
     expect(view.messages.at(-1)).toMatchObject({ from: "support", body: "We fixed it." });
-    expect(h.audits.map(a => a.action)).toContain("support.reply");
+    expect(h.audits.map((a) => a.action)).toContain("support.reply");
   });
 
   it("a reply keeps a closed thread closed", async () => {
@@ -761,7 +931,7 @@ describe("POST /api/admin/support/{tid}/messages and /notes", () => {
     expect(r.json.updatedAt).toBe(before.updatedAt);
     expect(r.json.status).toBe("open");
     expect(r.json.messageCount).toBe(1);
-    expect(h.audits.map(a => a.action)).toContain("support.note");
+    expect(h.audits.map((a) => a.action)).toContain("support.note");
   });
 
   it("validates the body (400/413/415) and 404s an unknown thread before reading the body", async () => {
@@ -773,8 +943,19 @@ describe("POST /api/admin/support/{tid}/messages and /notes", () => {
       expect((await as(h, OWNER, "POST", url, { body: 3 })).status).toBe(400);
       expect((await as(h, OWNER, "POST", url, { body: "a\u0001b" })).status).toBe(400);
       expect((await as(h, OWNER, "POST", url, { body: "b".repeat(SUPPORT_BODY_MAX + 1) })).status).toBe(400);
-      expect((await h.call("POST", url, { who: OWNER.who, email: OWNER.email, body: enc("{}"), type: "text/plain" })).status).toBe(415);
-      expect((await h.call("POST", url, { who: OWNER.who, email: OWNER.email, body: enc(JSON.stringify({ body: "x", pad: "y".repeat(SUPPORT_JSON_BYTES) })), type: "application/json" })).status).toBe(413);
+      expect(
+        (await h.call("POST", url, { who: OWNER.who, email: OWNER.email, body: enc("{}"), type: "text/plain" })).status,
+      ).toBe(415);
+      expect(
+        (
+          await h.call("POST", url, {
+            who: OWNER.who,
+            email: OWNER.email,
+            body: enc(JSON.stringify({ body: "x", pad: "y".repeat(SUPPORT_JSON_BYTES) })),
+            type: "application/json",
+          })
+        ).status,
+      ).toBe(413);
       expect((await as(h, OWNER, "POST", `/api/admin/support/${MISSING}/${kind}`, { body: "" })).status).toBe(404);
       expect((await as(h, OWNER, "POST", `/api/admin/support/${MISSING}/${kind}`, { body: "fine" })).status).toBe(404);
     }
@@ -783,7 +964,9 @@ describe("POST /api/admin/support/{tid}/messages and /notes", () => {
 
   it("a reply or note to a full thread is 409", async () => {
     const h = await setup();
-    const t = await seed(h, { entries: Array.from({ length: SUPPORT_MAX_ENTRIES }, () => entry("customer", nowIso(h))) });
+    const t = await seed(h, {
+      entries: Array.from({ length: SUPPORT_MAX_ENTRIES }, () => entry("customer", nowIso(h))),
+    });
     for (const kind of ["messages", "notes"]) {
       const r = await as(h, OWNER, "POST", `/api/admin/support/${t.id}/${kind}`, { body: "x" });
       expect(r.status).toBe(409);
@@ -804,7 +987,7 @@ describe("PUT /api/admin/support/{tid}", () => {
     expect(Array.isArray(closed.json.entries)).toBe(true);
     const reopened = await adminPut(h, tid, { status: "open" });
     expect(reopened.json).toMatchObject({ status: "open", updatedAt: before });
-    expect(h.audits.filter(a => a.action === "support.status")).toHaveLength(2);
+    expect(h.audits.filter((a) => a.action === "support.status")).toHaveLength(2);
   });
 
   it("assigns to the owner or a stored admin (any case, stored lower-case), and clears with null", async () => {
@@ -816,7 +999,7 @@ describe("PUT /api/admin/support/{tid}", () => {
     const cleared = await adminPut(h, tid, { assignee: null });
     expect(cleared.status).toBe(200);
     expect(cleared.json.assignee).toBeNull();
-    expect(h.audits.filter(a => a.action === "support.assign")).toHaveLength(3);
+    expect(h.audits.filter((a) => a.action === "support.assign")).toHaveLength(3);
   });
 
   it("sets status and assignee together", async () => {
@@ -824,7 +1007,7 @@ describe("PUT /api/admin/support/{tid}", () => {
     const tid = await newThread(h);
     const r = await adminPut(h, tid, { status: "closed", assignee: ADMIN2.email });
     expect(r.json).toMatchObject({ status: "closed", assignee: ADMIN2.email });
-    expect(h.audits.map(a => a.action)).toEqual(expect.arrayContaining(["support.status", "support.assign"]));
+    expect(h.audits.map((a) => a.action)).toEqual(expect.arrayContaining(["support.status", "support.assign"]));
   });
 
   it("rejects an assignee who is not an admin, is not text, or is empty (400), and an empty or invalid change (400), saving nothing", async () => {
@@ -850,7 +1033,7 @@ describe("PUT /api/admin/support/{tid}", () => {
     }
     expect((await as(h, OWNER, "PUT", `/api/admin/support/${tid}`, ["x"])).status).toBe(400);
     expect(await readRaw(h, tid)).toEqual(before);
-    expect(h.audits.map(a => a.action)).toEqual(["support.create"]);
+    expect(h.audits.map((a) => a.action)).toEqual(["support.create"]);
   });
 
   it("an admin-list userId entry is not an assignable email", async () => {
@@ -890,7 +1073,15 @@ describe("audit entries", () => {
     await adminPut(h, tid, { status: "closed" });
     await adminPut(h, tid, { assignee: ADMIN2.email });
     await as(h, DANA, "POST", `/api/support/threads/${tid}/reopen`);
-    expect(h.audits.map(a => a.action)).toEqual(["support.create", "support.reply", "support.reply", "support.note", "support.status", "support.assign", "support.status"]);
+    expect(h.audits.map((a) => a.action)).toEqual([
+      "support.create",
+      "support.reply",
+      "support.reply",
+      "support.note",
+      "support.status",
+      "support.assign",
+      "support.status",
+    ]);
     for (const a of h.audits) {
       expect(a.threadId).toBe(tid);
       expect(a.orderId).toBeNull();
@@ -910,21 +1101,45 @@ describe("audit entries", () => {
 // ------------------------------------------------------------------------------------------------ store trouble
 
 /** Wraps the support store: `fault(op, record)` may throw before the real call. */
-const faulty = (fault: (op: string, t?: SupportThreadRecord) => void) => (s: Stores): Stores => ({
-  ...s,
-  support: {
-    create: async t => { fault("create", t); return s.support.create(t); },
-    get: async id => { fault("get"); return s.support.get(id); },
-    put: async t => { fault("put", t); return s.support.put(t); },
-    listByOwner: async o => { fault("listByOwner"); return s.support.listByOwner(o); },
-    listAll: async () => { fault("listAll"); return s.support.listAll(); },
-  },
-});
+const faulty =
+  (fault: (op: string, t?: SupportThreadRecord) => void) =>
+  (s: Stores): Stores => ({
+    ...s,
+    support: {
+      create: async (t) => {
+        fault("create", t);
+        return s.support.create(t);
+      },
+      get: async (id) => {
+        fault("get");
+        return s.support.get(id);
+      },
+      put: async (t) => {
+        fault("put", t);
+        return s.support.put(t);
+      },
+      listByOwner: async (o) => {
+        fault("listByOwner");
+        return s.support.listByOwner(o);
+      },
+      listAll: async () => {
+        fault("listAll");
+        return s.support.listAll();
+      },
+    },
+  });
 
 describe("a store that fails or changes under a support write", () => {
   it("an escaped ConflictError on create is 409 'the conversation changed at the same time; try again' after 3 tries", async () => {
     let tries = 0;
-    const h = await setup({ wrapStores: faulty(op => { if (op === "create") { tries++; throw new ConflictError(); } }) });
+    const h = await setup({
+      wrapStores: faulty((op) => {
+        if (op === "create") {
+          tries++;
+          throw new ConflictError();
+        }
+      }),
+    });
     const r = await open(h, DANA);
     expect(r.status).toBe(409);
     expect(r.json).toEqual({ error: "the conversation changed at the same time; try again" });
@@ -933,7 +1148,11 @@ describe("a store that fails or changes under a support write", () => {
 
   it("one id collision on create is retried with a new id and succeeds", async () => {
     let tries = 0;
-    const h = await setup({ wrapStores: faulty(op => { if (op === "create" && tries++ === 0) throw new ConflictError(); }) });
+    const h = await setup({
+      wrapStores: faulty((op) => {
+        if (op === "create" && tries++ === 0) throw new ConflictError();
+      }),
+    });
     const r = await open(h, DANA);
     expect(r.status).toBe(201);
     expect(tries).toBe(2);
@@ -941,7 +1160,14 @@ describe("a store that fails or changes under a support write", () => {
 
   it("a stale etag on a message is retried once and succeeds; twice in a row is 409", async () => {
     let fails = 0;
-    const h = await setup({ wrapStores: faulty(op => { if (op === "put" && fails > 0) { fails--; throw new ConflictError(); } }) });
+    const h = await setup({
+      wrapStores: faulty((op) => {
+        if (op === "put" && fails > 0) {
+          fails--;
+          throw new ConflictError();
+        }
+      }),
+    });
     const tid = await newThread(h);
     fails = 1;
     const ok = await as(h, DANA, "POST", `/api/support/threads/${tid}/messages`, { body: "retry me" });
@@ -951,12 +1177,16 @@ describe("a store that fails or changes under a support write", () => {
     const no = await as(h, DANA, "POST", `/api/support/threads/${tid}/messages`, { body: "lost" });
     expect(no.status).toBe(409);
     expect(no.json).toEqual({ error: "the conversation changed at the same time; try again" });
-    expect((await readRaw(h, tid)).entries.map(e => e.body)).not.toContain("lost");
+    expect((await readRaw(h, tid)).entries.map((e) => e.body)).not.toContain("lost");
   });
 
   it("a thread that vanishes during a write is 404, never 500", async () => {
     let drop = false;
-    const h = await setup({ wrapStores: faulty(op => { if (op === "put" && drop) throw new NotFoundError(); }) });
+    const h = await setup({
+      wrapStores: faulty((op) => {
+        if (op === "put" && drop) throw new NotFoundError();
+      }),
+    });
     const tid = await newThread(h);
     drop = true;
     expect((await as(h, DANA, "POST", `/api/support/threads/${tid}/close`)).status).toBe(404);
@@ -965,7 +1195,11 @@ describe("a store that fails or changes under a support write", () => {
 
   it("a lost race while marking read still answers the thread (200)", async () => {
     let race = false;
-    const h = await setup({ wrapStores: faulty(op => { if (op === "put" && race) throw new ConflictError(); }) });
+    const h = await setup({
+      wrapStores: faulty((op) => {
+        if (op === "put" && race) throw new ConflictError();
+      }),
+    });
     const tid = await newThread(h);
     await adminReply(h, tid, "reply");
     race = true;
@@ -1013,10 +1247,20 @@ describe("a store that fails or changes under a support write", () => {
   });
 
   it("an error in a non-support route is still reported with its own cause (only support routes are scrubbed)", async () => {
-    const h = await setup({ wrapStores: s => ({ ...s, orders: { ...s.orders, create: async () => { throw new Error("orders store down"); } } }) });
+    const h = await setup({
+      wrapStores: (s) => ({
+        ...s,
+        orders: {
+          ...s.orders,
+          create: async () => {
+            throw new Error("orders store down");
+          },
+        },
+      }),
+    });
     const r = await as(h, DANA, "POST", "/api/orders", { consent: true, adult: true });
     expect(r.status).toBe(500);
-    expect(h.errors.map(e => (e as Error).message)).toContain("orders store down");
+    expect(h.errors.map((e) => (e as Error).message)).toContain("orders store down");
   });
 });
 

@@ -86,7 +86,7 @@ async function link(from: string, to: string): Promise<void> {
   try {
     await fsp.stat(from);
   } catch {
-    return;   // that foundation path does not exist in this checkout: nothing to link
+    return; // that foundation path does not exist in this checkout: nothing to link
   }
   await fsp.mkdir(path.dirname(to), { recursive: true });
   try {
@@ -121,7 +121,12 @@ async function record(manifest: Manifest, dir: string, rel: string): Promise<voi
  * Empties `dir` and rebuilds the workspace for `order` from storage. Returns the manifest of the stored files it wrote.
  * opts.repoRoot: where the foundation book and pictures are (default: this checkout).
  */
-export async function hydrate(stores: Stores, order: OrderRecord, dir: string, opts: { repoRoot?: string } = {}): Promise<Manifest> {
+export async function hydrate(
+  stores: Stores,
+  order: OrderRecord,
+  dir: string,
+  opts: { repoRoot?: string } = {},
+): Promise<Manifest> {
   const id = order.id;
   const repo = opts.repoRoot ?? defaultRepoRoot();
   if (!order.family) throw new Error("the family is not saved yet");
@@ -154,7 +159,7 @@ export async function hydrate(stores: Stores, order: OrderRecord, dir: string, o
   for (const t of targets) {
     const files = await stores.files.list(t.area, id);
     await fsp.mkdir(t.base, { recursive: true });
-    await forEachLimited(files, 6, async f => {
+    await forEachLimited(files, 6, async (f) => {
       await writeStored(stores, t.area, id, t.base, f.path);
       if (t.relBase) await record(manifest, dir, `${t.relBase}/${f.path}`);
     });
@@ -175,13 +180,13 @@ export async function persist(stores: Stores, orderId: string, dir: string, mani
   let uploaded = 0;
 
   async function upload(area: FileArea, rel: string, storedPath: string): Promise<void> {
-    if (!storedPath.split("/").every(s => SEGMENT.test(s)) || storedPath.endsWith(".tmp")) return;
+    if (!storedPath.split("/").every((s) => SEGMENT.test(s)) || storedPath.endsWith(".tmp")) return;
     const abs = path.join(dir, ...rel.split("/"));
     let before;
     try {
       before = await fsp.stat(abs);
     } catch {
-      return;   // gone since the walk (a temporary file)
+      return; // gone since the walk (a temporary file)
     }
     const known = manifest.get(rel);
     if (known && known.size === before.size && known.mtimeMs === before.mtimeMs) return;
@@ -192,7 +197,7 @@ export async function persist(stores: Stores, orderId: string, dir: string, mani
     uploaded++;
   }
 
-  const workFiles = (await walk(path.join(dir, ...workRel.split("/")))).filter(f => f !== "book.pdf");
+  const workFiles = (await walk(path.join(dir, ...workRel.split("/")))).filter((f) => f !== "book.pdf");
   for (const f of workFiles) await upload("work", `${workRel}/${f}`, f);
   for (const f of await walk(path.join(dir, ...ordersRel.split("/")))) await upload("orders", `${ordersRel}/${f}`, f);
   await upload("pdf", `${workRel}/book.pdf`, "book.pdf");

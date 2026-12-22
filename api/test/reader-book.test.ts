@@ -1,7 +1,7 @@
 // GET /api/orders/{id}/book/<path>: the hosted reader's files (stored area "orders") for the owner and admins, and the
 // OrderView.readerUrl that points at them. Through the core handler over fs stores; no network.
 import { afterAll, describe, expect, it } from "vitest";
-import { JPG, PNG, cleanTempRoots, dec, enc, makeHarness, type Harness } from "./helpers.js";
+import { cleanTempRoots, dec, enc, type Harness, JPG, makeHarness, PNG } from "./helpers.js";
 
 afterAll(cleanTempRoots);
 
@@ -50,7 +50,11 @@ describe("GET /api/orders/{id}/book/<path>", () => {
 
   it("serves the same files to an admin (the owner, or one saved in the list), but not to another signed-in person (404)", async () => {
     const { h, url } = await setup();
-    await h.call("PUT", "/api/admin/admins", { who: OWNER.who, email: OWNER.email, json: { admins: ["noa@example.com"] } });
+    await h.call("PUT", "/api/admin/admins", {
+      who: OWNER.who,
+      email: OWNER.email,
+      json: { admins: ["noa@example.com"] },
+    });
     for (const w of [OWNER, { who: "u-noa", email: "noa@example.com" }]) {
       const r = await get(h, w, url("images/p01.png"));
       expect([r.status, r.headers["content-type"]]).toEqual([200, "image/png"]);
@@ -79,11 +83,20 @@ describe("GET /api/orders/{id}/book/<path>", () => {
     const { h, put, url } = await setup();
     await put("a/b/c/d.png", PNG, "image/png");
     const bad = [
-      "../book.json", "images/../book.json", "%2e%2e/book.json", "images/%2e%2e/book.json", "./book.json",
-      "images//p01.png", "a%20b.png", "images/p01.png%00", "a/b/c/d/e.png", "a/b/c/d/e/f.json", "images\\p01.png",
+      "../book.json",
+      "images/../book.json",
+      "%2e%2e/book.json",
+      "images/%2e%2e/book.json",
+      "./book.json",
+      "images//p01.png",
+      "a%20b.png",
+      "images/p01.png%00",
+      "a/b/c/d/e.png",
+      "a/b/c/d/e/f.json",
+      "images\\p01.png",
     ];
     for (const p of bad) expect((await get(h, DANA, url(p))).status, p).toBe(400);
-    expect((await get(h, DANA, url("a/b/c/d.png"))).status).toBe(200);   // four segments are fine
+    expect((await get(h, DANA, url("a/b/c/d.png"))).status).toBe(200); // four segments are fine
   });
 
   it("answers 404 for a file that is not stored, a type it will not serve, and the bare book path", async () => {
@@ -110,9 +123,23 @@ describe("GET /api/orders/{id}/book/<path>", () => {
   it("is read-only: other methods are 404", async () => {
     const { h, url } = await setup();
     for (const m of ["PUT", "POST", "DELETE"]) {
-      expect((await h.call(m, url("book.json"), { who: DANA.who, email: DANA.email, body: enc("{}"), type: "application/json" })).status, m).toBe(404);
+      expect(
+        (
+          await h.call(m, url("book.json"), {
+            who: DANA.who,
+            email: DANA.email,
+            body: enc("{}"),
+            type: "application/json",
+          })
+        ).status,
+        m,
+      ).toBe(404);
     }
-    expect(dec((await h.stores.files.get("orders", (await h.stores.orders.listByOwner(DANA.who))[0]!.id, "book.json"))!.bytes)).toBe(BOOK);
+    expect(
+      dec(
+        (await h.stores.files.get("orders", (await h.stores.orders.listByOwner(DANA.who))[0]!.id, "book.json"))!.bytes,
+      ),
+    ).toBe(BOOK);
   });
 });
 
@@ -124,12 +151,12 @@ describe("OrderView.readerUrl", () => {
     expect(created.json.readerUrl).toBeNull();
     expect((await get(h, DANA, `/api/orders/${id}`)).json.readerUrl).toBeNull();
 
-    await h.stores.files.put("orders", id, "images/p01.png", PNG, "image/png");   // other reader files do not count
+    await h.stores.files.put("orders", id, "images/p01.png", PNG, "image/png"); // other reader files do not count
     expect((await get(h, DANA, `/api/orders/${id}`)).json.readerUrl).toBeNull();
 
     await h.stores.files.put("orders", id, "book.json", enc(BOOK), "application/json");
     expect((await get(h, DANA, `/api/orders/${id}`)).json.readerUrl).toBe(`/?order=${id}`);
-    expect((await get(h, OWNER, `/api/orders/${id}`)).json.readerUrl).toBe(`/?order=${id}`);   // an admin sees it too
+    expect((await get(h, OWNER, `/api/orders/${id}`)).json.readerUrl).toBe(`/?order=${id}`); // an admin sees it too
   });
 
   it("is also the link the admin books list gives", async () => {

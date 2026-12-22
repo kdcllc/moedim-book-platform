@@ -13,7 +13,10 @@ export function withVersion(book, version) {
   for (const [key, value] of Object.entries(book)) {
     if (key === "version") continue;
     out[key] = value;
-    if (!placed && key === (book.subtitle !== undefined ? "subtitle" : "title")) { out.version = version; placed = true; }
+    if (!placed && key === (book.subtitle !== undefined ? "subtitle" : "title")) {
+      out.version = version;
+      placed = true;
+    }
   }
   if (!placed) return { version, ...out };
   return out;

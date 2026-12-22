@@ -40,7 +40,12 @@ export function rectFromDrag(start: Pt, end: Pt, imgW: number, imgH: number): Cr
   const bx = clamp(Math.round(end.x), 0, imgW);
   const by = clamp(Math.round(end.y), 0, imgH);
   return clampRect(
-    { x: Math.min(ax, bx), y: Math.min(ay, by), width: Math.max(1, Math.abs(bx - ax)), height: Math.max(1, Math.abs(by - ay)) },
+    {
+      x: Math.min(ax, bx),
+      y: Math.min(ay, by),
+      width: Math.max(1, Math.abs(bx - ax)),
+      height: Math.max(1, Math.abs(by - ay)),
+    },
     imgW,
     imgH,
   );
@@ -51,7 +56,14 @@ export function rectFromDrag(start: Pt, end: Pt, imgW: number, imgH: number): Cr
  * Dragging a corner past the opposite one flips the box consistently (the box is the span between the two points),
  * and it never gets smaller than 1 px.
  */
-export function dragHandle(r: CropRect, handle: CropHandle, dx: number, dy: number, imgW: number, imgH: number): CropRect {
+export function dragHandle(
+  r: CropRect,
+  handle: CropHandle,
+  dx: number,
+  dy: number,
+  imgW: number,
+  imgH: number,
+): CropRect {
   const c = clampRect(r, imgW, imgH);
   if (handle === "move") return clampRect({ ...c, x: c.x + dx, y: c.y + dy }, imgW, imgH);
   const left = handle === "nw" || handle === "sw";
@@ -62,8 +74,20 @@ export function dragHandle(r: CropRect, handle: CropHandle, dx: number, dy: numb
 }
 
 /** Arrow keys: step is 1 % of the longer image side (at least 1 px), Shift is 10 %. Other keys give null. */
-export function keyStep(r: CropRect, key: string, shift: boolean, imgW: number, imgH: number, mode: "move" | "resize"): CropRect | null {
-  const dirs: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+export function keyStep(
+  r: CropRect,
+  key: string,
+  shift: boolean,
+  imgW: number,
+  imgH: number,
+  mode: "move" | "resize",
+): CropRect | null {
+  const dirs: Record<string, [number, number]> = {
+    ArrowLeft: [-1, 0],
+    ArrowRight: [1, 0],
+    ArrowUp: [0, -1],
+    ArrowDown: [0, 1],
+  };
   const d = dirs[key];
   if (!d) return null;
   const step = Math.max(1, Math.round(Math.max(imgW, imgH) * (shift ? 0.1 : 0.01)));
@@ -89,7 +113,10 @@ export function cropStatus(r: CropRect): { canSave: boolean; warning: string | n
     return { canSave: false, warning: "Too small: draw a bigger box around the head and shoulders." };
   }
   if (side < GOOD_CROP_SIDE) {
-    return { canSave: true, warning: "Small: the face may not be recognised. A bigger box or a sharper photo works better." };
+    return {
+      canSave: true,
+      warning: "Small: the face may not be recognised. A bigger box or a sharper photo works better.",
+    };
   }
   return { canSave: true, warning: null };
 }

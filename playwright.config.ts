@@ -10,7 +10,7 @@ let fakeRoot = "";
 if (!process.env.TEST_WORKER_INDEX) {
   const dir = mkdtempSync(join(tmpdir(), "wizard-e2e-"));
   fakeRoot = dir;
-  process.env.FAMILY_UX_ROOT = dir;   // workers inherit it, so tests can write state files into the fake root
+  process.env.FAMILY_UX_ROOT = dir; // workers inherit it, so tests can write state files into the fake root
   process.once("exit", () => rmSync(dir, { recursive: true, force: true }));
   mkdirSync(join(dir, "public", "book"), { recursive: true });
   copyFileSync(join(process.cwd(), "public", "book", "book.json"), join(dir, "public", "book", "book.json"));

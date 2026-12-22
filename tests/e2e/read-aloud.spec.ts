@@ -1,17 +1,27 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 
 // ---------------------------------------------------------------- book data (disk, only to choose a page)
-interface BookPage { number: number; title: string; text: string[] }
+interface BookPage {
+  number: number;
+  title: string;
+  text: string[];
+}
 
-const book = JSON.parse(readFileSync(join(process.cwd(), "public", "book", "book.json"), "utf8")) as { pages: BookPage[] };
+const book = JSON.parse(readFileSync(join(process.cwd(), "public", "book", "book.json"), "utf8")) as {
+  pages: BookPage[];
+};
 
-interface Choice { number: number; title: string; firstParagraph: string }
+interface Choice {
+  number: number;
+  title: string;
+  firstParagraph: string;
+}
 
 /** The first story page with text; fails clearly when there is none. */
 function choosePage(): Choice {
-  const p = book.pages.find(x => x.number !== 0 && x.text.length > 0);
+  const p = book.pages.find((x) => x.number !== 0 && x.text.length > 0);
   if (!p) throw new Error("book has no story page with text");
   return { number: p.number, title: p.title, firstParagraph: p.text[0] ?? "" };
 }
@@ -23,8 +33,17 @@ const STORAGE_KEY = "maccabees.readAloud";
 const PREVIEW_TEXT = "Hello! I will read the story to you.";
 
 // ---------------------------------------------------------------- fake speech
-interface Spoken { text: string; voiceURI: string | undefined; rate: number; lang: string }
-interface FakeOptions { lateVoices?: boolean; none?: boolean; savedVoiceURI?: string }
+interface Spoken {
+  text: string;
+  voiceURI: string | undefined;
+  rate: number;
+  lang: string;
+}
+interface FakeOptions {
+  lateVoices?: boolean;
+  none?: boolean;
+  savedVoiceURI?: string;
+}
 
 /** Replaces speechSynthesis / SpeechSynthesisUtterance before the app loads. Nothing is ever spoken. */
 async function installFakeSpeech(page: Page, options: FakeOptions = {}): Promise<void> {
@@ -38,7 +57,13 @@ async function installFakeSpeech(page: Page, options: FakeOptions = {}): Promise
         { name: "Alpha English US", voiceURI: "fake-en-us", lang: "en-US", localService: true, default: true },
         { name: "Beta English UK", voiceURI: "fake-en-gb", lang: "en-GB", localService: true, default: false },
         { name: "Gamma Francais", voiceURI: "fake-fr-fr", lang: "fr-FR", localService: true, default: false },
-        { name: "Delta Online English", voiceURI: "fake-en-online", lang: "en-US", localService: false, default: false },
+        {
+          name: "Delta Online English",
+          voiceURI: "fake-en-online",
+          lang: "en-US",
+          localService: false,
+          default: false,
+        },
       ];
       w.__spoken = [];
       w.__cancelCount = 0;
@@ -62,14 +87,19 @@ async function installFakeSpeech(page: Page, options: FakeOptions = {}): Promise
         paused: false,
         onvoiceschanged: null as (() => void) | null,
         getVoices: () => (w.__voicesReady ? voices : []),
-        addEventListener: (type: string, fn: () => void) => { if (type === "voiceschanged") listeners.push(fn); },
+        addEventListener: (type: string, fn: () => void) => {
+          if (type === "voiceschanged") listeners.push(fn);
+        },
         removeEventListener: () => undefined,
         speak: (u: FakeU & { text: string; rate: number; lang: string }) => {
           (w.__spoken as unknown[]).push({ text: u.text, voiceURI: u.voice?.voiceURI, rate: u.rate, lang: u.lang });
           current = u;
           synth.speaking = true;
           const mode = u.voice?.localService === false ? (w.__mode as string) : "start";
-          if (mode === "start") queueMicrotask(() => { if (current === u) u.onstart?.({}); });
+          if (mode === "start")
+            queueMicrotask(() => {
+              if (current === u) u.onstart?.({});
+            });
           else if (mode === "error") {
             queueMicrotask(() => {
               if (current !== u) return;
@@ -78,9 +108,19 @@ async function installFakeSpeech(page: Page, options: FakeOptions = {}): Promise
             });
           }
         },
-        cancel: () => { w.__cancelCount = (w.__cancelCount as number) + 1; synth.speaking = false; current = null; },
-        pause: () => { w.__pauseCount = (w.__pauseCount as number) + 1; synth.paused = true; },
-        resume: () => { w.__resumeCount = (w.__resumeCount as number) + 1; synth.paused = false; },
+        cancel: () => {
+          w.__cancelCount = (w.__cancelCount as number) + 1;
+          synth.speaking = false;
+          current = null;
+        },
+        pause: () => {
+          w.__pauseCount = (w.__pauseCount as number) + 1;
+          synth.paused = true;
+        },
+        resume: () => {
+          w.__resumeCount = (w.__resumeCount as number) + 1;
+          synth.paused = false;
+        },
       };
       class FakeUtterance {
         text: string;
@@ -93,13 +133,30 @@ async function installFakeSpeech(page: Page, options: FakeOptions = {}): Promise
         onboundary: ((e: unknown) => void) | null = null;
         onend: (() => void) | null = null;
         onerror: ((e: { error: string }) => void) | null = null;
-        constructor(text: string) { this.text = text; }
+        constructor(text: string) {
+          this.text = text;
+        }
       }
-      w.__endSpeech = () => { const u = current; synth.speaking = false; current = null; u?.onend?.(); };
-      w.__fireError = (error: string) => { current?.onerror?.({ error }); };
-      w.__announceVoices = () => { w.__voicesReady = true; for (const fn of listeners) fn(); synth.onvoiceschanged?.(); };
+      w.__endSpeech = () => {
+        const u = current;
+        synth.speaking = false;
+        current = null;
+        u?.onend?.();
+      };
+      w.__fireError = (error: string) => {
+        current?.onerror?.({ error });
+      };
+      w.__announceVoices = () => {
+        w.__voicesReady = true;
+        for (const fn of listeners) fn();
+        synth.onvoiceschanged?.();
+      };
       Object.defineProperty(window, "speechSynthesis", { value: synth, configurable: true });
-      Object.defineProperty(window, "SpeechSynthesisUtterance", { value: FakeUtterance, configurable: true, writable: true });
+      Object.defineProperty(window, "SpeechSynthesisUtterance", {
+        value: FakeUtterance,
+        configurable: true,
+        writable: true,
+      });
     }
     if (opts.savedVoiceURI) {
       localStorage.setItem("maccabees.readAloud", JSON.stringify({ voiceURI: opts.savedVoiceURI, speed: "normal" }));
@@ -107,16 +164,29 @@ async function installFakeSpeech(page: Page, options: FakeOptions = {}): Promise
   }, options);
 }
 
-const spoken = (page: Page): Promise<Spoken[]> => page.evaluate(() => (window as unknown as { __spoken: Spoken[] }).__spoken);
-const cancelCount = (page: Page): Promise<number> => page.evaluate(() => (window as unknown as { __cancelCount: number }).__cancelCount);
-const endSpeech = (page: Page): Promise<void> => page.evaluate(() => (window as unknown as { __endSpeech: () => void }).__endSpeech());
+const spoken = (page: Page): Promise<Spoken[]> =>
+  page.evaluate(() => (window as unknown as { __spoken: Spoken[] }).__spoken);
+const cancelCount = (page: Page): Promise<number> =>
+  page.evaluate(() => (window as unknown as { __cancelCount: number }).__cancelCount);
+const endSpeech = (page: Page): Promise<void> =>
+  page.evaluate(() => (window as unknown as { __endSpeech: () => void }).__endSpeech());
 
 const setMode = (page: Page, mode: "start" | "error" | "silent", errorValue = "network"): Promise<void> =>
-  page.evaluate(([m, e]) => { const w = window as unknown as Record<string, unknown>; w.__mode = m; w.__errorValue = e; }, [mode, errorValue]);
+  page.evaluate(
+    ([m, e]) => {
+      const w = window as unknown as Record<string, unknown>;
+      w.__mode = m;
+      w.__errorValue = e;
+    },
+    [mode, errorValue],
+  );
 const fireError = (page: Page, error: string): Promise<void> =>
-  page.evaluate(e => (window as unknown as { __fireError: (x: string) => void }).__fireError(e), error);
+  page.evaluate((e) => (window as unknown as { __fireError: (x: string) => void }).__fireError(e), error);
 const savedVoiceURI = (page: Page): Promise<string | null> =>
-  page.evaluate(k => (JSON.parse(localStorage.getItem(k) ?? "{}") as { voiceURI?: string }).voiceURI ?? null, STORAGE_KEY);
+  page.evaluate(
+    (k) => (JSON.parse(localStorage.getItem(k) ?? "{}") as { voiceURI?: string }).voiceURI ?? null,
+    STORAGE_KEY,
+  );
 const note = (page: Page) => page.locator(".read-note");
 /**
  * The note was never shown. Not `toBeHidden()`: that retries for 5 s and would pass once the
@@ -127,10 +197,15 @@ async function expectNoNote(page: Page): Promise<void> {
   expect(await note(page).isVisible(), "the fallback note is not shown").toBe(false);
 }
 const keepAliveCounts = (page: Page): Promise<[number, number]> =>
-  page.evaluate(() => { const w = window as unknown as { __pauseCount: number; __resumeCount: number }; return [w.__pauseCount, w.__resumeCount]; });
+  page.evaluate(() => {
+    const w = window as unknown as { __pauseCount: number; __resumeCount: number };
+    return [w.__pauseCount, w.__resumeCount];
+  });
 /** Makes the fake report that nothing is speaking, as a stalled online voice does. */
 const stallSpeech = (page: Page): Promise<void> =>
-  page.evaluate(() => { (window as unknown as { speechSynthesis: { speaking: boolean } }).speechSynthesis.speaking = false; });
+  page.evaluate(() => {
+    (window as unknown as { speechSynthesis: { speaking: boolean } }).speechSynthesis.speaking = false;
+  });
 const NOTE_TEXT = "Online voice not available, using device voice";
 
 /** Clicks Read and returns the one new utterance it produced. */
@@ -158,20 +233,34 @@ async function openPanel(page: Page): Promise<void> {
 }
 
 const voiceOptionLabels = (page: Page): Promise<string[]> =>
-  page.locator("#read-voice option").evaluateAll(opts => opts.map(o => (o as HTMLOptionElement).textContent ?? ""));
+  page.locator("#read-voice option").evaluateAll((opts) => opts.map((o) => (o as HTMLOptionElement).textContent ?? ""));
 
-const EN_VOICE_LABELS = ["Default voice", "Alpha English US", "Beta English UK", "Delta Online English (needs internet)"];
+const EN_VOICE_LABELS = [
+  "Default voice",
+  "Alpha English US",
+  "Beta English UK",
+  "Delta Online English (needs internet)",
+];
 
 // ---------------------------------------------------------------- tests
-test("voice list: Default voice, an On this device group, an Online voices group, and the help line", async ({ page }) => {
+test("voice list: Default voice, an On this device group, an Online voices group, and the help line", async ({
+  page,
+}) => {
   await openBook(page, PAGE);
   await openPanel(page);
   await expect(page.locator("#read-voice option")).toHaveCount(4);
   expect(await voiceOptionLabels(page)).toEqual(EN_VOICE_LABELS);
-  const values = await page.locator("#read-voice option").evaluateAll(opts => opts.map(o => (o as HTMLOptionElement).value));
+  const values = await page
+    .locator("#read-voice option")
+    .evaluateAll((opts) => opts.map((o) => (o as HTMLOptionElement).value));
   expect(values).toEqual(["", "fake-en-us", "fake-en-gb", "fake-en-online"]);
-  const groups = await page.locator("#read-voice > *").evaluateAll(nodes =>
-    nodes.map(n => ({ tag: n.tagName, label: n.tagName === "OPTGROUP" ? (n as HTMLOptGroupElement).label : "", options: [...n.querySelectorAll("option")].map(o => o.value) })));
+  const groups = await page.locator("#read-voice > *").evaluateAll((nodes) =>
+    nodes.map((n) => ({
+      tag: n.tagName,
+      label: n.tagName === "OPTGROUP" ? (n as HTMLOptGroupElement).label : "",
+      options: [...n.querySelectorAll("option")].map((o) => o.value),
+    })),
+  );
   expect(groups).toEqual([
     { tag: "OPTION", label: "", options: [] },
     { tag: "OPTGROUP", label: "On this device", options: ["fake-en-us", "fake-en-gb"] },
@@ -227,7 +316,7 @@ test("remembered: choices survive a reload and are used by Read", async ({ page 
   await openPanel(page);
   await page.locator("#read-voice").selectOption("fake-en-gb");
   await page.locator('input[name="read-speed"][value="fast"]').check();
-  await expect.poll(() => page.evaluate(k => localStorage.getItem(k), STORAGE_KEY)).toContain("fake-en-gb");
+  await expect.poll(() => page.evaluate((k) => localStorage.getItem(k), STORAGE_KEY)).toContain("fake-en-gb");
 
   await page.reload();
   await expect(page.locator("#page-indicator")).not.toHaveText("");
@@ -242,7 +331,7 @@ test("remembered: choices survive a reload and are used by Read", async ({ page 
 
 test("missing saved voice falls back to the default voice without errors", async ({ page }) => {
   const errors: Error[] = [];
-  page.on("pageerror", e => errors.push(e));
+  page.on("pageerror", (e) => errors.push(e));
   await openBook(page, PAGE, { savedVoiceURI: "fake-not-installed" });
   await openPanel(page);
   await expect(page.locator("#read-voice")).toHaveValue("");
@@ -296,7 +385,7 @@ test("panel keyboard and state: opens, ignores page-turn keys, Escape closes and
 
 test("no speech support hides the read buttons and raises no errors", async ({ page }) => {
   const errors: Error[] = [];
-  page.on("pageerror", e => errors.push(e));
+  page.on("pageerror", (e) => errors.push(e));
   await installFakeSpeech(page, { none: true });
   await page.goto(hashFor(PAGE));
   await expect(page.locator("#page-indicator")).not.toHaveText("");
@@ -375,7 +464,10 @@ test("online voice chosen: Read and the preview use it and show no note", async 
   await expectNoNote(page);
 });
 
-test("online voice chosen while offline: Read uses the device default and the note shows", async ({ page, context }) => {
+test("online voice chosen while offline: Read uses the device default and the note shows", async ({
+  page,
+  context,
+}) => {
   await openBook(page, PAGE);
   await openPanel(page);
   await page.locator("#read-voice").selectOption(ONLINE);
@@ -403,7 +495,9 @@ test("online voice chosen while offline: the preview falls back too", async ({ p
   expect(await savedVoiceURI(page)).toBe(ONLINE);
 });
 
-test("online voice error: the text is spoken again with the device default, and a second error does not retry", async ({ page }) => {
+test("online voice error: the text is spoken again with the device default, and a second error does not retry", async ({
+  page,
+}) => {
   await openBook(page, PAGE);
   await openPanel(page);
   await page.locator("#read-voice").selectOption(ONLINE);
@@ -420,12 +514,14 @@ test("online voice error: the text is spoken again with the device default, and 
 
   await fireError(page, "network");
   // Nothing more may be spoken after the second error.
-  await page.evaluate(() => new Promise(r => setTimeout(r, 300)));
+  await page.evaluate(() => new Promise((r) => setTimeout(r, 300)));
   expect((await spoken(page)).length).toBe(2);
   expect(await savedVoiceURI(page)).toBe(ONLINE);
 });
 
-test("online voice error 'interrupted' or 'canceled' does not fall back; device voice errors change nothing", async ({ page }) => {
+test("online voice error 'interrupted' or 'canceled' does not fall back; device voice errors change nothing", async ({
+  page,
+}) => {
   await openBook(page, PAGE);
   await openPanel(page);
   await page.locator("#read-voice").selectOption(ONLINE);
@@ -439,7 +535,7 @@ test("online voice error 'interrupted' or 'canceled' does not fall back; device 
   await page.locator("#btn-voice-preview").click();
   await expect.poll(async () => (await spoken(page)).length).toBe(3);
   await fireError(page, "synthesis-failed");
-  await page.evaluate(() => new Promise(r => setTimeout(r, 300)));
+  await page.evaluate(() => new Promise((r) => setTimeout(r, 300)));
   expect((await spoken(page)).length).toBe(3);
   await expectNoNote(page);
 });
@@ -505,7 +601,9 @@ test("the note hides 4000 ms after it was shown, and a second show restarts the 
   await expect(note(page)).toBeHidden();
 });
 
-test("a page turn before 3000 ms cancels the start watchdog: nothing is spoken later and no note shows", async ({ page }) => {
+test("a page turn before 3000 ms cancels the start watchdog: nothing is spoken later and no note shows", async ({
+  page,
+}) => {
   await page.clock.install();
   await openBook(page, PAGE);
   await openPanel(page);
@@ -527,7 +625,9 @@ test("a page turn before 3000 ms cancels the start watchdog: nothing is spoken l
 });
 
 // ---------------------------------------------------------------- real-device fixes
-test("an online voice is kept going: pause and resume every 10 s while it speaks, and not after it ends", async ({ page }) => {
+test("an online voice is kept going: pause and resume every 10 s while it speaks, and not after it ends", async ({
+  page,
+}) => {
   await page.clock.install();
   await openBook(page, PAGE);
   await openPanel(page);
@@ -569,7 +669,7 @@ test("Stop works while a stalled online voice reports it is not speaking", async
   await readBtn.click();
   await expect(readBtn).not.toHaveClass(/speaking/);
   // The second click stopped the reading; it did not start it again.
-  await page.evaluate(() => new Promise(r => setTimeout(r, 300)));
+  await page.evaluate(() => new Promise((r) => setTimeout(r, 300)));
   expect((await spoken(page)).length).toBe(1);
 });
 
@@ -583,7 +683,9 @@ test("a device voice error turns the Read button off", async ({ page }) => {
   await expect(readBtn).not.toHaveClass(/speaking/);
 });
 
-test("the device voice speaks 100 ms after an online voice fails, not in the same moment as cancel", async ({ page }) => {
+test("the device voice speaks 100 ms after an online voice fails, not in the same moment as cancel", async ({
+  page,
+}) => {
   await page.clock.install();
   await openBook(page, PAGE);
   await openPanel(page);
@@ -608,7 +710,7 @@ test("the note appears empty and gets its text a moment later, so screen readers
   await page.clock.pauseAt(Date.now() + 60_000);
   await page.locator("#btn-read").click();
   await expect(note(page)).toBeVisible();
-  expect(await note(page).evaluate(n => n.textContent)).toBe("");
+  expect(await note(page).evaluate((n) => n.textContent)).toBe("");
   await page.clock.runFor(150);
   await expect(note(page)).toHaveText(NOTE_TEXT);
 });
@@ -631,7 +733,10 @@ test("the note does not show over the open coloring sheet", async ({ page }) => 
   await expect(note(page)).toBeHidden();
 });
 
-test("with the read-aloud panel open the note shows inside it, under Hear this voice, and closing the panel hides it", async ({ page, context }) => {
+test("with the read-aloud panel open the note shows inside it, under Hear this voice, and closing the panel hides it", async ({
+  page,
+  context,
+}) => {
   await openBook(page, PAGE);
   await openPanel(page);
   await page.locator("#read-voice").selectOption(ONLINE);
@@ -640,7 +745,7 @@ test("with the read-aloud panel open the note shows inside it, under Hear this v
   const inPanel = page.locator("#read-panel .read-note");
   await expect(inPanel).toBeVisible();
   await expect(inPanel).toHaveText(NOTE_TEXT);
-  expect(await inPanel.evaluate(n => n.previousElementSibling?.id)).toBe("btn-voice-preview");
+  expect(await inPanel.evaluate((n) => n.previousElementSibling?.id)).toBe("btn-voice-preview");
   // It does not cover the panel's title.
   const title = await page.locator("#read-panel-title").boundingBox();
   const box = await inPanel.boundingBox();

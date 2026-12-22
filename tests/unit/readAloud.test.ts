@@ -3,12 +3,12 @@ import { store } from "../../src/data";
 import { speechText } from "../../src/pageView";
 import {
   DEFAULT_READ_SETTINGS,
-  SPEED_RATES,
+  groupVoices,
   parseReadSettings,
+  resolveVoice,
+  SPEED_RATES,
   speechLang,
   speechRate,
-  groupVoices,
-  resolveVoice,
 } from "../../src/readAloud";
 import type { Book, Page } from "../../src/types";
 
@@ -35,7 +35,7 @@ describe("speechRate (R4)", () => {
 
 describe("parseReadSettings (R5)", () => {
   it("returns defaults for empty or invalid input", () => {
-    for (const raw of [null, undefined, "", "{nope", "[1]", "42", "null", "\"x\""]) {
+    for (const raw of [null, undefined, "", "{nope", "[1]", "42", "null", '"x"']) {
       expect(parseReadSettings(raw)).toEqual(DEFAULT_READ_SETTINGS);
     }
   });
@@ -47,7 +47,10 @@ describe("parseReadSettings (R5)", () => {
     const raw = JSON.stringify({ voiceURI: "v2", speed: "turbo", prayer: true, extra: 1 });
     const out = parseReadSettings(raw);
     expect(out).toEqual({ voiceURI: "v2", speed: "normal" });
-    expect(parseReadSettings(JSON.stringify({ voiceURI: "", speed: "slow" }))).toEqual({ voiceURI: null, speed: "slow" });
+    expect(parseReadSettings(JSON.stringify({ voiceURI: "", speed: "slow" }))).toEqual({
+      voiceURI: null,
+      speed: "slow",
+    });
     expect("extra" in out).toBe(false);
   });
   it("returns a fresh object each time", () => {
@@ -74,8 +77,8 @@ describe("groupVoices (R1)", () => {
   const v = (lang: string, extra: { localService?: boolean } = {}) => ({ lang, name: lang, ...extra });
   it("matches by primary subtag, case-insensitively, _ like -, in input order", () => {
     const voices = [v("en-US"), v("fr-FR"), v("en-GB"), v("es"), v("en_AU"), v("EN"), v("enx-US")];
-    expect(groupVoices(voices, "en-US").device.map(x => x.lang)).toEqual(["en-US", "en-GB", "en_AU", "EN"]);
-    expect(groupVoices(voices, "EN_gb").device.map(x => x.lang)).toEqual(["en-US", "en-GB", "en_AU", "EN"]);
+    expect(groupVoices(voices, "en-US").device.map((x) => x.lang)).toEqual(["en-US", "en-GB", "en_AU", "EN"]);
+    expect(groupVoices(voices, "EN_gb").device.map((x) => x.lang)).toEqual(["en-US", "en-GB", "en_AU", "EN"]);
   });
   it("puts localService true or missing on device, false on online", () => {
     const voices = [
@@ -86,8 +89,8 @@ describe("groupVoices (R1)", () => {
       v("fr-FR", { localService: false }),
     ];
     const g = groupVoices(voices, "en-US");
-    expect(g.device.map(x => x.lang)).toEqual(["en-GB", "en-AU"]);
-    expect(g.online.map(x => x.lang)).toEqual(["en-US", "en-IN"]);
+    expect(g.device.map((x) => x.lang)).toEqual(["en-GB", "en-AU"]);
+    expect(g.online.map((x) => x.lang)).toEqual(["en-US", "en-IN"]);
   });
   it("does not mutate input and handles empty", () => {
     const voices = [v("fr"), v("en")];
@@ -124,8 +127,12 @@ describe("resolveVoice (R3)", () => {
 
 describe("groupVoices with a voice that has no lang", () => {
   it("skips the voice instead of failing", () => {
-    const voices = [{ voiceURI: "x", lang: undefined }, { voiceURI: "e", lang: "en-GB" }, { voiceURI: "y", lang: "" }];
-    expect(groupVoices(voices, "en-US").device.map(v => v.voiceURI)).toEqual(["e"]);
+    const voices = [
+      { voiceURI: "x", lang: undefined },
+      { voiceURI: "e", lang: "en-GB" },
+      { voiceURI: "y", lang: "" },
+    ];
+    expect(groupVoices(voices, "en-US").device.map((v) => v.voiceURI)).toEqual(["e"]);
     expect(groupVoices(voices, "").device).toEqual([]);
   });
 });
@@ -133,7 +140,10 @@ describe("groupVoices with a voice that has no lang", () => {
 describe("speechText (R9, R10)", () => {
   const book = { title: "Book", subtitle: "Sub", pages: [] } as unknown as Book;
   const page: Page = {
-    number: 3, title: "Title", text: ["One.", "Two."], references: ["1 Macc 1"],
+    number: 3,
+    title: "Title",
+    text: ["One.", "Two."],
+    references: ["1 Macc 1"],
     image: { file: "x", alt: "Alt" },
   };
 
@@ -157,7 +167,9 @@ describe("store read settings (R11)", () => {
     const data = new Map<string, string>();
     vi.stubGlobal("localStorage", {
       getItem: (k: string) => data.get(k) ?? null,
-      setItem: (k: string, v: string) => { data.set(k, v); },
+      setItem: (k: string, v: string) => {
+        data.set(k, v);
+      },
     });
     return data;
   }
@@ -177,8 +189,12 @@ describe("store read settings (R11)", () => {
   });
   it("survives a throwing or missing storage", () => {
     vi.stubGlobal("localStorage", {
-      getItem: () => { throw new Error("blocked"); },
-      setItem: () => { throw new Error("blocked"); },
+      getItem: () => {
+        throw new Error("blocked");
+      },
+      setItem: () => {
+        throw new Error("blocked");
+      },
     });
     expect(store.getReadSettings()).toEqual(DEFAULT_READ_SETTINGS);
     expect(() => store.setReadSettings({ ...DEFAULT_READ_SETTINGS })).not.toThrow();

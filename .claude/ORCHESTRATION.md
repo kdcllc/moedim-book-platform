@@ -70,7 +70,7 @@ No subagent inherits the fatigue, sunk cost, or drifted assumptions of the sessi
 spawned it. The orchestrator itself is still one long session, which is why its state
 lives in files rather than in the conversation.
 
-Exception for re-checks: the evaluator is resumed with a delta prompt listing the applied fixes (Phase 4/5 deltas list the applied fixes plus every earlier required-fixes list); Phase 3 deltas quote newly written passages and Phase 3 attempt 3 is a fresh spawn per `reference/goal-revisions.md`. The implementer may be resumed for fix cycle 1 only (cycles 2–3
+Exception for re-checks: the evaluator is resumed with a delta prompt listing the applied fixes (Phase 4/5 deltas list the applied fixes plus every earlier required-fixes list); Phase 3 deltas quote newly written passages and Phase 3 attempt 3 is a fresh spawn per `reference/goal-revisions.md`. Delta prompts still carry `## Budget` and `## Context contract`. The implementer may be resumed for fix cycle 1 only (cycles 2–3
 are fresh spawns) except a line-patch-only NEEDS FIXES verdict (every required fix
 tagged `[line-patch]`) resumes the same executor (`implementer`/`test-writer`) in
 apply-verbatim mode on any cycle without model rotation, still counting toward the
@@ -160,16 +160,21 @@ At the same moment the orchestrator saves `git rev-parse HEAD` to
 | `task-criteria` | Reference | Criteria for task evaluation |
 | `qa-criteria` | Reference | Criteria for user-facing QA evaluation |
 | `test-ladder` | Supporting | New tests → impacted tests mid-cycle; full suites (rung 3) only at cycle end |
+| `dispatch-budget` | Reference | Read before every spawn: tier/scaffold, `## Budget`, `## Context contract` |
 | `align-docs` | Coordinator | Phase 6: evaluator-gated sync of all docs to shipped code (docs-only) |
 | `ship-pr` | Delivery | Phase 7: draft + create the PR/MR on the project's forge, or hand over (approval-gated) |
 | `add-page` | Domain | Write or revise a book page (story text, references, cast, image and coloring prompts) to the validator's rules |
 | `generate-images` | Domain | Make a page's picture and coloring page with `scripts/generate-images.sh` (the user's Azure image deployment), review, validate |
+| `family-book-wizard` | Domain | Run, test and QA the family-book wizard (`/create.html`), its local API and the hosted API |
 | `web-design-guidelines` | Supporting | Web UI and design review guidance (`vercel-labs/agent-skills`) |
-| `ui-ux-pro-max` | Supporting | UI/UX design guidance for the reader (`nextlevelbuilder/ui-ux-pro-max-skill`) |
-| `pwa-development` | Supporting | Service worker, manifest and offline behaviour (`alinaqi/maggy`) |
 | `typescript-advanced-types` | Supporting | Strict TypeScript typing for src/ (`wshobson/agents`) |
+| `vitest` | Supporting | Vitest unit-test patterns, mocking and fixtures (`antfu/skills`) |
+| `playwright-best-practices` | Supporting | Playwright e2e test-writing practices (`currents-dev/playwright-best-practices-skill`) |
+| `playwright-cli` | Supporting | Drive a browser with Playwright from the CLI for QA evidence (`microsoft/playwright-cli`) |
+| `terraform-azure` | Supporting | Terraform Azure process: modules, stacks, pipelines, stopping at plan |
+| `terraform-style-guide` | Supporting | HashiCorp Terraform style conventions (`hashicorp/agent-skills`) |
 
-> Every kit skill (`goal-criteria`, `task-criteria`, `qa-criteria`, `test-ladder`, `align-docs`,
+> Every kit skill (`goal-criteria`, `task-criteria`, `qa-criteria`, `test-ladder`, `dispatch-budget`, `align-docs`,
 > `ship-pr`, `auto-loop`, and `feature`, `research` and `memory-capture` too) sets
 > `disable-model-invocation: true` — they load via `/name` or a cited path, never by
 > auto-discovery. The kit is **opt-in**: ordinary work in this repo follows the project's own
@@ -490,7 +495,7 @@ The human-approval invariant (draft → user approves → create/hand over) hold
 ### Execution Order for The Maccabees Book App
 
 ```
-SEQUENTIAL: Book content (public/book/book.json: story, glossary, cast, prompts) → Art (public/images, public/coloring via generate-images + scripts/generate-images.sh) → Reader app (src/*.ts, src/styles.css, index.html) → PWA shell & deploy (public/sw.js, manifest.webmanifest, staticwebapp.config.json, .github/workflows)
+SEQUENTIAL: Book content (story/, public/book/book.json: story, glossary, cast, prompts; scripts/build-book.mjs, write-prompts.mjs, validate-book.mjs) → Art (art/, public/images, public/coloring via generate-images + scripts/generate-images.sh, art-copies.mjs, check-lampstand.mjs) → Reader app (src/*.ts, src/styles.css, index.html) → Family-book pipeline and print PDF (scripts/family/, prompts/family/, scripts/pdf/) → Family-book wizard and local API (src/create/, src/admin/, create.html, admin.html, sign-in pages, scripts/create-api/) → Hosted API (api/: Azure Functions v4, api/mock-foundry) → PWA shell & deploy (public/sw.js, manifest.webmanifest, staticwebapp.config.json, .github/workflows) → Infra (modules/, resources/<domain>/, Terraform workflows; plan only, never applied without the owner)
                 │
                 ▼ (implementation complete)
                 │
@@ -634,6 +639,8 @@ Every subagent invocation requires a complete context package:
 │  SECTION 4: CONSTRAINTS                                           │
 │  "## Write fence" (the task's `writes` block copied verbatim)     │
 │  "## Model" (requested ID · tier · rotation)                      │
+│  "## Budget" (tokens · context_cap · usd · wall_clock)            │
+│  "## Context contract" (cap · refs · return ≤ 2 KB)               │
 │  "## Rules" or "## Critical Requirements"                         │
 │  - Must do X (e.g. reuse shared core modules)                     │
 │  - Must NOT do Y (e.g. re-implement auth, hit live services)      │
@@ -643,6 +650,17 @@ Every subagent invocation requires a complete context package:
 │  "[Exact structure expected in response]"                         │
 └───────────────────────────────────────────────────────────────────┘
 ```
+
+`## Budget` and `## Context contract` are required in every package. `## Budget` carries `tokens`,
+`context_cap` (bytes), `usd`, `wall_clock` and `remaining_story_budget` (`unknown` / `n/a` if unknown).
+Tiers: frontier (`full`) 40000 tokens / 6000 bytes; light (`full`)
+20000 / 15000; fast (`full`) 4000 / 2000; the Claude Code and Cursor model map repeats
+them in `## Dispatch budgets`. `## Context contract`: body ≤ `context_cap`; `path:line-range`
+references with ≤ 40 quoted lines; no pasted logs or whole files; only matching rule files; return
+≤ 2 KB plus paths to full outputs under `_memory/work/goals/<goal>/evidence/`. Frontier roles get a
+full step list by default (thin `## Rules` is the opt-in), as do light and fast roles. Long jobs: name the expected duration;
+detach anything past the tool maximum. Outside Codex, read `.claude/skills/dispatch-budget/SKILL.md`
+before each spawn. Checks warn and never block.
 
 ### Orchestration log (spawn ledger)
 
@@ -680,6 +698,13 @@ Four subcommands (`--help` lists every flag):
   appends `### <ts> — SPAWN A (P) [#NN]` plus bullet lines for agent · model requested,
   why, writes claim, expected output, and `context: <path> · context_chars: <N>` (N =
   measured file bytes).
+  The optional `--budget-tokens N` and
+  `--context-cap B` flags add one `- budget: budget_tokens: N ·
+  context_cap: B · over_cap: <yes|no|n/a> · contract: <present|missing-budget|missing-contract|missing-both>`
+  line after the context line. Stderr warns
+  `CONTRACT-MISSING` on every spawn whose context file
+  lacks a section (flags or not) and `CONTEXT-OVER-CAP` when the file exceeds B; exit stays 0, never a
+  block. Entries without the flags are unchanged.
 - **After return** — `outcome --goal G --spawn NN --report _memory/work/goals/G/spawns/NN-report.md --verdict "V" --model-reported "M" [--note …] [--work-chars C]`
   appends `- OUTCOME [#NN]: V · model reported: M · model_check: <match|MISMATCH|unverified> · report: <path> · report_chars: <R> · io_est_tokens: <T> · work_read_chars: <C|n/a> · work_est_tokens: <W|n/a> · running io: <X> · running work: <Y>`
   where `model_check` compares provider **families** (not exact IDs) for the SPAWN
@@ -692,6 +717,8 @@ Four subcommands (`--help` lists every flag):
   that agent once with the model restated; a second `MISMATCH` on the same verdict →
   escalate (do not accept the verdict). Worker spawns (`implementer`, `test-writer`,
   `evidence-collector`, `terminal`): log and continue. `unverified`: logged only.
+  When the spawn has a numeric budget, the outcome ends with `· over_budget: <yes|no|n/a>`
+  (`work_est_tokens` against N; a warning, never a block).
   `io_est_tokens` T = (`context_chars` + `report_chars`) / 4 — orchestrator I/O proxy
   (chars/4), not the subagent's spend — and `work_est_tokens` W comes from the Footprint
   `files_read` line (W = C/4; `n/a` if missing/malformed — flag to the evaluator;
@@ -1026,6 +1053,7 @@ installs have no kit skills tree (no protocol copy on disk).
 │   ├── task-criteria/SKILL.md         # Task evaluation criteria
 │   ├── qa-criteria/SKILL.md           # User-facing QA evaluation criteria
 │   ├── test-ladder/SKILL.md    # Rungs 1–2 mid-cycle, rung 3 at cycle end
+│   ├── dispatch-budget/SKILL.md # Tier scaffold, ## Budget and ## Context contract per spawn
 │   ├── align-docs/SKILL.md            # Phase 6: evaluator-gated doc sync
 │   ├── ship-pr/SKILL.md       # Phase 7: approval-gated PR creation
 │   └── auto-loop/SKILL.md             # One autonomous iteration (if loop enabled)
@@ -1043,6 +1071,7 @@ _memory/loop/attempts/                # Attempt dossiers per story (runtime, git
 _kit/{log-spawn.sh,log-spawn.cmd}  # Single-copy tools: orchestration-log writer + Windows launcher
 _kit/{memory.sh,memory.cmd}  # Single-copy tools: memory store (add / index / search / show / redact / check / rm / capture / backfill / prune)
 _kit/{trace-lint.sh,trace-lint.cmd}  # Single-copy tools: consumer-trace lint + Windows launcher
+_kit/{budget-stats.sh,budget-stats.cmd}  # Single-copy tools: dispatch-budget statistics + Windows launcher
 _kit/{kit-guard.sh,kit-guard.cmd}  # Single-copy tools: kit-file guard (check / hook) + Windows launcher
 _kit/{hook-log.sh,hook-log.cmd}  # Single-copy tools: stop/subagent-stop hook telemetry (hook / summary) + Windows launcher
 _memory/records/ · _memory/quarantine/  # Tracked memory records (immutable, one per file) — see _memory/README.md

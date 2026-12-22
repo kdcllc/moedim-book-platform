@@ -1,47 +1,56 @@
 // The hosted API's core: every route of docs/family-book/ux-api.md over the ports, transport-neutral.
 // Sign-in comes from readPrincipal (awaited); the /api/auth/* routes run before it. An order of another user answers like an unknown one.
 import { createHash, randomBytes } from "node:crypto";
+import { type AuthContext, handleAuth } from "../auth/routes.js";
+import { siteUrlOf } from "../email/support.js";
 import {
+  estimateRun,
+  loadConfig,
   MAX_PAGE_REDOS,
   MAX_PHOTO_BYTES,
   MAX_SHEET_REDOS,
-  estimateRun,
-  loadConfig,
   validateFamily,
 } from "../pipeline.js";
 import {
-  ConflictError,
-  NotFoundError,
   type AccountRecord,
+  ConflictError,
   type CoreRequest,
   type CoreResponse,
-  type OrderRecord,
   type EmailSender,
+  NotFoundError,
+  type OrderRecord,
   type Principal,
   type RunRequest,
   type Stores,
   type Workflow,
 } from "../ports.js";
-import { handleAuth, type AuthContext } from "../auth/routes.js";
-import { siteUrlOf } from "../email/support.js";
-import type { PrincipalReader } from "./auth.js";
 import { handleAdmin } from "./admin.js";
-import { handleSupport, type SupportContext } from "./support.js";
-import { HttpError, emptyResponse, errorResponse, fileResponse, isObject, jsonResponse } from "./http.js";
+import type { PrincipalReader } from "./auth.js";
+import { emptyResponse, errorResponse, fileResponse, HttpError, isObject, jsonResponse } from "./http.js";
 import {
+  type EffectiveSettings,
+  floorCents,
+  isAdmin,
+  loadSettings,
+  personCap,
+  personSpent,
+  roundCents,
+  usd,
+} from "./limits.js";
+import {
+  buildView,
   FILE_NAME,
+  listPhotos,
   PERSON_ID,
   PHOTO_FILE,
-  STEPS,
-  buildView,
-  listPhotos,
   pagesTotalOf,
-  readJsonFile,
   readerUrlOf,
+  readJsonFile,
   runViewOf,
+  STEPS,
   writeJsonFile,
 } from "./order-view.js";
-import { floorCents, isAdmin, loadSettings, personCap, personSpent, roundCents, usd, type EffectiveSettings } from "./limits.js";
+import { handleSupport, type SupportContext } from "./support.js";
 
 export interface CoreDeps {
   stores: Stores;
@@ -110,7 +119,7 @@ export function createCoreHandler(deps: CoreDeps): (req: CoreRequest) => Promise
       return await loadSettings(stores, env);
     } catch (e) {
       reportError(e);
-      return loadSettings({ settings: { get: async () => null, put: async s => s } }, env);
+      return loadSettings({ settings: { get: async () => null, put: async (s) => s } }, env);
     }
   }
 
@@ -129,7 +138,14 @@ export function createCoreHandler(deps: CoreDeps): (req: CoreRequest) => Promise
           const cur = await stores.accounts.get(who.userId);
           if (!cur) {
             const earlier = await stores.orders.listByOwner(who.userId);
-            await stores.accounts.put({ id: who.userId, email: who.email, firstSeen: at, lastSeen: at, orderIds: earlier.map(o => o.id), capOverrideUsd: null });
+            await stores.accounts.put({
+              id: who.userId,
+              email: who.email,
+              firstSeen: at,
+              lastSeen: at,
+              orderIds: earlier.map((o) => o.id),
+              capOverrideUsd: null,
+            });
           } else if (now() - Date.parse(cur.lastSeen) > SEEN_REFRESH_MS || !(Date.parse(cur.lastSeen) <= now())) {
             await stores.accounts.put({ ...cur, lastSeen: at, email: who.email ?? cur.email });
           }
@@ -151,8 +167,15 @@ export function createCoreHandler(deps: CoreDeps): (req: CoreRequest) => Promise
           const at = iso();
           const cur = await stores.accounts.get(who.userId);
           if (!cur) {
-            const earlier = (await stores.orders.listByOwner(who.userId)).map(o => o.id);
-            await stores.accounts.put({ id: who.userId, email: who.email, firstSeen: at, lastSeen: at, orderIds: [...new Set([...earlier, orderId])], capOverrideUsd: null });
+            const earlier = (await stores.orders.listByOwner(who.userId)).map((o) => o.id);
+            await stores.accounts.put({
+              id: who.userId,
+              email: who.email,
+              firstSeen: at,
+              lastSeen: at,
+              orderIds: [...new Set([...earlier, orderId])],
+              capOverrideUsd: null,
+            });
           } else if (!cur.orderIds.includes(orderId)) {
             await stores.accounts.put({ ...cur, orderIds: [...cur.orderIds, orderId] });
           }
@@ -173,11 +196,22 @@ export function createCoreHandler(deps: CoreDeps): (req: CoreRequest) => Promise
     if (a) return a;
     const at = iso();
     const earlier = await stores.orders.listByOwner(who.userId);
-    return { id: who.userId, email: who.email, firstSeen: at, lastSeen: at, orderIds: earlier.map(o => o.id), capOverrideUsd: null };
+    return {
+      id: who.userId,
+      email: who.email,
+      firstSeen: at,
+      lastSeen: at,
+      orderIds: earlier.map((o) => o.id),
+      capOverrideUsd: null,
+    };
   }
 
   /** What the person may still spend (can be negative) given this order's ledger spend. */
-  async function allowanceOf(who: Principal, orderId: string, settings: EffectiveSettings): Promise<{ left: number; ledgerSpent: number }> {
+  async function allowanceOf(
+    who: Principal,
+    orderId: string,
+    settings: EffectiveSettings,
+  ): Promise<{ left: number; ledgerSpent: number }> {
     const ledger = await readJsonFile<any>(stores.files, "work", orderId, "ledger.json", {});
     const ledgerSpent = Number(ledger?.spentUsd) || 0;
     const account = await accountOf(who);
@@ -218,7 +252,7 @@ export function createCoreHandler(deps: CoreDeps): (req: CoreRequest) => Promise
         status: status || null,
         finishedAt: iso(),
         spentUsd: Number(ledger?.spentUsd) || run.spentUsd,
-        error: ended === "failed" ? run.error ?? "the run failed" : run.error,
+        error: ended === "failed" ? (run.error ?? "the run failed") : run.error,
       },
     };
     try {
@@ -250,7 +284,12 @@ export function createCoreHandler(deps: CoreDeps): (req: CoreRequest) => Promise
   }
 
   /** Read-modify-write with `retries` (default 1) retries on a stale etag, then 409. `fn` edits the record and may throw HttpError. */
-  async function update(id: string, who: Principal, fn: (o: OrderRecord) => void | Promise<void>, retries = 1): Promise<OrderRecord> {
+  async function update(
+    id: string,
+    who: Principal,
+    fn: (o: OrderRecord) => void | Promise<void>,
+    retries = 1,
+  ): Promise<OrderRecord> {
     for (let attempt = 0; ; attempt++) {
       const o = await load(id, who);
       await fn(o);
@@ -271,12 +310,22 @@ export function createCoreHandler(deps: CoreDeps): (req: CoreRequest) => Promise
   const requirePerson = (o: OrderRecord, personId: string) => {
     if (!PERSON_ID.test(personId)) throw new HttpError(400, "bad person id");
     const people = Array.isArray(o.family?.people) ? (o.family!.people as any[]) : [];
-    if (!people.some(p => p?.id === personId)) throw new HttpError(404, "unknown person");
+    if (!people.some((p) => p?.id === personId)) throw new HttpError(404, "unknown person");
   };
 
   // ------------------------------------------------------------ request parsing
 
-  const supportCtx: SupportContext = { stores, env, iso, now, userHash: userHashOf, jsonBody, email: deps.email, reportError, settingsNow };
+  const supportCtx: SupportContext = {
+    stores,
+    env,
+    iso,
+    now,
+    userHash: userHashOf,
+    jsonBody,
+    email: deps.email,
+    reportError,
+    settingsNow,
+  };
 
   function jsonBody(req: CoreRequest, maxBytes: number = MAX_JSON_BYTES): unknown {
     const type = (req.headers["content-type"] ?? "").split(";")[0].trim().toLowerCase();
@@ -292,15 +341,21 @@ export function createCoreHandler(deps: CoreDeps): (req: CoreRequest) => Promise
   // ------------------------------------------------------------ side effects on the work area
 
   /** Drops the photo-check entries of removed photo files and (optionally) a person's non-edited description. */
-  async function pruneEntries(id: string, personId: string, photoNames: string[], dropDescription: boolean, dropAllChecks = false) {
+  async function pruneEntries(
+    id: string,
+    personId: string,
+    photoNames: string[],
+    dropDescription: boolean,
+    dropAllChecks = false,
+  ) {
     const checks = await readJsonFile<any>(stores.files, "work", id, "photo-checks.json", null);
     if (isObject(checks) && Array.isArray(checks[personId])) {
       if (dropAllChecks) delete checks[personId];
       else {
-        const suffixes = photoNames.map(n => `/photos/${personId}/${n}`);
+        const suffixes = photoNames.map((n) => `/photos/${personId}/${n}`);
         checks[personId] = checks[personId].filter((e: any) => {
           const f = String(e?.file ?? "").replace(/\\/g, "/");
-          return !suffixes.some(s => f.endsWith(s));
+          return !suffixes.some((s) => f.endsWith(s));
         });
       }
       await writeJsonFile(stores.files, "work", id, "photo-checks.json", checks);
@@ -320,7 +375,8 @@ export function createCoreHandler(deps: CoreDeps): (req: CoreRequest) => Promise
 
   async function createOrder(req: CoreRequest, who: Principal): Promise<CoreResponse> {
     const body = jsonBody(req);
-    if (!isObject(body) || body.consent !== true || body.adult !== true) throw new HttpError(400, "consent and adult must both be true");
+    if (!isObject(body) || body.consent !== true || body.adult !== true)
+      throw new HttpError(400, "consent and adult must both be true");
     const at = iso();
     for (let tries = 0; tries < 5; tries++) {
       const id = `fam-${randomBytes(4).toString("hex")}`;
@@ -334,7 +390,18 @@ export function createCoreHandler(deps: CoreDeps): (req: CoreRequest) => Promise
         consent: { adult: true, at },
         family: null,
         descriptions: {},
-        run: { state: "idle", status: null, until: null, startedAt: null, finishedAt: null, redoPages: null, capUsd: null, spentUsd: 0, error: null, instanceId: null },
+        run: {
+          state: "idle",
+          status: null,
+          until: null,
+          startedAt: null,
+          finishedAt: null,
+          redoPages: null,
+          capUsd: null,
+          spentUsd: 0,
+          error: null,
+          instanceId: null,
+        },
         sheetRedos: {},
         pageRedos: {},
       });
@@ -358,9 +425,9 @@ export function createCoreHandler(deps: CoreDeps): (req: CoreRequest) => Promise
     const doc: { people: unknown[]; titleLine?: string; dedication?: string } = { people: fam.people };
     if (fam.titleLine !== undefined) doc.titleLine = fam.titleLine;
     if (fam.dedication !== undefined) doc.dedication = fam.dedication;
-    const keep = new Set<string>((fam.people as any[]).map(p => p.id));
+    const keep = new Set<string>((fam.people as any[]).map((p) => p.id));
     let before: any[] = [];
-    const saved = await update(id, who, o => {
+    const saved = await update(id, who, (o) => {
       notRunning(o);
       before = Array.isArray(o.family?.people) ? (o.family!.people as any[]) : [];
       o.family = doc;
@@ -380,13 +447,19 @@ export function createCoreHandler(deps: CoreDeps): (req: CoreRequest) => Promise
   async function putStep(req: CoreRequest, id: string, who: Principal): Promise<CoreResponse> {
     const body = jsonBody(req);
     if (!isObject(body) || !(STEPS as readonly string[]).includes(body.step)) throw new HttpError(400, "unknown step");
-    await update(id, who, o => {
+    await update(id, who, (o) => {
       o.step = body.step;
     });
     return emptyResponse(204);
   }
 
-  async function putPhoto(req: CoreRequest, id: string, who: Principal, personId: string, nText: string): Promise<CoreResponse> {
+  async function putPhoto(
+    req: CoreRequest,
+    id: string,
+    who: Principal,
+    personId: string,
+    nText: string,
+  ): Promise<CoreResponse> {
     if (!/^[1-3]$/.test(nText)) throw new HttpError(400, "n must be 1, 2 or 3");
     requirePerson(await load(id, who), personId);
     const type = (req.headers["content-type"] ?? "").split(";")[0].trim().toLowerCase();
@@ -396,7 +469,7 @@ export function createCoreHandler(deps: CoreDeps): (req: CoreRequest) => Promise
     if (data.length === 0) throw new HttpError(400, "the photo is empty");
     const kind = photoKind(data);
     if (!kind || TYPES[kind] !== type) throw new HttpError(415, "the file is not the JPEG or PNG it says it is");
-    const saved = await update(id, who, o => {
+    const saved = await update(id, who, (o) => {
       notRunning(o);
       requirePerson(o, personId);
     });
@@ -410,7 +483,7 @@ export function createCoreHandler(deps: CoreDeps): (req: CoreRequest) => Promise
   async function deletePhoto(id: string, who: Principal, personId: string, nText: string): Promise<CoreResponse> {
     if (!/^[1-3]$/.test(nText)) throw new HttpError(400, "n must be 1, 2 or 3");
     requirePerson(await load(id, who), personId);
-    const saved = await update(id, who, o => {
+    const saved = await update(id, who, (o) => {
       notRunning(o);
       requirePerson(o, personId);
     });
@@ -438,7 +511,12 @@ export function createCoreHandler(deps: CoreDeps): (req: CoreRequest) => Promise
     const orderCap = Math.max(Number(order.run.capUsd) || 0, settings.orderCapUsd);
     const allowanceCap = ledgerSpent + left;
     const capUsd = allowanceCap < orderCap ? floorCents(Math.max(0, allowanceCap)) : orderCap;
-    return jsonResponse(200, { expectedUsd: est.expected, worstUsd: est.worst, capUsd, allowanceLeftUsd: roundCents(Math.max(0, left)) });
+    return jsonResponse(200, {
+      expectedUsd: est.expected,
+      worstUsd: est.worst,
+      capUsd,
+      allowanceLeftUsd: roundCents(Math.max(0, left)),
+    });
   }
 
   async function postRun(req: CoreRequest, id: string, who: Principal): Promise<CoreResponse> {
@@ -448,7 +526,12 @@ export function createCoreHandler(deps: CoreDeps): (req: CoreRequest) => Promise
     if (!UNTILS.includes(body.until)) throw new HttpError(400, `until must be one of ${UNTILS.join(", ")}`);
     let requestedCap: number | undefined;
     if (body.capUsd !== undefined) {
-      if (typeof body.capUsd !== "number" || !Number.isFinite(body.capUsd) || body.capUsd <= 0 || body.capUsd > MAX_CAP_USD) {
+      if (
+        typeof body.capUsd !== "number" ||
+        !Number.isFinite(body.capUsd) ||
+        body.capUsd <= 0 ||
+        body.capUsd > MAX_CAP_USD
+      ) {
         throw new HttpError(400, `capUsd must be a number above 0 and at most ${MAX_CAP_USD}`);
       }
       requestedCap = body.capUsd;
@@ -459,16 +542,20 @@ export function createCoreHandler(deps: CoreDeps): (req: CoreRequest) => Promise
     if (!isObject(redo)) throw new HttpError(400, "redo must be an object");
     const sheets = redo.sheets === undefined ? [] : redo.sheets;
     const pages = redo.pages === undefined ? [] : redo.pages;
-    if (!Array.isArray(sheets) || !sheets.every(s => typeof s === "string")) throw new HttpError(400, "redo.sheets must be a list of person ids");
-    if (!Array.isArray(pages) || !pages.every(n => Number.isInteger(n) && n >= 0)) throw new HttpError(400, "redo.pages must be a list of page numbers");
-    const known = new Set(people.map(p => p?.id));
+    if (!Array.isArray(sheets) || !sheets.every((s) => typeof s === "string"))
+      throw new HttpError(400, "redo.sheets must be a list of person ids");
+    if (!Array.isArray(pages) || !pages.every((n) => Number.isInteger(n) && n >= 0))
+      throw new HttpError(400, "redo.pages must be a list of page numbers");
+    const known = new Set(people.map((p) => p?.id));
     for (const s of sheets as string[]) {
-      if (!PERSON_ID.test(s) || !known.has(s)) throw new HttpError(400, `redo.sheets: "${String(s).slice(0, 30)}" is not a person in this family`);
+      if (!PERSON_ID.test(s) || !known.has(s))
+        throw new HttpError(400, `redo.sheets: "${String(s).slice(0, 30)}" is not a person in this family`);
     }
     const rawPages = await readJsonFile<any>(stores.files, "work", id, "pages.json", null);
     const pageKeys = new Set(Object.keys(isObject(rawPages?.pages) ? rawPages.pages : {}));
     for (const n of pages as number[]) {
-      if (!pageKeys.has(String(n))) throw new HttpError(400, `redo.pages: page ${n} is not a personalized page of this order`);
+      if (!pageKeys.has(String(n)))
+        throw new HttpError(400, `redo.pages: page ${n} is not a personalized page of this order`);
     }
     const sheetList = [...new Set(sheets as string[])];
     const pageList = [...new Set(pages as number[])].sort((a, b) => a - b);
@@ -487,19 +574,24 @@ export function createCoreHandler(deps: CoreDeps): (req: CoreRequest) => Promise
     const { left, ledgerSpent } = await allowanceOf(who, id, settings);
     if (left < 0.01) {
       const account = await accountOf(who);
-      throw new HttpError(402, `You have used your free allowance of ${usd(personCap(account, settings))}. Ask the person who sent you the link if you need more.`);
+      throw new HttpError(
+        402,
+        `You have used your free allowance of ${usd(personCap(account, settings))}. Ask the person who sent you the link if you need more.`,
+      );
     }
 
     let runPages: number[] = pageList;
     let capUsd = 0;
     // Marking the order running is the claim on the run: a second request conflicts or sees "running" and answers 409.
-    await update(id, who, o => {
+    await update(id, who, (o) => {
       notRunning(o);
       for (const s of sheetList) {
-        if ((Number(o.sheetRedos[s]) || 0) + 1 > MAX_SHEET_REDOS) throw new HttpError(422, `the sheet of "${s}" was already drawn again ${MAX_SHEET_REDOS} times`);
+        if ((Number(o.sheetRedos[s]) || 0) + 1 > MAX_SHEET_REDOS)
+          throw new HttpError(422, `the sheet of "${s}" was already drawn again ${MAX_SHEET_REDOS} times`);
       }
       for (const n of pageList) {
-        if ((Number(o.pageRedos[String(n)]) || 0) + 1 > MAX_PAGE_REDOS) throw new HttpError(422, `page ${n} was already drawn again ${MAX_PAGE_REDOS} times`);
+        if ((Number(o.pageRedos[String(n)]) || 0) + 1 > MAX_PAGE_REDOS)
+          throw new HttpError(422, `page ${n} was already drawn again ${MAX_PAGE_REDOS} times`);
       }
       runPages = pageList;
       if (!hasNewRedo) {
@@ -507,7 +599,9 @@ export function createCoreHandler(deps: CoreDeps): (req: CoreRequest) => Promise
         const stored = o.run.redoPages;
         if (state?.redo && state.status !== "done" && Array.isArray(stored) && stored.length) runPages = stored;
       }
-      capUsd = floorCents(Math.min(requestedCap ?? Math.max(Number(o.run.capUsd) || 0, settings.orderCapUsd), ledgerSpent + left));
+      capUsd = floorCents(
+        Math.min(requestedCap ?? Math.max(Number(o.run.capUsd) || 0, settings.orderCapUsd), ledgerSpent + left),
+      );
       for (const s of sheetList) o.sheetRedos[s] = (Number(o.sheetRedos[s]) || 0) + 1;
       for (const n of pageList) o.pageRedos[String(n)] = (Number(o.pageRedos[String(n)]) || 0) + 1;
       o.run = {
@@ -529,13 +623,17 @@ export function createCoreHandler(deps: CoreDeps): (req: CoreRequest) => Promise
       for (const ext of ["png", "jpg"]) await stores.files.delete("work", id, `sheets/${s}.${ext}`);
     }
 
-    const request: RunRequest = { until: body.until, ...(runPages.length ? { redo: { pages: runPages } } : {}), capUsd };
+    const request: RunRequest = {
+      until: body.until,
+      ...(runPages.length ? { redo: { pages: runPages } } : {}),
+      capUsd,
+    };
     let instanceId: string;
     try {
       ({ instanceId } = await workflow.start(id, request));
     } catch (e) {
       try {
-        await update(id, who, o => {
+        await update(id, who, (o) => {
           if (o.run.state === "running" && !o.run.instanceId) {
             o.run.state = "failed";
             o.run.finishedAt = iso();
@@ -547,9 +645,14 @@ export function createCoreHandler(deps: CoreDeps): (req: CoreRequest) => Promise
       }
       throw e;
     }
-    const withId = await update(id, who, o => {
-      if (o.run.state === "running" && !o.run.instanceId) o.run.instanceId = instanceId;
-    }, 5);
+    const withId = await update(
+      id,
+      who,
+      (o) => {
+        if (o.run.state === "running" && !o.run.instanceId) o.run.instanceId = instanceId;
+      },
+      5,
+    );
     return jsonResponse(202, await runViewOf(stores, withId));
   }
 
@@ -558,7 +661,7 @@ export function createCoreHandler(deps: CoreDeps): (req: CoreRequest) => Promise
     requirePerson(await load(id, who), personId);
     const text = isObject(body) && typeof body.description === "string" ? body.description.trim() : "";
     if (text.length < 1 || text.length > 600) throw new HttpError(400, "the description must be 1 to 600 characters");
-    const saved = await update(id, who, o => {
+    const saved = await update(id, who, (o) => {
       notRunning(o);
       requirePerson(o, personId);
     });
@@ -586,7 +689,10 @@ export function createCoreHandler(deps: CoreDeps): (req: CoreRequest) => Promise
     } else if (kind === "masters") {
       candidates = [["work", `images/${name}`]];
     } else {
-      candidates = [["orders", `${kind}/${name}`], ["work", `${kind}/${name}`]];
+      candidates = [
+        ["orders", `${kind}/${name}`],
+        ["work", `${kind}/${name}`],
+      ];
     }
     for (const [area, path] of candidates) {
       const hit = await stores.files.get(area, id, path);
@@ -617,8 +723,14 @@ export function createCoreHandler(deps: CoreDeps): (req: CoreRequest) => Promise
   }
 
   /** Validates the path segments and serves one reader file of an order (stored area "orders"); `check` runs after the path is accepted. */
-  async function serveBookFile(id: string, parts: string[], check: () => Promise<unknown>, extra: Record<string, string> = {}): Promise<CoreResponse> {
-    if (parts.length < 1 || parts.length > 4 || parts.some(p => !BOOK_SEGMENT.test(p) || p === "." || p === "..")) throw new HttpError(400, "bad path");
+  async function serveBookFile(
+    id: string,
+    parts: string[],
+    check: () => Promise<unknown>,
+    extra: Record<string, string> = {},
+  ): Promise<CoreResponse> {
+    if (parts.length < 1 || parts.length > 4 || parts.some((p) => !BOOK_SEGMENT.test(p) || p === "." || p === ".."))
+      throw new HttpError(400, "bad path");
     await check();
     const name = parts[parts.length - 1];
     const ext = name.includes(".") ? name.split(".").pop()!.toLowerCase() : "";
@@ -640,7 +752,10 @@ export function createCoreHandler(deps: CoreDeps): (req: CoreRequest) => Promise
     if (!SHARE_TOKEN.test(token)) throw new HttpError(404, "not found");
     const order = await stores.orders.findByShareToken(token);
     if (!order || order.share?.token !== token) throw new HttpError(404, "not found");
-    return serveBookFile(order.id, seg.slice(3), async () => undefined, { "x-robots-tag": "noindex", "referrer-policy": "no-referrer" });
+    return serveBookFile(order.id, seg.slice(3), async () => undefined, {
+      "x-robots-tag": "noindex",
+      "referrer-policy": "no-referrer",
+    });
   }
 
   /** POST /api/orders/{id}/share: owner only; a new token replaces any earlier one. */
@@ -651,7 +766,7 @@ export function createCoreHandler(deps: CoreDeps): (req: CoreRequest) => Promise
     const at = iso();
     o.share = { token: randomBytes(24).toString("base64url"), createdAt: at };
     o.updatedAt = at;
-    const saved = await stores.orders.put(o);   // a stale etag is a ConflictError: handle() answers 409
+    const saved = await stores.orders.put(o); // a stale etag is a ConflictError: handle() answers 409
     await stores.audit.add({ at, action: "share.create", orderId: id, userHash: userHashOf(who.userId) });
     return jsonResponse(200, { url: `/?share=${saved.share!.token}`, createdAt: saved.share!.createdAt });
   }
@@ -670,7 +785,17 @@ export function createCoreHandler(deps: CoreDeps): (req: CoreRequest) => Promise
 
   // ------------------------------------------------------------ sign-in and origin
 
-  const authCtx: AuthContext = { stores, env, now, iso, jsonBody, email: deps.email, readPrincipal, userHash: userHashOf, reportError };
+  const authCtx: AuthContext = {
+    stores,
+    env,
+    now,
+    iso,
+    jsonBody,
+    email: deps.email,
+    readPrincipal,
+    userHash: userHashOf,
+    reportError,
+  };
 
   /**
    * True when a changing request (not GET/HEAD) carries an Origin header that differs from SITE_URL's origin.
@@ -712,7 +837,12 @@ export function createCoreHandler(deps: CoreDeps): (req: CoreRequest) => Promise
     if (seg.at(-1) === "") seg.pop();
     if (seg[0] === "admin") {
       if (!(await adminWho(who))) throw new HttpError(404, "not found");
-      return handleAdmin({ stores, env, iso, userHash: userHashOf, jsonBody, settingsNow, support: supportCtx }, req, who, seg.slice(1));
+      return handleAdmin(
+        { stores, env, iso, userHash: userHashOf, jsonBody, settingsNow, support: supportCtx },
+        req,
+        who,
+        seg.slice(1),
+      );
     }
     if (seg[0] === "support") return handleSupport(supportCtx, req, who, seg.slice(1));
     if (seg[0] !== "orders") throw new HttpError(404, "not found");
@@ -791,7 +921,12 @@ export function createCoreHandler(deps: CoreDeps): (req: CoreRequest) => Promise
       if (e instanceof HttpError) return errorResponse(e.status, e.message, e.problems);
       if (e instanceof ConflictError) return errorResponse(409, "the order changed at the same time; try again");
       // Never leak details (stack, keys, paths) to the caller; the trigger's onError logs the cause.
-      if (req.path === "/api/support" || req.path.startsWith("/api/support/") || req.path === "/api/admin/support" || req.path.startsWith("/api/admin/support/")) {
+      if (
+        req.path === "/api/support" ||
+        req.path.startsWith("/api/support/") ||
+        req.path === "/api/admin/support" ||
+        req.path.startsWith("/api/admin/support/")
+      ) {
         // Support stores hold message text: never pass the raw error, only its name.
         const safe = new Error("support route failed");
         if (e instanceof Error) safe.name = e.name;

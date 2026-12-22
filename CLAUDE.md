@@ -57,6 +57,10 @@ README.md for the book format and layout.
 - hanukkah.moedim.dev is frozen at the newest `hanukkah-v*` tag; publish fixes as `docs/hanukkah-site.md` says.
 - This is a public repo: never commit secrets or identifiers (keys, tokens, tenant/subscription/client ids, resource names, hostnames, personal emails or paths). `npm run check:identifiers` runs in `test:all` and CI; run it before pushing.
 - Public-repo cutover (one-time, owner only, dry run unless `--apply`): `scripts/repo/cutover.sh`; runbook `docs/public-repo/cutover.md`, variable and secret names `docs/public-repo/tf-variables.md`.
+- Architecture: `design/adr/0001-architecture.md` (thin Functions triggers around an SDK-free core with ports; the API
+  shares only `src/create/api-types.ts` with the UI). `npm run check:arch` (dependency-cruiser, in `test:all`) and `npm run check:api` (adds the API build and test types; pre-push and CI) enforce it;
+  change the ADR before adding an import it forbids. Design gates: `software-design` skill (`npm run gate`; Biome,
+  knip, layout in `design/layout.txt`, ratchet in `design/baseline/`, which only the owner re-records).
 
 ## Orchestration
 Feature work runs through the orchestrator/worker/evaluator system — see

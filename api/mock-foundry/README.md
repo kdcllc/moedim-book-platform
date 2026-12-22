@@ -12,12 +12,12 @@ It logs one line per call (method, route, status), never a body, a header or a k
 
 ## Routes
 
-| Call | Route |
-|------|-------|
-| Claude messages | `POST /v1/messages` |
-| Image generation, "deployments" style (character sheets in described mode) | `POST /openai/deployments/<deployment>/images/generations?api-version=<v>`, for example `/openai/deployments/gpt-image-2.5-sunburst/images/generations` |
-| Image edit, "v1" style (sheets in reference mode, page pictures, coloring pages) | `POST /openai/v1/images/edits` |
-| Also answered | `POST /openai/deployments/<deployment>/images/edits`, `POST /openai/v1/images/generations` |
+| Call                                                                             | Route                                                                                                                                                   |
+| -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Claude messages                                                                  | `POST /v1/messages`                                                                                                                                     |
+| Image generation, "deployments" style (character sheets in described mode)       | `POST /openai/deployments/<deployment>/images/generations?api-version=<v>`, for example `/openai/deployments/gpt-image-2.5-sunburst/images/generations` |
+| Image edit, "v1" style (sheets in reference mode, page pictures, coloring pages) | `POST /openai/v1/images/edits`                                                                                                                          |
+| Also answered                                                                    | `POST /openai/deployments/<deployment>/images/edits`, `POST /openai/v1/images/generations`                                                              |
 
 The paths are the ones `imageUrl` in `scripts/family/lib.mjs` builds. Check by hand:
 
@@ -44,14 +44,14 @@ Both print `200`.
 Set these in the process environment (not only in `.env`: a value already in the environment wins over `.env`, and an
 empty value counts as set). Values:
 
-| Setting | Value |
-|---------|-------|
-| `ANTHROPIC_FOUNDRY_BASE_URL` | `http://127.0.0.1:7199` |
-| `ANTHROPIC_FOUNDRY_API_KEY` | `mock-key` |
-| `AZURE_IMAGE_ENDPOINT` | `http://127.0.0.1:7199` |
-| `AZURE_IMAGE_API_KEY` | `mock-key` |
-| `AZURE_AUTH` | `api-key` |
-| `REQUESTS_PER_MINUTE` | `600` (as in `api/local.settings.example.json`; any high value; the pipeline paces calls to this many a minute; the default is 10) |
+| Setting                      | Value                                                                                                                              |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `ANTHROPIC_FOUNDRY_BASE_URL` | `http://127.0.0.1:7199`                                                                                                            |
+| `ANTHROPIC_FOUNDRY_API_KEY`  | `mock-key`                                                                                                                         |
+| `AZURE_IMAGE_ENDPOINT`       | `http://127.0.0.1:7199`                                                                                                            |
+| `AZURE_IMAGE_API_KEY`        | `mock-key`                                                                                                                         |
+| `AZURE_AUTH`                 | `api-key`                                                                                                                          |
+| `REQUESTS_PER_MINUTE`        | `600` (as in `api/local.settings.example.json`; any high value; the pipeline paces calls to this many a minute; the default is 10) |
 
 `AZURE_CHAT_DEPLOYMENT`, `AZURE_IMAGE_DEPLOYMENT` and `AZURE_IMAGE_API_VERSION` may be left unset or empty (`""` works: the
 pipeline's `loadConfig` uses `||` and falls back to its defaults), as in `api/local.settings.example.json`, or set to any name.

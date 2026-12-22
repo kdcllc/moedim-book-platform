@@ -2,12 +2,23 @@
 // Everything happens in a temporary repo root; synthetic people only.
 import { spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync, cpSync } from "node:fs";
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { chromium } from "@playwright/test";
 import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { chromium } from "@playwright/test";
 
 const REPO = process.cwd();
 const REAL_PUBLIC = join(REPO, "public");
@@ -40,7 +51,8 @@ const FAMILY = {
 
 let chromiumOk = false;
 let skipReason = "";
-const popplerOk = spawnSync("pdfinfo", ["-v"]).error === undefined && spawnSync("pdftotext", ["-v"]).error === undefined;
+const popplerOk =
+  spawnSync("pdfinfo", ["-v"]).error === undefined && spawnSync("pdftotext", ["-v"]).error === undefined;
 const tmp: string[] = [];
 
 let root = "";
@@ -49,7 +61,7 @@ let foundation: any;
 let orderBook: any;
 let claudeCalls = 0;
 let fetchCalls = 0;
-let returned = new Map<string, number>();   // sha256 of every picture the image mock returned -> times returned
+const returned = new Map<string, number>(); // sha256 of every picture the image mock returned -> times returned
 let imageN = 0;
 let noise: Buffer;
 let firstRun: any;
@@ -61,8 +73,13 @@ let mastersAfter: Record<string, string> = {};
 const sha = (b: Buffer) => createHash("sha256").update(b).digest("hex");
 const work = () => join(root, "orders-work", ID);
 const orderDir = () => join(root, "public", "orders", ID);
-const list = (dir: string) => (existsSync(dir) ? readdirSync(dir).filter(f => !f.startsWith(".")).sort() : []);
-const hashes = (dir: string) => Object.fromEntries(list(dir).map(f => [f, sha(readFileSync(join(dir, f)))]));
+const list = (dir: string) =>
+  existsSync(dir)
+    ? readdirSync(dir)
+        .filter((f) => !f.startsWith("."))
+        .sort()
+    : [];
+const hashes = (dir: string) => Object.fromEntries(list(dir).map((f) => [f, sha(readFileSync(join(dir, f)))]));
 const pdfFile = () => join(work(), "book.pdf");
 
 /** A picture larger than 400 KB (noise does not compress), different for every call. */
@@ -70,7 +87,9 @@ async function bigPicture(): Promise<Buffer> {
   const n = ++imageN;
   const raw = Buffer.from(noise);
   raw.writeUInt32LE(n, 0);
-  const buf = await sharp(raw, { raw: { width: 900, height: 900, channels: 3 } }).png({ compressionLevel: 1 }).toBuffer();
+  const buf = await sharp(raw, { raw: { width: 900, height: 900, channels: 3 } })
+    .png({ compressionLevel: 1 })
+    .toBuffer();
   returned.set(sha(buf), (returned.get(sha(buf)) ?? 0) + 1);
   return buf;
 }
@@ -86,7 +105,11 @@ function makeFetch() {
 }
 
 function makeClient() {
-  const plan = fallbackPlan(FAMILY.people, personalizedPages(foundation).map((p: any) => p.number), pageBudgets(foundation));
+  const plan = fallbackPlan(
+    FAMILY.people,
+    personalizedPages(foundation).map((p: any) => p.number),
+    pageBudgets(foundation),
+  );
   return {
     apiKey: "claude-key-123456",
     messages: {
@@ -94,20 +117,49 @@ function makeClient() {
         claudeCalls++;
         const sys = String(req.system);
         let payload: any;
-        if (/check one picture that a family/i.test(sys)) payload = { usable: true, problems: [], ageGroupGuess: "adult" };
-        else if (/how one person looks/i.test(sys)) payload = { description: "A warm person with dark hair and brown eyes.", hair: "dark", eyes: "brown", skinTone: "olive", glasses: false, facialHair: "none", expression: "smile", apparentAgeGroup: "adult" };
-        else if (/plan which members/i.test(sys)) payload = { pages: Object.entries(plan).map(([number, members]) => ({ number: Number(number), members })) };
+        if (/check one picture that a family/i.test(sys))
+          payload = { usable: true, problems: [], ageGroupGuess: "adult" };
+        else if (/how one person looks/i.test(sys))
+          payload = {
+            description: "A warm person with dark hair and brown eyes.",
+            hair: "dark",
+            eyes: "brown",
+            skinTone: "olive",
+            glasses: false,
+            facialHair: "none",
+            expression: "smile",
+            apparentAgeGroup: "adult",
+          };
+        else if (/plan which members/i.test(sys))
+          payload = { pages: Object.entries(plan).map(([number, members]) => ({ number: Number(number), members })) };
         else if (/adapt one page/i.test(sys)) {
           const head = JSON.parse(String(req.messages[0].content).split("\n\nProblems")[0]!);
-          payload = { members: head.membersToShow, prompt: `${head.membersToShow.join(" and ")} share the moment by lamplight.`, alt: `alt ${head.page.number}` };
+          payload = {
+            members: head.membersToShow,
+            prompt: `${head.membersToShow.join(" and ")} share the moment by lamplight.`,
+            alt: `alt ${head.page.number}`,
+          };
         } else if (/count the branches of the Temple lampstand/i.test(sys)) {
           payload = { present: true, branches: 7 };
         } else {
           const head = JSON.parse(req.messages[0].content[0].text);
           const n = head.page.number;
-          payload = { pass: true, peopleCount: 2, likeness: Object.fromEntries(head.members.map((m: any) => [m.id, 4])), problems: [], mouseSpot: null, lampstand: [0, 9, 16, 17, 20].includes(n) ? { present: true, branches: 7 } : { present: false, branches: null } };
+          payload = {
+            pass: true,
+            peopleCount: 2,
+            likeness: Object.fromEntries(head.members.map((m: any) => [m.id, 4])),
+            problems: [],
+            mouseSpot: null,
+            lampstand: [0, 9, 16, 17, 20].includes(n)
+              ? { present: true, branches: 7 }
+              : { present: false, branches: null },
+          };
         }
-        return { stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify(payload) }], usage: { input_tokens: 100, output_tokens: 50 } };
+        return {
+          stop_reason: "end_turn",
+          content: [{ type: "text", text: JSON.stringify(payload) }],
+          usage: { input_tokens: 100, output_tokens: 50 },
+        };
       },
     },
   };
@@ -116,19 +168,39 @@ function makeClient() {
 function deps() {
   return {
     // buildPdf and readerCopies are the real modules (the defaults)
-    repoRoot: root, client: makeClient(), fetchImpl: makeFetch(), env: {},
+    repoRoot: root,
+    client: makeClient(),
+    fetchImpl: makeFetch(),
+    env: {},
     config: {
       claude: { apiKey: "claude-key-123456", resource: "r", deployment: "claude-test" },
-      image: { apiKey: "image-key-123456", endpoint: "https://img.example.test", deployment: "img-dep", apiVersion: "2024-02-01", auth: "bearer" },
-      spendCapUsd: 100, outDir: root, rpm: 600,
+      image: {
+        apiKey: "image-key-123456",
+        endpoint: "https://img.example.test",
+        deployment: "img-dep",
+        apiVersion: "2024-02-01",
+        auth: "bearer",
+      },
+      spendCapUsd: 100,
+      outDir: root,
+      rpm: 600,
     },
-    pacer: { wait: async () => {} }, sleep: async () => {}, log: () => {}, err: () => {},
+    pacer: { wait: async () => {} },
+    sleep: async () => {},
+    log: () => {},
+    err: () => {},
     now: () => Date.UTC(2026, 10, 29, 12),
   };
 }
 
 beforeAll(async () => {
-  try { const b = await chromium.launch(); await b.close(); chromiumOk = true; } catch (e: any) { skipReason = `Chromium cannot launch: ${e.message}`; }
+  try {
+    const b = await chromium.launch();
+    await b.close();
+    chromiumOk = true;
+  } catch (e: any) {
+    skipReason = `Chromium cannot launch: ${e.message}`;
+  }
   if (!chromiumOk) return;
 
   root = mkdtempSync(join(tmpdir(), "family-book-pdf-"));
@@ -147,20 +219,33 @@ beforeAll(async () => {
   writeFileSync(join(folder, "family.json"), JSON.stringify(FAMILY));
   for (const p of FAMILY.people) {
     mkdirSync(join(folder, "photos", p.id), { recursive: true });
-    writeFileSync(join(folder, "photos", p.id, "one.png"), Buffer.concat([Buffer.from(PNG_B64, "base64"), Buffer.from(`PHOTO-${p.id}`)]));
+    writeFileSync(
+      join(folder, "photos", p.id, "one.png"),
+      Buffer.concat([Buffer.from(PNG_B64, "base64"), Buffer.from(`PHOTO-${p.id}`)]),
+    );
   }
 
   firstRun = await runFamilyBook({ folder, orderId: ID }, deps());
-  if (existsSync(join(orderDir(), "book.json"))) orderBook = JSON.parse(readFileSync(join(orderDir(), "book.json"), "utf8"));
-  mastersBefore = { ...Object.fromEntries(Object.entries(hashes(join(work(), "images"))).map(([k, v]) => [`images/${k}`, v])), ...Object.fromEntries(Object.entries(hashes(join(work(), "coloring"))).map(([k, v]) => [`coloring/${k}`, v])) };
+  if (existsSync(join(orderDir(), "book.json")))
+    orderBook = JSON.parse(readFileSync(join(orderDir(), "book.json"), "utf8"));
+  mastersBefore = {
+    ...Object.fromEntries(Object.entries(hashes(join(work(), "images"))).map(([k, v]) => [`images/${k}`, v])),
+    ...Object.fromEntries(Object.entries(hashes(join(work(), "coloring"))).map(([k, v]) => [`coloring/${k}`, v])),
+  };
 
-  claudeCalls = 0; fetchCalls = 0;
+  claudeCalls = 0;
+  fetchCalls = 0;
   secondRun = await runFamilyBook({ folder, orderId: ID }, deps());
   secondCalls = { claude: claudeCalls, fetch: fetchCalls };
-  mastersAfter = { ...Object.fromEntries(Object.entries(hashes(join(work(), "images"))).map(([k, v]) => [`images/${k}`, v])), ...Object.fromEntries(Object.entries(hashes(join(work(), "coloring"))).map(([k, v]) => [`coloring/${k}`, v])) };
+  mastersAfter = {
+    ...Object.fromEntries(Object.entries(hashes(join(work(), "images"))).map(([k, v]) => [`images/${k}`, v])),
+    ...Object.fromEntries(Object.entries(hashes(join(work(), "coloring"))).map(([k, v]) => [`coloring/${k}`, v])),
+  };
 }, T);
 
-afterAll(() => { for (const d of tmp) rmSync(d, { recursive: true, force: true }); });
+afterAll(() => {
+  for (const d of tmp) rmSync(d, { recursive: true, force: true });
+});
 
 const guard = (ctx: any, needPoppler = false) => {
   if (!chromiumOk) return ctx.skip(skipReason);
@@ -168,16 +253,20 @@ const guard = (ctx: any, needPoppler = false) => {
 };
 
 describe("family-book through the PDF (mocked AI, real reader copies, validator and Chromium)", () => {
-  it("finishes the run with a valid book", ctx => {
-    guard(ctx);
-    expect(firstRun.exitCode, firstRun.summary).toBe(0);
-    expect(firstRun.summary).toContain("Validation: OK");
-    expect(firstRun.summary).toMatch(/PDF: orders-work\/levi-pdf\/book\.pdf \(\d+ pages/);
-    expect(orderBook.personalization.titleLine).toBe(TITLE_LINE);
-    expect(orderBook.personalization.dedication).toBe(DEDICATION);
-  }, T);
+  it(
+    "finishes the run with a valid book",
+    (ctx) => {
+      guard(ctx);
+      expect(firstRun.exitCode, firstRun.summary).toBe(0);
+      expect(firstRun.summary).toContain("Validation: OK");
+      expect(firstRun.summary).toMatch(/PDF: orders-work\/levi-pdf\/book\.pdf \(\d+ pages/);
+      expect(orderBook.personalization.titleLine).toBe(TITLE_LINE);
+      expect(orderBook.personalization.dedication).toBe(DEDICATION);
+    },
+    T,
+  );
 
-  it("R1(a): every order picture and coloring page the book references exists and fits 400 KB", ctx => {
+  it("R1(a): every order picture and coloring page the book references exists and fits 400 KB", (ctx) => {
     guard(ctx);
     const mine = orderBook.pages.filter((p: any) => String(p.image.file).startsWith(`orders/${ID}/`));
     expect(mine.length).toBeGreaterThan(0);
@@ -186,7 +275,7 @@ describe("family-book through the PDF (mocked AI, real reader copies, validator 
       files.push(p.image.file);
       if (p.coloring?.file && String(p.coloring.file).startsWith(`orders/${ID}/`)) files.push(p.coloring.file);
     }
-    expect(files.some(f => f.includes("/coloring/"))).toBe(true);
+    expect(files.some((f) => f.includes("/coloring/"))).toBe(true);
     for (const f of files) {
       const file = join(root, "public", f);
       expect(existsSync(file), f).toBe(true);
@@ -197,11 +286,11 @@ describe("family-book through the PDF (mocked AI, real reader copies, validator 
     expect(statSync(master).size).toBeGreaterThan(LIMIT);
   });
 
-  it("R1(b): masters are in orders-work/<id>/images|coloring and are the files the image mock returned", ctx => {
+  it("R1(b): masters are in orders-work/<id>/images|coloring and are the files the image mock returned", (ctx) => {
     guard(ctx);
     const keys = Object.keys(mastersBefore);
-    expect(keys.filter(k => k.startsWith("images/")).length).toBeGreaterThanOrEqual(11);
-    expect(keys.filter(k => k.startsWith("coloring/")).length).toBeGreaterThan(0);
+    expect(keys.filter((k) => k.startsWith("images/")).length).toBeGreaterThanOrEqual(11);
+    expect(keys.filter((k) => k.startsWith("coloring/")).length).toBeGreaterThan(0);
     for (const k of keys) {
       const dir = k.startsWith("images/") ? "images" : "coloring";
       const file = join(work(), dir, k.slice(dir.length + 1));
@@ -209,10 +298,11 @@ describe("family-book through the PDF (mocked AI, real reader copies, validator 
       expect(statSync(file).size, k).toBeGreaterThan(LIMIT);
     }
     // the public folders hold reader copies, not the masters
-    for (const f of list(join(orderDir(), "images"))) expect(returned.has(sha(readFileSync(join(orderDir(), "images", f))))).toBe(false);
+    for (const f of list(join(orderDir(), "images")))
+      expect(returned.has(sha(readFileSync(join(orderDir(), "images", f))))).toBe(false);
   });
 
-  it("R1(c): book.pdf exists and has one PDF page per planned page (no poppler needed)", ctx => {
+  it("R1(c): book.pdf exists and has one PDF page per planned page (no poppler needed)", (ctx) => {
     guard(ctx);
     expect(existsSync(pdfFile())).toBe(true);
     // count page objects without poppler: "/Type /Page" not followed by "s" (that would be /Pages)
@@ -222,17 +312,19 @@ describe("family-book through the PDF (mocked AI, real reader copies, validator 
     expect(firstRun.summary).toContain(`(${pageObjects} pages`);
   });
 
-  it("R1(c): book.pdf passes check-pdf", ctx => {
+  it("R1(c): book.pdf passes check-pdf", (ctx) => {
     guard(ctx, true);
     expect(existsSync(pdfFile())).toBe(true);
     const info = spawnSync("pdfinfo", [pdfFile()], { encoding: "utf8" });
     expect(info.status).toBe(0);
     expect(Number(/^Pages:\s+(\d+)/m.exec(info.stdout)?.[1])).toBe(planPages(orderBook).length);
-    const check = spawnSync(process.execPath, [join(REPO, "scripts/pdf/check-pdf.mjs"), pdfFile()], { encoding: "utf8" });
+    const check = spawnSync(process.execPath, [join(REPO, "scripts/pdf/check-pdf.mjs"), pdfFile()], {
+      encoding: "utf8",
+    });
     expect(check.status, check.stdout + check.stderr).toBe(0);
   });
 
-  it("R1(d): the PDF text carries the family's title line and dedication", ctx => {
+  it("R1(d): the PDF text carries the family's title line and dedication", (ctx) => {
     guard(ctx, true);
     const r = spawnSync("pdftotext", ["-layout", pdfFile(), "-"], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
     expect(r.status).toBe(0);
@@ -241,7 +333,7 @@ describe("family-book through the PDF (mocked AI, real reader copies, validator 
     expect(text).toContain(DEDICATION);
   });
 
-  it("R1(e): a second run makes no AI call and leaves the masters byte-identical", ctx => {
+  it("R1(e): a second run makes no AI call and leaves the masters byte-identical", (ctx) => {
     guard(ctx);
     expect(Object.keys(mastersBefore).length).toBeGreaterThan(0);
     expect(secondRun.exitCode, secondRun.summary).toBe(0);
@@ -249,7 +341,7 @@ describe("family-book through the PDF (mocked AI, real reader copies, validator 
     expect(mastersAfter).toEqual(mastersBefore);
   });
 
-  it("never writes a PDF or print folder under public/orders", ctx => {
+  it("never writes a PDF or print folder under public/orders", (ctx) => {
     guard(ctx);
     expect(list(orderDir())).toEqual(["book.json", "coloring", "images"]);
     expect(existsSync(join(root, "pdf"))).toBe(false);

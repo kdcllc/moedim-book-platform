@@ -13,7 +13,9 @@ function serviceWorkerVersion(): Plugin {
   return {
     name: "service-worker-version",
     apply: "build",
-    configResolved(config) { outDir = resolve(config.root, config.build.outDir); },
+    configResolved(config) {
+      outDir = resolve(config.root, config.build.outDir);
+    },
     closeBundle() {
       const file = join(outDir, "sw.js");
       const text = readFileSync(file, "utf8");
@@ -39,7 +41,17 @@ export default defineConfig({
     assetsInlineLimit: 0,
     // VITE_CREATE=1 (the dev site only) also builds the family-book wizard page.
     ...(process.env.VITE_CREATE === "1"
-      ? { rollupOptions: { input: { main: "index.html", create: "create.html", signedOut: "signed-out.html", signIn: "sign-in.html", admin: "admin.html" } } }
+      ? {
+          rollupOptions: {
+            input: {
+              main: "index.html",
+              create: "create.html",
+              signedOut: "signed-out.html",
+              signIn: "sign-in.html",
+              admin: "admin.html",
+            },
+          },
+        }
       : {}),
   },
   server: {

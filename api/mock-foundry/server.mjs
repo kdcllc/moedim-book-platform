@@ -10,8 +10,8 @@
 // Answers are made to satisfy each stage's schema (photo check, description, member plan, scene, quality check) and
 // every image is a small valid PNG. One log line per call: route and status, never a body or a header.
 import http from "node:http";
-import zlib from "node:zlib";
 import { fileURLToPath } from "node:url";
+import zlib from "node:zlib";
 
 const HOST = "127.0.0.1";
 
@@ -58,8 +58,8 @@ export function makePng(w, h, seed = 0) {
   const ihdr = Buffer.alloc(13);
   ihdr.writeUInt32BE(w, 0);
   ihdr.writeUInt32BE(h, 4);
-  ihdr[8] = 8;   // bit depth
-  ihdr[9] = 2;   // RGB
+  ihdr[8] = 8; // bit depth
+  ihdr[9] = 2; // RGB
   return Buffer.concat([
     Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
     chunk("IHDR", ihdr),
@@ -71,11 +71,14 @@ export function makePng(w, h, seed = 0) {
 // ---------------------------------------------------------------- Claude answers
 
 /** The schema's required list, wherever the stage put it (output_config.format.schema). */
-const schemaOf = body => body?.output_config?.format?.schema ?? {};
+const schemaOf = (body) => body?.output_config?.format?.schema ?? {};
 
 function textOf(content) {
   if (typeof content === "string") return content;
-  return (Array.isArray(content) ? content : []).filter(b => b?.type === "text").map(b => b.text).join("\n");
+  return (Array.isArray(content) ? content : [])
+    .filter((b) => b?.type === "text")
+    .map((b) => b.text)
+    .join("\n");
 }
 
 /** The JSON object a stage puts at the head of its request text (plan and scene requests). */
@@ -84,7 +87,11 @@ function headJson(text) {
   if (start < 0) return null;
   for (let end = text.length; end > start; end = text.lastIndexOf("}", end - 1) + 1) {
     if (end <= start) break;
-    try { return JSON.parse(text.slice(start, end)); } catch { /* try a shorter head */ }
+    try {
+      return JSON.parse(text.slice(start, end));
+    } catch {
+      /* try a shorter head */
+    }
   }
   return null;
 }
@@ -92,21 +99,21 @@ function headJson(text) {
 const AGES = ["child-2-5", "child-6-9", "child-10-13", "teen", "adult", "older-adult"];
 
 function ageFrom(text) {
-  return AGES.find(a => new RegExp(`\\b${a}\\b`).test(text)) ?? "adult";
+  return AGES.find((a) => new RegExp(`\\b${a}\\b`).test(text)) ?? "adult";
 }
 
 /** A plan that satisfies checkPlan: every child on every page, adults taking turns up to each page's budget. */
 function planAnswer(head) {
   const people = head?.people ?? [];
-  const isKid = p => p.ageGroup?.startsWith("child-") || p.ageGroup === "teen";
-  const kids = people.filter(isKid).map(p => p.id);
-  const adults = people.filter(p => !isKid(p)).map(p => p.id);
+  const isKid = (p) => p.ageGroup?.startsWith("child-") || p.ageGroup === "teen";
+  const kids = people.filter(isKid).map((p) => p.id);
+  const adults = people.filter((p) => !isKid(p)).map((p) => p.id);
   let at = 0;
-  const pages = (head?.pages ?? []).map(pg => {
+  const pages = (head?.pages ?? []).map((pg) => {
     const room = Math.max(0, Math.min(pg.memberBudget ?? people.length, people.length) - kids.length);
     const chosen = [...kids];
-    for (let i = 0; i < room && adults.length; i++) chosen.push(adults[(at++) % adults.length]);
-    if (!chosen.length && adults.length) chosen.push(adults[(at++) % adults.length]);
+    for (let i = 0; i < room && adults.length; i++) chosen.push(adults[at++ % adults.length]);
+    if (!chosen.length && adults.length) chosen.push(adults[at++ % adults.length]);
     return { number: pg.number, members: chosen };
   });
   return { pages };
@@ -116,7 +123,11 @@ function sceneAnswer(head) {
   const members = head?.membersToShow ?? [];
   const page = head?.page ?? {};
   // The book's own scene text for the page already passes the page's word rules (those words are allowed to stay).
-  return { members, prompt: String(page.scene ?? "A warm family scene."), alt: `${page.title ?? "A page of the book"}, with the family.` };
+  return {
+    members,
+    prompt: String(page.scene ?? "A warm family scene."),
+    alt: `${page.title ?? "A page of the book"}, with the family.`,
+  };
 }
 
 /** The JSON a stage's schema asks for; the stage is recognised by its required keys. */
@@ -125,17 +136,31 @@ export function claudeAnswer(body) {
   const required = schema.required ?? [];
   const msg = (body?.messages ?? [])[0]?.content;
   const text = textOf(msg);
-  const has = k => required.includes(k);
+  const has = (k) => required.includes(k);
   if (has("usable")) return { usable: true, problems: [], ageGroupGuess: ageFrom(text) };
   if (has("hair")) {
     return {
-      description: "A friendly person with warm brown eyes and a kind smile, dark hair, wearing simple everyday clothes.",
-      hair: "dark", eyes: "brown", skinTone: "medium", glasses: false, facialHair: "none", expression: "smiling", apparentAgeGroup: ageFrom(text),
+      description:
+        "A friendly person with warm brown eyes and a kind smile, dark hair, wearing simple everyday clothes.",
+      hair: "dark",
+      eyes: "brown",
+      skinTone: "medium",
+      glasses: false,
+      facialHair: "none",
+      expression: "smiling",
+      apparentAgeGroup: ageFrom(text),
     };
   }
   if (has("peopleCount")) {
     const ids = Object.keys(schema.properties?.likeness?.properties ?? {});
-    return { pass: true, peopleCount: ids.length, likeness: Object.fromEntries(ids.map(id => [id, 5])), problems: [], mouseSpot: "near the bottom left corner", lampstand: { present: true, branches: 7 } };
+    return {
+      pass: true,
+      peopleCount: ids.length,
+      likeness: Object.fromEntries(ids.map((id) => [id, 5])),
+      problems: [],
+      mouseSpot: "near the bottom left corner",
+      lampstand: { present: true, branches: 7 },
+    };
   }
   if (has("present") && has("branches")) return { present: true, branches: 7 };
   if (has("alt") && has("members")) return sceneAnswer(headJson(text));
@@ -154,7 +179,10 @@ function claudeResponse(body) {
     content: [{ type: "text", text: answer }],
     stop_reason: "end_turn",
     stop_sequence: null,
-    usage: { input_tokens: Math.max(100, Math.ceil(inputChars / 4)), output_tokens: Math.max(20, Math.ceil(answer.length / 4)) },
+    usage: {
+      input_tokens: Math.max(100, Math.ceil(inputChars / 4)),
+      output_tokens: Math.max(20, Math.ceil(answer.length / 4)),
+    },
   };
 }
 
@@ -164,7 +192,11 @@ function claudeResponse(body) {
 function imageSize(raw, contentType) {
   let size = "1024x1536";
   if (/json/i.test(contentType)) {
-    try { size = JSON.parse(raw.toString("utf8")).size ?? size; } catch { /* default */ }
+    try {
+      size = JSON.parse(raw.toString("utf8")).size ?? size;
+    } catch {
+      /* default */
+    }
   } else {
     const m = raw.toString("latin1").match(/name="size"\r\n\r\n(\d+x\d+)/);
     if (m) size = m[1];
@@ -179,10 +211,10 @@ let imageCount = 0;
 
 const IMAGE_ROUTE = /^\/openai\/(?:deployments\/[^/]+|v1)\/images\/(generations|edits)$/;
 
-export function createMockServer({ log = line => console.log(line) } = {}) {
+export function createMockServer({ log = (line) => console.log(line) } = {}) {
   return http.createServer((req, res) => {
     const chunks = [];
-    req.on("data", c => chunks.push(c));
+    req.on("data", (c) => chunks.push(c));
     req.on("end", () => {
       const raw = Buffer.concat(chunks);
       const route = (req.url ?? "").split("?")[0];
@@ -195,7 +227,11 @@ export function createMockServer({ log = line => console.log(line) } = {}) {
       if (req.method !== "POST") return send(405, { error: { message: "POST only" } });
       if (route === "/v1/messages") {
         let body;
-        try { body = JSON.parse(raw.toString("utf8")); } catch { return send(400, { type: "error", error: { type: "invalid_request_error", message: "bad JSON" } }); }
+        try {
+          body = JSON.parse(raw.toString("utf8"));
+        } catch {
+          return send(400, { type: "error", error: { type: "invalid_request_error", message: "bad JSON" } });
+        }
         return send(200, claudeResponse(body));
       }
       const m = IMAGE_ROUTE.exec(route);

@@ -1,0 +1,7 @@
+pre-push:
+  commands:
+    software-design:
+      run: g=".agents/skills/software-design/scripts/gate"; [ -f "$g" ] || exit 0; exec scripts/repo/with-node.sh "$g" --scope full --harness git
+    api-design:
+      # The gate checks src/ only; this covers the hosted API (import rules, types). See design/adr/0001-architecture.md.
+      run: exec scripts/repo/with-node.sh npm run -s check:api

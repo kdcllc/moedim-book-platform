@@ -3,10 +3,7 @@
     "name": "AZURE_CLIENT_ID",
     "kind": "secret",
     "scope": "env",
-    "environments": [
-      "dev",
-      "dev-plan"
-    ],
+    "environments": ["dev", "dev-plan"],
     "required": true,
     "consumers": [
       ".github/workflows/deploy-dev.yml",
@@ -21,10 +18,7 @@
     "name": "AZURE_TENANT_ID",
     "kind": "secret",
     "scope": "env",
-    "environments": [
-      "dev",
-      "dev-plan"
-    ],
+    "environments": ["dev", "dev-plan"],
     "required": true,
     "consumers": [
       ".github/workflows/deploy-dev.yml",
@@ -39,10 +33,7 @@
     "name": "AZURE_SUBSCRIPTION_ID",
     "kind": "secret",
     "scope": "env",
-    "environments": [
-      "dev",
-      "dev-plan"
-    ],
+    "environments": ["dev", "dev-plan"],
     "required": true,
     "consumers": [
       ".github/workflows/deploy-dev.yml",
@@ -57,30 +48,18 @@
     "name": "FOUNDRY_API_KEY",
     "kind": "secret",
     "scope": "env",
-    "environments": [
-      "dev",
-      "dev-plan"
-    ],
+    "environments": ["dev", "dev-plan"],
     "required": false,
-    "consumers": [
-      ".github/workflows/deploy-dev.yml",
-      ".github/workflows/terraform-dev-all.yaml"
-    ],
+    "consumers": [".github/workflows/deploy-dev.yml", ".github/workflows/terraform-dev-all.yaml"],
     "description": "API key of the Claude (Foundry) resource; written to Key Vault by the key-vault-secrets steps"
   },
   {
     "name": "AZURE_IMAGE_API_KEY",
     "kind": "secret",
     "scope": "env",
-    "environments": [
-      "dev",
-      "dev-plan"
-    ],
+    "environments": ["dev", "dev-plan"],
     "required": false,
-    "consumers": [
-      ".github/workflows/deploy-dev.yml",
-      ".github/workflows/terraform-dev-all.yaml"
-    ],
+    "consumers": [".github/workflows/deploy-dev.yml", ".github/workflows/terraform-dev-all.yaml"],
     "description": "API key of the image deployment; written to Key Vault by the key-vault-secrets steps"
   },
   {
@@ -88,9 +67,7 @@
     "kind": "secret",
     "scope": "repo",
     "required": true,
-    "consumers": [
-      ".github/workflows/azure-static-web-apps.yml"
-    ],
+    "consumers": [".github/workflows/azure-static-web-apps.yml"],
     "description": "Deployment token of the frozen Hanukkah Static Web App (no OIDC, no environment); used only by the copy of the workflow in the hanukkah-v* tags and fix branches"
   },
   {
@@ -98,10 +75,7 @@
     "kind": "variable",
     "scope": "repo",
     "required": true,
-    "consumers": [
-      ".github/workflows/tf-deploy-base.yaml",
-      ".github/workflows/tfstate-bootstrap.yaml"
-    ],
+    "consumers": [".github/workflows/tf-deploy-base.yaml", ".github/workflows/tfstate-bootstrap.yaml"],
     "description": "Resource group of the Terraform state storage"
   },
   {
@@ -133,10 +107,7 @@
     "kind": "variable",
     "scope": "repo",
     "required": false,
-    "consumers": [
-      ".github/workflows/tf-deploy-base.yaml",
-      ".github/workflows/tfstate-bootstrap.yaml"
-    ],
+    "consumers": [".github/workflows/tf-deploy-base.yaml", ".github/workflows/tfstate-bootstrap.yaml"],
     "description": "Blob container of the state (default tfstate)"
   },
   {
@@ -144,9 +115,7 @@
     "kind": "variable",
     "scope": "repo",
     "required": false,
-    "consumers": [
-      ".github/workflows/tfstate-bootstrap.yaml"
-    ],
+    "consumers": [".github/workflows/tfstate-bootstrap.yaml"],
     "description": "Azure region for the state storage (default eastus2)"
   },
   {
@@ -154,10 +123,7 @@
     "kind": "variable",
     "scope": "repo",
     "required": true,
-    "consumers": [
-      ".github/workflows/terraform-budgets.yaml",
-      ".github/workflows/terraform-dev-all.yaml"
-    ],
+    "consumers": [".github/workflows/terraform-budgets.yaml", ".github/workflows/terraform-dev-all.yaml"],
     "description": "Address that receives the budget alert mail"
   },
   {
@@ -225,9 +191,7 @@
     "kind": "variable",
     "scope": "repo",
     "required": true,
-    "consumers": [
-      ".github/workflows/tf-deploy-base.yaml"
-    ],
+    "consumers": [".github/workflows/tf-deploy-base.yaml"],
     "terraform_variable": "acs_resource_group",
     "stack": "communication",
     "description": "Resource group of the reused Communication Service and Email Service; empty fails plan"
@@ -237,9 +201,7 @@
     "kind": "variable",
     "scope": "repo",
     "required": true,
-    "consumers": [
-      ".github/workflows/tf-deploy-base.yaml"
-    ],
+    "consumers": [".github/workflows/tf-deploy-base.yaml"],
     "terraform_variable": "acs_name",
     "stack": "communication",
     "description": "Name of the reused Communication Service; empty fails plan"
@@ -249,9 +211,7 @@
     "kind": "variable",
     "scope": "repo",
     "required": true,
-    "consumers": [
-      ".github/workflows/tf-deploy-base.yaml"
-    ],
+    "consumers": [".github/workflows/tf-deploy-base.yaml"],
     "terraform_variable": "acs_host",
     "stack": "communication",
     "description": "Data-plane host name of the Communication Service; empty fails plan"
@@ -261,9 +221,7 @@
     "kind": "variable",
     "scope": "repo",
     "required": true,
-    "consumers": [
-      ".github/workflows/tf-deploy-base.yaml"
-    ],
+    "consumers": [".github/workflows/tf-deploy-base.yaml"],
     "terraform_variable": "email_service_name",
     "stack": "communication",
     "description": "Name of the reused Email Communication Service; empty fails plan"
@@ -273,9 +231,7 @@
     "kind": "variable",
     "scope": "repo",
     "required": true,
-    "consumers": [
-      ".github/workflows/tf-deploy-base.yaml"
-    ],
+    "consumers": [".github/workflows/tf-deploy-base.yaml"],
     "terraform_variable": "acs_endpoint",
     "stack": "container-apps",
     "description": "Communication Service endpoint (https:// plus the host above); empty fails plan"
@@ -285,9 +241,7 @@
     "kind": "variable",
     "scope": "repo",
     "required": false,
-    "consumers": [
-      ".github/workflows/tf-deploy-base.yaml"
-    ],
+    "consumers": [".github/workflows/tf-deploy-base.yaml"],
     "terraform_variable": "custom_domains",
     "stack": "static-web-apps",
     "description": "JSON list of custom host names for the dev site, e.g. [\"site.example.org\"]; unset = []"

@@ -1,5 +1,5 @@
 // The frozen Hanukkah site: nothing on main may publish it again. Read as text/JSON, no build, no network.
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
@@ -7,13 +7,13 @@ const ROOT = join(__dirname, "..", "..");
 const WORKFLOWS = join(ROOT, ".github", "workflows");
 const SECRET = "AZURE_STATIC_WEB_APPS_API_TOKEN";
 const text = (rel: string) => readFileSync(join(ROOT, rel), "utf8");
-const workflowFiles = readdirSync(WORKFLOWS).filter(f => /\.ya?ml$/.test(f));
+const workflowFiles = readdirSync(WORKFLOWS).filter((f) => /\.ya?ml$/.test(f));
 const swa = text(".github/workflows/azure-static-web-apps.yml");
 
 /** The names of the top-level jobs: two-space-indented keys under `jobs:`. */
 function jobNames(yaml: string): string[] {
   const after = yaml.split(/^jobs:\s*$/m)[1] ?? "";
-  return [...after.matchAll(/^ {2}([A-Za-z0-9_-]+):\s*$/gm)].map(m => m[1] as string);
+  return [...after.matchAll(/^ {2}([A-Za-z0-9_-]+):\s*$/gm)].map((m) => m[1] as string);
 }
 
 describe("azure-static-web-apps.yml, kept for the fix route", () => {
@@ -36,7 +36,7 @@ describe("no workflow on main can publish the site", () => {
     expect(workflowFiles).toContain("azure-static-web-apps.yml");
   });
   it("no workflow mentions AZURE_STATIC_WEB_APPS_API_TOKEN", () => {
-    const readers = workflowFiles.filter(f => readFileSync(join(WORKFLOWS, f), "utf8").includes(SECRET));
+    const readers = workflowFiles.filter((f) => readFileSync(join(WORKFLOWS, f), "utf8").includes(SECRET));
     expect(readers).toEqual([]);
   });
 });
@@ -45,7 +45,7 @@ describe("the secret stays registered", () => {
   it("variable-scopes.json still lists it as required", () => {
     const scopes = JSON.parse(text("scripts/repo/variable-scopes.json"));
     const all: Array<{ name?: string; required?: boolean }> = scopes;
-    const entry = all.find(e => e && e.name === SECRET);
+    const entry = all.find((e) => e && e.name === SECRET);
     expect(entry, SECRET).toBeDefined();
     expect(entry?.required).toBe(true);
   });

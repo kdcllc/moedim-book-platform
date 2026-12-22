@@ -1,17 +1,25 @@
 // The sign-in routes: POST /api/auth/start, POST /api/auth/verify, GET /api/auth/me, POST /api/auth/logout.
 // Answers never say whether an account exists and never echo the email or the code. Nothing here logs.
 import { createHash } from "node:crypto";
-import { ConflictError, NotFoundError, type AccountRecord, type CoreRequest, type CoreResponse, type EmailSender, type Stores } from "../ports.js";
 import type { AuthMeView } from "../../../src/create/api-types.js";
+import { type PrincipalReader, signInReady } from "../core/auth.js";
+import { emptyResponse, HttpError, isObject, jsonResponse } from "../core/http.js";
 import { buildSignInEmail } from "../email/template.js";
-import { HttpError, emptyResponse, isObject, jsonResponse } from "../core/http.js";
-import { signInReady, type PrincipalReader } from "../core/auth.js";
 import {
-  GLOBAL_RATE_ID,
+  type AccountRecord,
+  ConflictError,
+  type CoreRequest,
+  type CoreResponse,
+  type EmailSender,
+  NotFoundError,
+  type Stores,
+} from "../ports.js";
+import {
   clientIpOf,
   codeIdOf,
   codeMatches,
   emailRateIdOf,
+  GLOBAL_RATE_ID,
   hashCode,
   ipRateIdOf,
   makeCode,
@@ -19,19 +27,19 @@ import {
   takeRate,
   verifyRateIdOf,
 } from "./codes.js";
-import { makeToken, readSessionCookie, sessionDaysOf, sessionIdOf, signInCookie, signOutCookie } from "./sessions.js";
 import {
   CODE_LENGTH,
   CODE_MAX_TRIES,
   CODE_TTL_MS,
   DEFAULT_MAX_SENDS_PER_HOUR,
+  type LoginCodeRecord,
   SEND_GAP_MS,
   SENDS_PER_EMAIL_PER_HOUR,
   SENDS_PER_IP_PER_HOUR,
-  VERIFIES_PER_IP_PER_HOUR,
-  type LoginCodeRecord,
   type SessionRecord,
+  VERIFIES_PER_IP_PER_HOUR,
 } from "./ports.js";
+import { makeToken, readSessionCookie, sessionDaysOf, sessionIdOf, signInCookie, signOutCookie } from "./sessions.js";
 
 type Env = Record<string, string | undefined>;
 
@@ -73,7 +81,8 @@ export function maxSendsOf(env: Env): number {
 }
 
 /** The deterministic id of a new person: "u-" + the first 32 hex of SHA-256(lower-cased email). */
-export const newUserIdOf = (email: string): string => `u-${createHash("sha256").update(email.toLowerCase()).digest("hex").slice(0, 32)}`;
+export const newUserIdOf = (email: string): string =>
+  `u-${createHash("sha256").update(email.toLowerCase()).digest("hex").slice(0, 32)}`;
 
 const isLoginCode = (r: unknown): r is LoginCodeRecord =>
   isObject(r) && typeof r.codeHash === "string" && typeof r.salt === "string" && typeof r.expiresAt === "string";
@@ -103,14 +112,25 @@ async function start(ctx: AuthContext, req: CoreRequest): Promise<CoreResponse> 
   const email = normalizeEmail(isObject(body) ? body.email : undefined);
   if (!email || !isObject(body)) throw new HttpError(400, BAD_EMAIL);
   // the honeypot: a filled field gets the normal answer, and nothing is stored or sent
-  if (body.website !== undefined && body.website !== null && body.website !== "") return jsonResponse(202, { ok: true });
+  if (body.website !== undefined && body.website !== null && body.website !== "")
+    return jsonResponse(202, { ok: true });
   if (!ctx.email) throw new HttpError(503, "sign-in email is not set up");
 
   const ip = clientIpOf(req, ctx.env);
   const tooMany = () => new HttpError(429, "too many sign-in codes; wait a little and try again");
-  if (!(await takeRate(codes, emailRateIdOf(email), { limit: SENDS_PER_EMAIL_PER_HOUR, windowMs: HOUR_MS, gapMs: SEND_GAP_MS }, ctx.now))) throw tooMany();
-  if (!(await takeRate(codes, ipRateIdOf(ip), { limit: SENDS_PER_IP_PER_HOUR, windowMs: HOUR_MS }, ctx.now))) throw tooMany();
-  if (!(await takeRate(codes, GLOBAL_RATE_ID, { limit: maxSendsOf(ctx.env), windowMs: HOUR_MS }, ctx.now))) throw tooMany();
+  if (
+    !(await takeRate(
+      codes,
+      emailRateIdOf(email),
+      { limit: SENDS_PER_EMAIL_PER_HOUR, windowMs: HOUR_MS, gapMs: SEND_GAP_MS },
+      ctx.now,
+    ))
+  )
+    throw tooMany();
+  if (!(await takeRate(codes, ipRateIdOf(ip), { limit: SENDS_PER_IP_PER_HOUR, windowMs: HOUR_MS }, ctx.now)))
+    throw tooMany();
+  if (!(await takeRate(codes, GLOBAL_RATE_ID, { limit: maxSendsOf(ctx.env), windowMs: HOUR_MS }, ctx.now)))
+    throw tooMany();
 
   // a new code replaces the old one: a get, then a put with its etag (a create when there is none)
   const code = makeCode();
@@ -219,11 +239,18 @@ async function signInAccount(ctx: AuthContext, email: string): Promise<string> {
     if (!cur) {
       const earlier = await ctx.stores.orders.listByOwner(userId);
       try {
-        await accounts.put({ id: userId, email, firstSeen: at, lastSeen: at, orderIds: earlier.map(o => o.id), capOverrideUsd: null });
+        await accounts.put({
+          id: userId,
+          email,
+          firstSeen: at,
+          lastSeen: at,
+          orderIds: earlier.map((o) => o.id),
+          capOverrideUsd: null,
+        });
         return userId;
       } catch (e) {
         if (!(e instanceof ConflictError)) throw e;
-        cur = await accounts.get(userId);   // made at the same time by another sign-in: re-read it
+        cur = await accounts.get(userId); // made at the same time by another sign-in: re-read it
         if (!cur) throw e;
       }
     }
@@ -232,7 +259,7 @@ async function signInAccount(ctx: AuthContext, email: string): Promise<string> {
       return userId;
     } catch (e) {
       if (!(e instanceof ConflictError || e instanceof NotFoundError)) throw e;
-      if (attempt >= 1) return userId;   // someone else just wrote the account; the sign-in still stands
+      if (attempt >= 1) return userId; // someone else just wrote the account; the sign-in still stands
     }
   }
 }
@@ -249,7 +276,8 @@ async function logout(ctx: AuthContext, req: CoreRequest): Promise<CoreResponse>
   if (req.body && req.body.length > 0) {
     const body = ctx.jsonBody(req, MAX_AUTH_BODY);
     if (!isObject(body)) throw new HttpError(400, "the body must be a JSON object");
-    if (body.everywhere !== undefined && typeof body.everywhere !== "boolean") throw new HttpError(400, "everywhere must be true or false");
+    if (body.everywhere !== undefined && typeof body.everywhere !== "boolean")
+      throw new HttpError(400, "everywhere must be true or false");
     everywhere = body.everywhere === true;
   }
   const sessions = ctx.stores.sessions!;

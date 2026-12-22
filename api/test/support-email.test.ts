@@ -4,7 +4,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { createFakeEmailSender } from "../src/email/fake.js";
 import type { EmailMessage, EmailSender } from "../src/email/ports.js";
 import { buildAdminNotice, buildCustomerNotice, siteUrlOf } from "../src/email/support.js";
-import { cleanTempRoots, makeHarness, type Harness } from "./helpers.js";
+import { cleanTempRoots, type Harness, makeHarness } from "./helpers.js";
 
 afterAll(cleanTempRoots);
 
@@ -13,16 +13,27 @@ const ADMIN2 = { who: "u-admin2", email: "admin2@example.com" };
 const DANA = { who: "u-dana", email: "dana@example.com" };
 type Who = { who: string; email: string | null };
 
-async function setup(env: Record<string, string | undefined> = {}, admins: string[] = [ADMIN2.email], email: EmailSender | undefined = createFakeEmailSender()) {
+async function setup(
+  env: Record<string, string | undefined> = {},
+  admins: string[] = [ADMIN2.email],
+  email: EmailSender | undefined = createFakeEmailSender(),
+) {
   const h = makeHarness({ env: { OWNER_EMAIL: OWNER.email, ...env }, email });
-  await h.stores.settings.put({ id: "global", userCapUsd: 20, orderCapUsd: 20, admins, updatedAt: "2026-12-01T00:00:00.000Z", updatedBy: null });
+  await h.stores.settings.put({
+    id: "global",
+    userCapUsd: 20,
+    orderCapUsd: 20,
+    admins,
+    updatedAt: "2026-12-01T00:00:00.000Z",
+    updatedBy: null,
+  });
   return { h, sent: (email as ReturnType<typeof createFakeEmailSender>).sent as EmailMessage[] };
 }
 const as = (h: Harness, w: Who, method: string, p: string, json?: unknown) =>
   h.call(method, p, { who: w.who, email: w.email, ...(json !== undefined ? { json } : {}) });
 const open = (h: Harness, w: Who = DANA, subject = "SUBJECT-SECRET-WORDS", body = "BODY-SECRET-WORDS") =>
   as(h, w, "POST", "/api/support/threads", { subject, body });
-const recipients = (sent: EmailMessage[]) => sent.map(m => m.to).sort();
+const recipients = (sent: EmailMessage[]) => sent.map((m) => m.to).sort();
 
 describe("notices to the admins", () => {
   it("a new thread emails the owner and each stored admin address, once each, with the fixed subject", async () => {
@@ -63,7 +74,7 @@ describe("notices to the admins", () => {
   it("an address in both OWNER_EMAIL and the list (any case) is told once", async () => {
     const { h, sent } = await setup({ OWNER_EMAIL: "Owner@Example.com" }, ["owner@example.com", ADMIN2.email]);
     await open(h);
-    expect(sent.map(m => m.to.toLowerCase()).sort()).toEqual([ADMIN2.email, OWNER.email]);
+    expect(sent.map((m) => m.to.toLowerCase()).sort()).toEqual([ADMIN2.email, OWNER.email]);
   });
 
   it("with no OWNER_EMAIL and an empty list nobody is told, and the request still succeeds", async () => {
@@ -129,8 +140,8 @@ describe("what a notice holds", () => {
     const { h, sent } = await setup({ SITE_URL: "https://site.example.test/" });
     const tid = (await open(h)).json.id;
     await as(h, OWNER, "POST", `/api/admin/support/${tid}/messages`, { body: "r" });
-    const admin = sent.filter(m => m.subject === "New support message");
-    const customer = sent.filter(m => m.subject === "You have a reply from support");
+    const admin = sent.filter((m) => m.subject === "New support message");
+    const customer = sent.filter((m) => m.subject === "You have a reply from support");
     expect(admin).toHaveLength(2);
     for (const m of admin) {
       expect(m.text).toContain(`Open the support inbox: https://site.example.test/admin.html#support/${tid}`);
@@ -199,8 +210,12 @@ describe("a sender that fails", () => {
     const created = await open(h);
     expect(created.status).toBe(201);
     const tid = created.json.id;
-    expect((await as(h, DANA, "POST", `/api/support/threads/${tid}/messages`, { body: "BODY-SECRET-WORDS" })).status).toBe(201);
-    expect((await as(h, OWNER, "POST", `/api/admin/support/${tid}/messages`, { body: "BODY-SECRET-WORDS" })).status).toBe(201);
+    expect(
+      (await as(h, DANA, "POST", `/api/support/threads/${tid}/messages`, { body: "BODY-SECRET-WORDS" })).status,
+    ).toBe(201);
+    expect(
+      (await as(h, OWNER, "POST", `/api/admin/support/${tid}/messages`, { body: "BODY-SECRET-WORDS" })).status,
+    ).toBe(201);
     // 2 admins on each of the two customer messages, 1 customer on the reply
     expect(h.errors).toHaveLength(5);
     for (const e of h.errors) {
@@ -208,7 +223,7 @@ describe("a sender that fails", () => {
       expect(JSON.stringify(e) + (e as Error).stack).not.toMatch(/SECRET|example\.com/);
     }
     const stored = await h.stores.support.get(tid);
-    expect(stored!.entries.map(x => x.kind)).toEqual(["customer", "customer", "reply"]);
+    expect(stored!.entries.map((x) => x.kind)).toEqual(["customer", "customer", "reply"]);
   });
 
   it("the other recipients are still tried after one fails", async () => {
@@ -230,11 +245,19 @@ describe("a sender that fails", () => {
     const h = makeHarness({
       env: { OWNER_EMAIL: OWNER.email },
       email: sender,
-      wrapStores: s => ({ ...s, settings: { ...s.settings, get: async () => { throw new Error("settings down"); } } }),
+      wrapStores: (s) => ({
+        ...s,
+        settings: {
+          ...s.settings,
+          get: async () => {
+            throw new Error("settings down");
+          },
+        },
+      }),
     });
     const r = await open(h);
     expect(r.status).toBe(201);
-    expect(sender.sent.map(m => m.to)).toEqual([OWNER.email]);
+    expect(sender.sent.map((m) => m.to)).toEqual([OWNER.email]);
     expect(h.errors.length).toBeGreaterThan(0);
   });
 });

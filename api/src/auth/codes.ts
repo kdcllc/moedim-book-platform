@@ -63,8 +63,8 @@ export function clientIpOf(req: CoreRequest, env: Env): string {
   if (env.AUTH_MODE === "dev") return req.remoteHost;
   const entries = (req.headers["x-forwarded-for"] ?? "")
     .split(",")
-    .map(s => bareAddress(s.trim()))
-    .filter(s => s !== "");
+    .map((s) => bareAddress(s.trim()))
+    .filter((s) => s !== "");
   if (entries.length === 0) return req.remoteHost;
   return entries[Math.max(0, entries.length - 1 - proxyHopsOf(env))];
 }
@@ -89,12 +89,12 @@ export async function takeRate(codes: CodeStore, id: string, rule: RateRule, now
     const t = now();
     const cur = await codes.get(id);
     const rec = isRate(cur) ? cur : null;
-    const hits = (rec?.hits ?? []).filter(h => {
+    const hits = (rec?.hits ?? []).filter((h) => {
       const at = Date.parse(h);
       return Number.isFinite(at) && t - at < rule.windowMs;
     });
     if (hits.length >= rule.limit) return false;
-    if (rule.gapMs !== undefined && hits.some(h => t - Date.parse(h) < rule.gapMs!)) return false;
+    if (rule.gapMs !== undefined && hits.some((h) => t - Date.parse(h) < rule.gapMs!)) return false;
     const next: RateRecord = {
       id,
       hits: [...hits, new Date(t).toISOString()],

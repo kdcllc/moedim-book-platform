@@ -11,7 +11,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } fr
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import AnthropicFoundry from "@anthropic-ai/foundry-sdk";
-import { RISKY_WORDS, loadDotEnv } from "../book-utils.mjs";
+import { loadDotEnv, RISKY_WORDS } from "../book-utils.mjs";
 import { mouseHint } from "./order.mjs";
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -49,14 +49,14 @@ export function loadConfig(env = process.env) {
 
 /** The message for a Claude call that has neither a Foundry resource nor a base URL, else null. */
 export function missingClaudeSetting(config) {
-  const set = v => Boolean(v) && !String(v).includes("<your-");   // a copied .env.example placeholder counts as unset
+  const set = (v) => Boolean(v) && !String(v).includes("<your-"); // a copied .env.example placeholder counts as unset
   if (set(config?.claude?.baseURL) || set(config?.claude?.resource)) return null;
   return "No Claude endpoint: ANTHROPIC_FOUNDRY_RESOURCE (the resource name, https://<resource>.services.ai.azure.com/anthropic/) or ANTHROPIC_FOUNDRY_BASE_URL is not set; put it in .env (see .env.example).";
 }
 
 /** The message for an image call without an endpoint, else null. */
 export function missingImageSetting(config) {
-  if (config?.image?.endpoint && !String(config.image.endpoint).includes("<your-")) return null;   // a copied placeholder counts as unset
+  if (config?.image?.endpoint && !String(config.image.endpoint).includes("<your-")) return null; // a copied placeholder counts as unset
   return "No image endpoint: AZURE_IMAGE_ENDPOINT is not set (https://<your-resource>.cognitiveservices.azure.com); put it in .env (see .env.example).";
 }
 
@@ -133,8 +133,11 @@ export function createLedger({ dir, capUsd, capSetting = "FAMILY_SPEND_CAP" }) {
   return {
     spent: () => state.spentUsd,
     reserve(estimateUsd) {
-      if (!(state.spentUsd + estimateUsd <= capUsd)) {   // fails closed on a NaN cap or estimate
-        throw new SpendCapError(`spend cap reached: $${state.spentUsd.toFixed(2)} spent + $${estimateUsd.toFixed(2)} estimated would pass the $${capUsd} cap (${capSetting})`);
+      if (!(state.spentUsd + estimateUsd <= capUsd)) {
+        // fails closed on a NaN cap or estimate
+        throw new SpendCapError(
+          `spend cap reached: $${state.spentUsd.toFixed(2)} spent + $${estimateUsd.toFixed(2)} estimated would pass the $${capUsd} cap (${capSetting})`,
+        );
       }
     },
     record(entry) {
@@ -162,13 +165,13 @@ export function createPacer(rpm, { now = Date.now, sleep = defaultSleep } = {}) 
   };
 }
 
-const defaultSleep = ms => new Promise(r => setTimeout(r, ms));
+const defaultSleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ---------------------------------------------------------------- prompts
 
 /** Throws (code RISKY_WORDS) if the text has a word image models refuse. */
 export function assertSafePrompt(text) {
-  const hit = RISKY_WORDS.filter(r => r.test(text)).map(r => r.source.replace(/\\b/g, ""));
+  const hit = RISKY_WORDS.filter((r) => r.test(text)).map((r) => r.source.replace(/\\b/g, ""));
   if (hit.length) {
     const e = new Error(`prompt has risky words: ${hit.join(", ")}`);
     e.code = "RISKY_WORDS";
@@ -195,10 +198,11 @@ export function loadPrompt(name) {
 export function buildScenePrompt(book, page, { style = "image", castOverrides = {}, scene = null } = {}) {
   const styleText = style === "coloring" ? book.coloringStyle : book.imageStyle;
   const cast = (page.image?.cast ?? [])
-    .map(id => (Object.hasOwn(castOverrides, id) ? castOverrides[id] : book.cast?.[id]))
+    .map((id) => (Object.hasOwn(castOverrides, id) ? castOverrides[id] : book.cast?.[id]))
     .filter(Boolean)
     .join("\n");
-  const sceneText = scene ?? (style === "coloring" ? (page.coloring?.prompt ?? page.image?.prompt) : page.image?.prompt);
+  const sceneText =
+    scene ?? (style === "coloring" ? (page.coloring?.prompt ?? page.image?.prompt) : page.image?.prompt);
   return `STYLE: ${styleText}\n\n${cast}\n\nSCENE: ${sceneText}`;
 }
 
@@ -210,9 +214,20 @@ export function buildScenePrompt(book, page, { style = "image", castOverrides = 
  */
 export function classifyImageError(status, bodyText = "") {
   const body = String(bodyText);
-  if (/content_policy_violation|content_filter|moderation_blocked|safety|ResponsibleAIPolicyViolation/i.test(body)) return "refused";
-  if ((status === 400 || status === 404) && /api[-_ ]?version|unsupported (api|operation)|operation .{0,60}(not supported|unsupported)/i.test(body)) return "api-version";
-  if (status === 400 && /input_fidelity|(unknown|unsupported|unrecognized|invalid|not supported)\b.{0,40}\b(parameter|field|argument)|\b(parameter|field|argument)\b.{0,40}(unknown|unsupported|unrecognized|not supported)/i.test(body)) return "unsupported";
+  if (/content_policy_violation|content_filter|moderation_blocked|safety|ResponsibleAIPolicyViolation/i.test(body))
+    return "refused";
+  if (
+    (status === 400 || status === 404) &&
+    /api[-_ ]?version|unsupported (api|operation)|operation .{0,60}(not supported|unsupported)/i.test(body)
+  )
+    return "api-version";
+  if (
+    status === 400 &&
+    /input_fidelity|(unknown|unsupported|unrecognized|invalid|not supported)\b.{0,40}\b(parameter|field|argument)|\b(parameter|field|argument)\b.{0,40}(unknown|unsupported|unrecognized|not supported)/i.test(
+      body,
+    )
+  )
+    return "unsupported";
   if (status === 404) return "not-found";
   if (status === 408 || status === 429 || (status >= 500 && status <= 599)) return "retryable";
   return "error";
@@ -230,7 +245,9 @@ export function imageUrl(image, op, style = "deployments") {
 }
 
 function authHeader(image) {
-  return image.auth === "api-key" ? { "api-key": image.apiKey ?? "" } : { Authorization: `Bearer ${image.apiKey ?? ""}` };
+  return image.auth === "api-key"
+    ? { "api-key": image.apiKey ?? "" }
+    : { Authorization: `Bearer ${image.apiKey ?? ""}` };
 }
 
 /** Replaces every occurrence of each key (8 characters or longer) in the text with [redacted]. */
@@ -247,55 +264,131 @@ export function configKeys(config) {
 
 const BACKOFF_MS = [2000, 4000, 8000];
 
-async function sendImage({ cfg, op, prompt, quality, size, style, inputImages, makeInit, ledger, pacer, fetchImpl, script, step, sleep, formShape }) {
+async function sendImage({
+  cfg,
+  op,
+  prompt,
+  quality,
+  size,
+  style,
+  inputImages,
+  makeInit,
+  ledger,
+  pacer,
+  fetchImpl,
+  script,
+  step,
+  sleep,
+  formShape,
+}) {
   assertSafePrompt(prompt);
   const estimate = estimateImageCost({ quality, size, inputImages });
   const url = imageUrl(cfg, op, style);
   const kind = op === "edits" ? "image-edit" : "image-generate";
   let last;
   for (let attempt = 0; attempt <= BACKOFF_MS.length; attempt++) {
-    ledger.reserve(estimate);                 // throws SpendCapError before the call
+    ledger.reserve(estimate); // throws SpendCapError before the call
     await pacer.wait();
     const t0 = Date.now();
-    let status = 0, text = "";
+    let status = 0,
+      text = "";
     try {
       const res = await fetchImpl(url, { method: "POST", ...makeInit() });
       status = res.status;
       text = await res.text();
     } catch (e) {
-      text = `network error: ${e.message}`;   // status stays 0
+      text = `network error: ${e.message}`; // status stays 0
     }
     const latencyMs = Date.now() - t0;
     const error = redactKeys(text, [cfg.apiKey]).slice(0, 2000);
     let b64 = null;
     if (status === 200) {
-      try { b64 = JSON.parse(text).data?.[0]?.b64_json ?? null; } catch { /* handled below */ }
+      try {
+        b64 = JSON.parse(text).data?.[0]?.b64_json ?? null;
+      } catch {
+        /* handled below */
+      }
     }
     const ok = status === 200 && Boolean(b64);
     // status 0 = the fetch itself threw (network failure): transient, so retryable like a 5xx.
-    const outcome = ok ? "ok" : status === 200 ? "error" : status === 0 ? "retryable" : classifyImageError(status, text);
+    const outcome = ok
+      ? "ok"
+      : status === 200
+        ? "error"
+        : status === 0
+          ? "retryable"
+          : classifyImageError(status, text);
     ledger.record({
-      script, step, kind, model: cfg.deployment, images: 1, quality, size, latencyMs,
+      script,
+      step,
+      kind,
+      model: cfg.deployment,
+      images: 1,
+      quality,
+      size,
+      latencyMs,
       outcome: ok ? "ok" : outcome === "refused" ? "refused" : "error",
       ...(status ? { status } : {}),
       ...(ok ? {} : { error: status === 200 ? "200 response without data[0].b64_json" : error }),
-      costUsd: estimate,                       // conservative: failed calls log the estimate too
+      costUsd: estimate, // conservative: failed calls log the estimate too
     });
     if (ok) return { ok: true, b64, latencyMs, costUsd: estimate, ...(formShape ? { formShape } : {}) };
-    last = { ok: false, outcome, status, error: status === 200 ? "200 response without data[0].b64_json" : error, latencyMs, ...(formShape ? { formShape } : {}) };
-    if (outcome !== "retryable") return last;   // refused is never re-sent
-    if (attempt === BACKOFF_MS.length) return { ...last, outcome: "failed" };   // retries exhausted
+    last = {
+      ok: false,
+      outcome,
+      status,
+      error: status === 200 ? "200 response without data[0].b64_json" : error,
+      latencyMs,
+      ...(formShape ? { formShape } : {}),
+    };
+    if (outcome !== "retryable") return last; // refused is never re-sent
+    if (attempt === BACKOFF_MS.length) return { ...last, outcome: "failed" }; // retries exhausted
     await sleep(BACKOFF_MS[attempt]);
   }
   return last;
 }
 
 /** Text-to-image. A network failure (fetch throws, status 0) is treated as "retryable": same 3 retries (2s/4s/8s), every attempt recorded; a refusal is never re-sent. Returns { ok: true, b64, latencyMs, costUsd } or { ok: false, outcome, status, error, latencyMs }. */
-export async function imageGenerate({ cfg, prompt, quality = "medium", size = "1024x1536", style = "deployments", ledger, pacer, fetchImpl = fetch, script, step, sleep = defaultSleep }) {
-  const body = { prompt, size, quality, background: "auto", output_format: "png", n: 1, ...(style === "v1" ? { model: cfg.deployment } : {}) };
+export async function imageGenerate({
+  cfg,
+  prompt,
+  quality = "medium",
+  size = "1024x1536",
+  style = "deployments",
+  ledger,
+  pacer,
+  fetchImpl = fetch,
+  script,
+  step,
+  sleep = defaultSleep,
+}) {
+  const body = {
+    prompt,
+    size,
+    quality,
+    background: "auto",
+    output_format: "png",
+    n: 1,
+    ...(style === "v1" ? { model: cfg.deployment } : {}),
+  };
   return sendImage({
-    cfg, op: "generations", prompt, quality, size, style, inputImages: 0, ledger, pacer, fetchImpl, script, step, sleep,
-    makeInit: () => ({ headers: { "Content-Type": "application/json", ...authHeader(cfg) }, body: JSON.stringify(body) }),
+    cfg,
+    op: "generations",
+    prompt,
+    quality,
+    size,
+    style,
+    inputImages: 0,
+    ledger,
+    pacer,
+    fetchImpl,
+    script,
+    step,
+    sleep,
+    makeInit: () => ({
+      headers: { "Content-Type": "application/json", ...authHeader(cfg) },
+      body: JSON.stringify(body),
+    }),
   });
 }
 
@@ -304,10 +397,37 @@ export async function imageGenerate({ cfg, prompt, quality = "medium", size = "1
  * field; two or more as repeated "image[]" fields (the result carries formShape). `extra` is merged
  * into the form (e.g. { input_fidelity: "high" }).
  */
-export async function imageEdit({ cfg, prompt, images, quality = "medium", size = "1024x1536", style = "deployments", extra = {}, ledger, pacer, fetchImpl = fetch, script, step, sleep = defaultSleep }) {
+export async function imageEdit({
+  cfg,
+  prompt,
+  images,
+  quality = "medium",
+  size = "1024x1536",
+  style = "deployments",
+  extra = {},
+  ledger,
+  pacer,
+  fetchImpl = fetch,
+  script,
+  step,
+  sleep = defaultSleep,
+}) {
   const formShape = images.length === 1 ? "image" : "image[]";
   return sendImage({
-    cfg, op: "edits", prompt, quality, size, style, inputImages: images.length, ledger, pacer, fetchImpl, script, step, sleep, formShape,
+    cfg,
+    op: "edits",
+    prompt,
+    quality,
+    size,
+    style,
+    inputImages: images.length,
+    ledger,
+    pacer,
+    fetchImpl,
+    script,
+    step,
+    sleep,
+    formShape,
     makeInit: () => {
       const form = new FormData();
       form.append("prompt", prompt);
@@ -317,7 +437,7 @@ export async function imageEdit({ cfg, prompt, images, quality = "medium", size 
       if (style === "v1") form.append("model", cfg.deployment);
       for (const [k, v] of Object.entries(extra)) form.append(k, String(v));
       for (const img of images) form.append(formShape, new Blob([img.data], { type: img.mime }), img.name);
-      return { headers: authHeader(cfg), body: form };   // fetch sets the multipart boundary
+      return { headers: authHeader(cfg), body: form }; // fetch sets the multipart boundary
     },
   });
 }
@@ -348,17 +468,20 @@ export function toWireSchema(schema) {
   if (!schema || typeof schema !== "object") return schema;
   const out = { ...schema };
   for (const k of WIRE_STRIP) delete out[k];
-  if (out.properties) out.properties = Object.fromEntries(Object.entries(out.properties).map(([k, v]) => [k, toWireSchema(v)]));
+  if (out.properties)
+    out.properties = Object.fromEntries(Object.entries(out.properties).map(([k, v]) => [k, toWireSchema(v)]));
   if (out.items) out.items = toWireSchema(out.items);
   for (const k of ["anyOf", "oneOf", "allOf"]) if (out[k]) out[k] = out[k].map(toWireSchema);
-  for (const k of ["$defs", "definitions"]) if (out[k]) out[k] = Object.fromEntries(Object.entries(out[k]).map(([n, v]) => [n, toWireSchema(v)]));
+  for (const k of ["$defs", "definitions"])
+    if (out[k]) out[k] = Object.fromEntries(Object.entries(out[k]).map(([n, v]) => [n, toWireSchema(v)]));
   if (out.type === "object" || out.properties) out.additionalProperties = false;
   return out;
 }
 
 const MOUSE_WORDS = /\b(?:mouse|mice)\b/i;
 // A mouse on or over a face or a person breaks the picture rules: that problem is always kept.
-const MOUSE_ON_PERSON = /\b(?:faces?|heads?|persons?|people|someone|anyone|body|bodies|members?|child|children|kids?|girls?|boys?|man|men|wom[ae]n|mothers?|fathers?|bab(?:y|ies)|adults?|hands?|laps?|shoulders?)\b/i;
+const MOUSE_ON_PERSON =
+  /\b(?:faces?|heads?|persons?|people|someone|anyone|body|bodies|members?|child|children|kids?|girls?|boys?|man|men|wom[ae]n|mothers?|fathers?|bab(?:y|ies)|adults?|hands?|laps?|shoulders?)\b/i;
 
 /**
  * True when a quality-check problem is only about the hidden mouse being missing, extra, hard to see or
@@ -368,8 +491,11 @@ const MOUSE_ON_PERSON = /\b(?:faces?|heads?|persons?|people|someone|anyone|body|
 export function isMouseOnlyProblem(problem) {
   const s = String(problem);
   if (!MOUSE_WORDS.test(s) || MOUSE_ON_PERSON.test(s)) return false;
-  const clauses = s.split(/[;,.:!?]|\b(?:and|but|also|while|plus)\b/i).map(c => c.trim()).filter(c => /[a-z]/i.test(c));
-  return clauses.every(c => MOUSE_WORDS.test(c));
+  const clauses = s
+    .split(/[;,.:!?]|\b(?:and|but|also|while|plus)\b/i)
+    .map((c) => c.trim())
+    .filter((c) => /[a-z]/i.test(c));
+  return clauses.every((c) => MOUSE_WORDS.test(c));
 }
 
 /**
@@ -380,16 +506,23 @@ export function isMouseOnlyProblem(problem) {
  */
 export function readQc(qc) {
   const raw = Array.isArray(qc?.problems) ? qc.problems : [];
-  const problems = raw.filter(p => !isMouseOnlyProblem(p));
+  const problems = raw.filter((p) => !isMouseOnlyProblem(p));
   const pass = qc?.pass === true || (raw.length > 0 && problems.length === 0);
   let mouseSpot = mouseHint(qc?.mouseSpot);
-  if (mouseSpot) { try { assertSafePrompt(mouseSpot); } catch { mouseSpot = null; } }
+  if (mouseSpot) {
+    try {
+      assertSafePrompt(mouseSpot);
+    } catch {
+      mouseSpot = null;
+    }
+  }
   return { pass, problems: pass ? [] : problems, mouseSpot };
 }
 
 /** The counted Temple lampstand: whether one is visible and how many branches it has (null when none). Shared by the quality check and the lampstand check. */
 export const LAMPSTAND_SCHEMA = {
-  type: "object", required: ["present", "branches"],
+  type: "object",
+  required: ["present", "branches"],
   properties: {
     present: { type: "boolean" },
     branches: { anyOf: [{ type: "integer", minimum: 0, maximum: 20 }, { type: "null" }] },
@@ -424,7 +557,10 @@ export function lampstandProblems(lampstand, { expected = false } = {}) {
   if (lampstand.present) {
     const b = lampstand.branches;
     if (!Number.isInteger(b)) return expected ? ["the lampstand could not be counted"] : [];
-    if (b !== 7) return [`the Temple lampstand has ${b} branches; it must have exactly seven branches with seven lamps: one central stem and three branches on each side`];
+    if (b !== 7)
+      return [
+        `the Temple lampstand has ${b} branches; it must have exactly seven branches with seven lamps: one central stem and three branches on each side`,
+      ];
     return [];
   }
   return expected ? ["the seven-branched lampstand named in the scene is missing"] : [];
@@ -434,36 +570,48 @@ export function lampstandProblems(lampstand, { expected = false } = {}) {
 export function validateSchema(schema, value, at = "$") {
   const errors = [];
   if (Array.isArray(schema.anyOf)) {
-    const tries = schema.anyOf.map(s => validateSchema(s, value, at));
-    if (!tries.some(e => e.length === 0)) errors.push(`${at}: matches none of the allowed forms (${tries.map(e => e[0]).join("; ")})`);
+    const tries = schema.anyOf.map((s) => validateSchema(s, value, at));
+    if (!tries.some((e) => e.length === 0))
+      errors.push(`${at}: matches none of the allowed forms (${tries.map((e) => e[0]).join("; ")})`);
   }
   const t = schema.type;
   const kind = Array.isArray(value) ? "array" : value === null ? "null" : typeof value;
   if (t) {
-    const okType = t === "integer" ? Number.isInteger(value)
-      : t === "number" ? typeof value === "number" && Number.isFinite(value)
-      : t === "array" ? Array.isArray(value)
-      : t === "object" ? kind === "object"
-      : kind === t;
+    const okType =
+      t === "integer"
+        ? Number.isInteger(value)
+        : t === "number"
+          ? typeof value === "number" && Number.isFinite(value)
+          : t === "array"
+            ? Array.isArray(value)
+            : t === "object"
+              ? kind === "object"
+              : kind === t;
     if (!okType) return [`${at}: expected ${t}, got ${kind}`];
   }
-  if (schema.enum && !schema.enum.includes(value)) errors.push(`${at}: must be one of ${schema.enum.map(v => JSON.stringify(v)).join(", ")}`);
+  if (schema.enum && !schema.enum.includes(value))
+    errors.push(`${at}: must be one of ${schema.enum.map((v) => JSON.stringify(v)).join(", ")}`);
   if (typeof value === "string") {
-    if (schema.minLength !== undefined && value.length < schema.minLength) errors.push(`${at}: shorter than ${schema.minLength} characters`);
-    if (schema.maxLength !== undefined && value.length > schema.maxLength) errors.push(`${at}: longer than ${schema.maxLength} characters`);
+    if (schema.minLength !== undefined && value.length < schema.minLength)
+      errors.push(`${at}: shorter than ${schema.minLength} characters`);
+    if (schema.maxLength !== undefined && value.length > schema.maxLength)
+      errors.push(`${at}: longer than ${schema.maxLength} characters`);
   }
   if (typeof value === "number") {
     if (schema.minimum !== undefined && value < schema.minimum) errors.push(`${at}: below minimum ${schema.minimum}`);
     if (schema.maximum !== undefined && value > schema.maximum) errors.push(`${at}: above maximum ${schema.maximum}`);
   }
   if (Array.isArray(value)) {
-    if (schema.minItems !== undefined && value.length < schema.minItems) errors.push(`${at}: fewer than ${schema.minItems} items`);
-    if (schema.maxItems !== undefined && value.length > schema.maxItems) errors.push(`${at}: more than ${schema.maxItems} items`);
+    if (schema.minItems !== undefined && value.length < schema.minItems)
+      errors.push(`${at}: fewer than ${schema.minItems} items`);
+    if (schema.maxItems !== undefined && value.length > schema.maxItems)
+      errors.push(`${at}: more than ${schema.maxItems} items`);
     if (schema.items) value.forEach((v, i) => errors.push(...validateSchema(schema.items, v, `${at}[${i}]`)));
   }
   if (kind === "object" && (t === "object" || schema.properties || schema.required)) {
     for (const k of schema.required ?? []) if (!(k in value)) errors.push(`${at}.${k}: required`);
-    for (const [k, sub] of Object.entries(schema.properties ?? {})) if (k in value) errors.push(...validateSchema(sub, value[k], `${at}.${k}`));
+    for (const [k, sub] of Object.entries(schema.properties ?? {}))
+      if (k in value) errors.push(...validateSchema(sub, value[k], `${at}.${k}`));
     if (schema.additionalProperties === false) {
       for (const k of Object.keys(value)) if (!(k in (schema.properties ?? {}))) errors.push(`${at}.${k}: not allowed`);
     }
@@ -497,13 +645,28 @@ export async function callClaudeJson(args) {
   }
 }
 
-async function callClaudeJsonInner({ client, model, system, content, schema, ledger, script, step, maxTokens = 16000, effort = "medium" }) {
+async function callClaudeJsonInner({
+  client,
+  model,
+  system,
+  content,
+  schema,
+  ledger,
+  script,
+  step,
+  maxTokens = 16000,
+  effort = "medium",
+}) {
   const messages = [{ role: "user", content }];
   const wire = toWireSchema(schema);
   const blocks = Array.isArray(content) ? content : [{ type: "text", text: String(content) }];
   // Rough pre-call estimate: ~3 chars per token, ~1500 tokens per image, 4000 output tokens.
-  const estInput = Math.ceil((String(system ?? "").length + blocks.filter(b => b.type === "text").reduce((n, b) => n + b.text.length, 0)) / 3)
-    + 1500 * blocks.filter(b => b.type === "image").length;
+  const estInput =
+    Math.ceil(
+      (String(system ?? "").length + blocks.filter((b) => b.type === "text").reduce((n, b) => n + b.text.length, 0)) /
+        3,
+    ) +
+    1500 * blocks.filter((b) => b.type === "image").length;
   const estimate = estimateClaudeCost({ inputTokens: estInput, outputTokens: 4000, model });
   let problems = [];
   for (let attempt = 1; attempt <= 2; attempt++) {
@@ -512,11 +675,24 @@ async function callClaudeJsonInner({ client, model, system, content, schema, led
     let res;
     try {
       res = await client.messages.create({
-        model, max_tokens: maxTokens, system, messages,
+        model,
+        max_tokens: maxTokens,
+        system,
+        messages,
         output_config: { effort, format: { type: "json_schema", schema: wire } },
       });
     } catch (e) {
-      ledger.record({ script, step, kind: "claude", model, latencyMs: Date.now() - t0, outcome: "error", ...(e.status ? { status: e.status } : {}), error: redactKeys(String(e.message), [client.apiKey]).slice(0, 2000), costUsd: estimate });
+      ledger.record({
+        script,
+        step,
+        kind: "claude",
+        model,
+        latencyMs: Date.now() - t0,
+        outcome: "error",
+        ...(e.status ? { status: e.status } : {}),
+        error: redactKeys(String(e.message), [client.apiKey]).slice(0, 2000),
+        costUsd: estimate,
+      });
       throw e;
     }
     const latencyMs = Date.now() - t0;
@@ -533,7 +709,10 @@ async function callClaudeJsonInner({ client, model, system, content, schema, led
       ledger.record({ ...entry, outcome: "error", error: "cut off (max_tokens)" });
       throw claudeError("the answer was cut off (max_tokens)", "CUT_OFF");
     }
-    const raw = (res.content ?? []).filter(b => b.type === "text").map(b => b.text).join("");
+    const raw = (res.content ?? [])
+      .filter((b) => b.type === "text")
+      .map((b) => b.text)
+      .join("");
     let value;
     try {
       value = JSON.parse(raw);
@@ -547,7 +726,10 @@ async function callClaudeJsonInner({ client, model, system, content, schema, led
     }
     ledger.record({ ...entry, outcome: "invalid", error: problems.join("; ").slice(0, 2000) });
     messages.push({ role: "assistant", content: raw || "(empty)" });
-    messages.push({ role: "user", content: `Your answer had these problems: ${problems.join("; ")}. Answer again, fixing them.` });
+    messages.push({
+      role: "user",
+      content: `Your answer had these problems: ${problems.join("; ")}. Answer again, fixing them.`,
+    });
   }
   throw claudeError(`the model's answer was not usable (${problems.join("; ")})`, "INVALID_JSON");
 }

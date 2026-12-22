@@ -10,7 +10,7 @@ import { handleHttp } from "../src/functions/http.js";
 
 // handleHttp builds its Durable client from the trigger's extra input, which a plain test context lacks; stub only getClient
 // (the auth routes never touch the workflow) so the request reaches the core handler.
-vi.mock("durable-functions", async importOriginal => ({
+vi.mock("durable-functions", async (importOriginal) => ({
   ...(await importOriginal<typeof import("durable-functions")>()),
   getClient: () => ({}),
 }));
@@ -79,12 +79,24 @@ describe("support notices: readSupportEmailSettings and supportEmailSender", () 
   const base = { EMAIL_MODE: "acs", EMAIL_SENDER: "noreply@example.test", ACS_ENDPOINT: "https://acs.example.test" };
 
   it("reads an acs configuration", () => {
-    expect(readSupportEmailSettings(base)).toEqual({ mode: "acs", acsEndpoint: "https://acs.example.test", sender: "noreply@example.test" });
+    expect(readSupportEmailSettings(base)).toEqual({
+      mode: "acs",
+      acsEndpoint: "https://acs.example.test",
+      sender: "noreply@example.test",
+    });
   });
 
   it("reads a fake configuration and ignores ACS_ENDPOINT there", () => {
-    expect(readSupportEmailSettings({ EMAIL_MODE: "fake", EMAIL_SENDER: "n@example.test", ACS_ENDPOINT: "https://ignored.example.test" })).toEqual({
-      mode: "fake", acsEndpoint: null, sender: "n@example.test",
+    expect(
+      readSupportEmailSettings({
+        EMAIL_MODE: "fake",
+        EMAIL_SENDER: "n@example.test",
+        ACS_ENDPOINT: "https://ignored.example.test",
+      }),
+    ).toEqual({
+      mode: "fake",
+      acsEndpoint: null,
+      sender: "n@example.test",
     });
   });
 
@@ -117,15 +129,25 @@ describe("support notices: readSupportEmailSettings and supportEmailSender", () 
 describe("dispatch in handleHttp: the removed Entra OTP route", () => {
   const ctx = (): InvocationContext => ({ log: vi.fn(), error: vi.fn() }) as unknown as InvocationContext;
   const req = (method: string, path: string, body?: string) =>
-    new HttpRequest({ method, url: `http://localhost:7071${path}`, body: body === undefined ? undefined : { string: body } });
+    new HttpRequest({
+      method,
+      url: `http://localhost:7071${path}`,
+      body: body === undefined ? undefined : { string: body },
+    });
 
   it("hands POST /api/auth/otp-send to the core, which answers 404 not found (never the old 503 or 200)", async () => {
-    const body = JSON.stringify({ type: "microsoft.graph.authenticationEvent.emailOtpSend", data: { otpContext: { identifier: "ima@example.test", onetimecode: "123456" } } });
+    const body = JSON.stringify({
+      type: "microsoft.graph.authenticationEvent.emailOtpSend",
+      data: { otpContext: { identifier: "ima@example.test", onetimecode: "123456" } },
+    });
     const r = await handleHttp(req("POST", "/api/auth/otp-send", body), ctx());
     expect(r.status).toBe(404);
     expect(JSON.parse(r.body as string)).toEqual({ error: "not found" });
     // The same answer as any other unknown /api/auth path, so the route has no dispatch of its own.
     const other = await handleHttp(req("POST", "/api/auth/nope", "{}"), ctx());
-    expect({ status: other.status, body: JSON.parse(other.body as string) }).toEqual({ status: 404, body: { error: "not found" } });
+    expect({ status: other.status, body: JSON.parse(other.body as string) }).toEqual({
+      status: 404,
+      body: { error: "not found" },
+    });
   });
 });

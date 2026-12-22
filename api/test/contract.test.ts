@@ -5,7 +5,7 @@ import { utimesSync } from "node:fs";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { ConflictError } from "../src/ports.js";
-import { JPG, PEOPLE, PNG, cleanTempRoots, dec, enc, makeHarness, seedOrder } from "./helpers.js";
+import { cleanTempRoots, dec, enc, JPG, makeHarness, PEOPLE, PNG, seedOrder } from "./helpers.js";
 
 afterAll(cleanTempRoots);
 
@@ -14,7 +14,11 @@ const UNKNOWN = "fam-00000000";
 describe("sign-in and routing", () => {
   it("answers 401 sign in first without a principal, also for an unknown /api route", async () => {
     const h = makeHarness();
-    for (const [m, p] of [["GET", `/api/orders/${UNKNOWN}`], ["POST", "/api/orders"], ["GET", "/api/nothing"]] as const) {
+    for (const [m, p] of [
+      ["GET", `/api/orders/${UNKNOWN}`],
+      ["POST", "/api/orders"],
+      ["GET", "/api/nothing"],
+    ] as const) {
       const r = await h.call(m, p, { who: null });
       expect(r.status).toBe(401);
       expect(r.json).toEqual({ error: "sign in first" });
@@ -37,7 +41,15 @@ describe("sign-in and routing", () => {
 
   it("answers a plain 500 without details and reports the cause to onError", async () => {
     const h = makeHarness({
-      wrapStores: s => ({ ...s, orders: { ...s.orders, get: async () => { throw new Error("secret /srv/path key=abc"); } } }),
+      wrapStores: (s) => ({
+        ...s,
+        orders: {
+          ...s.orders,
+          get: async () => {
+            throw new Error("secret /srv/path key=abc");
+          },
+        },
+      }),
     });
     const r = await h.call("GET", `/api/orders/${UNKNOWN}`);
     expect(r.status).toBe(500);
@@ -52,7 +64,22 @@ describe("POST /api/orders", () => {
     const h = makeHarness();
     const r = await h.call("POST", "/api/orders", { json: { consent: true, adult: true } });
     expect(r.status).toBe(201);
-    expect(Object.keys(r.json)).toEqual(["orderId", "step", "family", "photos", "checks", "descriptions", "sheets", "pages", "pagesTotal", "run", "cost", "readerUrl", "pdfUrl", "share"]);
+    expect(Object.keys(r.json)).toEqual([
+      "orderId",
+      "step",
+      "family",
+      "photos",
+      "checks",
+      "descriptions",
+      "sheets",
+      "pages",
+      "pagesTotal",
+      "run",
+      "cost",
+      "readerUrl",
+      "pdfUrl",
+      "share",
+    ]);
     expect(r.json.orderId).toMatch(/^fam-[0-9a-f]{8}$/);
     expect(r.json.step).toBe("start");
     expect(r.json.family).toEqual({ people: [], titleLine: null, dedication: null });
@@ -116,7 +143,7 @@ describe("GET/DELETE /api/orders/:id", () => {
     expect(await h.stores.orders.get(id)).toBeNull();
     expect(await h.stores.files.list("photos", id)).toEqual([]);
     expect(await h.stores.files.list("pdf", id)).toEqual([]);
-    expect(h.audits.map(a => a.action)).toEqual(["order.create", "order.delete"]);
+    expect(h.audits.map((a) => a.action)).toEqual(["order.create", "order.delete"]);
     expect((await h.call("GET", `/api/orders/${id}`)).status).toBe(404);
   });
 
@@ -145,16 +172,16 @@ describe("owner isolation: a second user sees nothing of the first user's order"
     await h.stores.files.put("pdf", id, "book.pdf", enc("%PDF"), "application/pdf");
     await h.stores.files.put("work", id, "sheets/ima.png", PNG, "image/png");
     const routes: Array<[string, (oid: string) => string, Parameters<typeof h.call>[2]]> = [
-      ["GET", o => `/api/orders/${o}`, {}],
-      ["PUT", o => `/api/orders/${o}/family`, { json: { people: PEOPLE } }],
-      ["PUT", o => `/api/orders/${o}/step`, { json: { step: "family" } }],
-      ["PUT", o => `/api/orders/${o}/photos/ima/1`, { type: "image/png", body: PNG }],
-      ["DELETE", o => `/api/orders/${o}/photos/ima/1`, {}],
-      ["GET", o => `/api/orders/${o}/estimate`, {}],
-      ["POST", o => `/api/orders/${o}/run`, { json: { until: "descriptions" } }],
-      ["PUT", o => `/api/orders/${o}/descriptions/ima`, { json: { description: "tall" } }],
-      ["GET", o => `/api/orders/${o}/files/sheets/ima.png`, {}],
-      ["GET", o => `/api/orders/${o}/pdf`, {}],
+      ["GET", (o) => `/api/orders/${o}`, {}],
+      ["PUT", (o) => `/api/orders/${o}/family`, { json: { people: PEOPLE } }],
+      ["PUT", (o) => `/api/orders/${o}/step`, { json: { step: "family" } }],
+      ["PUT", (o) => `/api/orders/${o}/photos/ima/1`, { type: "image/png", body: PNG }],
+      ["DELETE", (o) => `/api/orders/${o}/photos/ima/1`, {}],
+      ["GET", (o) => `/api/orders/${o}/estimate`, {}],
+      ["POST", (o) => `/api/orders/${o}/run`, { json: { until: "descriptions" } }],
+      ["PUT", (o) => `/api/orders/${o}/descriptions/ima`, { json: { description: "tall" } }],
+      ["GET", (o) => `/api/orders/${o}/files/sheets/ima.png`, {}],
+      ["GET", (o) => `/api/orders/${o}/pdf`, {}],
     ];
     for (const [method, url, o] of routes) {
       const other = await h.call(method, url(id), { ...o, who: "mallory" });
@@ -164,7 +191,7 @@ describe("owner isolation: a second user sees nothing of the first user's order"
     }
     // nothing of alice's order changed
     const mine = await h.call("GET", `/api/orders/${id}`, { who: "alice" });
-    expect(mine.json.step).toBe("start");   // the other user's PUT step "family" changed nothing
+    expect(mine.json.step).toBe("start"); // the other user's PUT step "family" changed nothing
     expect(mine.json.run.state).toBe("idle");
     expect(h.workflow.started).toHaveLength(0);
   });
@@ -174,12 +201,16 @@ describe("PUT family, step", () => {
   it("saves the family (200), and 400 with problems for an invalid one", async () => {
     const h = makeHarness();
     const id = await h.makeOrder();
-    const ok = await h.call("PUT", `/api/orders/${id}/family`, { json: { people: PEOPLE, titleLine: "T", dedication: "D" } });
+    const ok = await h.call("PUT", `/api/orders/${id}/family`, {
+      json: { people: PEOPLE, titleLine: "T", dedication: "D" },
+    });
     expect(ok.status).toBe(200);
     expect(ok.json.family.people.map((p: any) => p.id)).toEqual(["ima", "abba", "ava"]);
     expect(ok.json.family.titleLine).toBe("T");
     expect(ok.json.family.dedication).toBe("D");
-    const bad = await h.call("PUT", `/api/orders/${id}/family`, { json: { people: [{ id: "BAD", name: "", role: "x", ageGroup: "y" }] } });
+    const bad = await h.call("PUT", `/api/orders/${id}/family`, {
+      json: { people: [{ id: "BAD", name: "", role: "x", ageGroup: "y" }] },
+    });
     expect(bad.status).toBe(400);
     expect(bad.json.error).toBe("the family is not valid");
     expect(bad.json.problems.length).toBeGreaterThan(0);
@@ -191,9 +222,17 @@ describe("PUT family, step", () => {
     const h = makeHarness();
     const id = await h.makeFamilyOrder();
     await h.stores.files.put("photos", id, "ava/1.png", PNG, "image/png");
-    await h.putWork(id, "photo-checks.json", { ava: [{ file: "/x/photos/ava/1.png", usable: true, problems: [] }], ima: [] });
-    await h.putWork(id, "descriptions.json", { ava: { description: "small", edited: false }, ima: { description: "tall", edited: true } });
-    const r = await h.call("PUT", `/api/orders/${id}/family`, { json: { people: PEOPLE.filter(p => p.id !== "ava") } });
+    await h.putWork(id, "photo-checks.json", {
+      ava: [{ file: "/x/photos/ava/1.png", usable: true, problems: [] }],
+      ima: [],
+    });
+    await h.putWork(id, "descriptions.json", {
+      ava: { description: "small", edited: false },
+      ima: { description: "tall", edited: true },
+    });
+    const r = await h.call("PUT", `/api/orders/${id}/family`, {
+      json: { people: PEOPLE.filter((p) => p.id !== "ava") },
+    });
     expect(r.status).toBe(200);
     expect(await h.stores.files.list("photos", id)).toEqual([]);
     const checks = JSON.parse(dec((await h.stores.files.get("work", id, "photo-checks.json"))!.bytes));
@@ -217,13 +256,22 @@ describe("PUT family, step", () => {
   it("answers 409 for a stale etag that keeps conflicting", async () => {
     let conflicts = 0;
     const h = makeHarness({
-      wrapStores: s => ({ ...s, orders: { ...s.orders, put: async o => { conflicts++; throw new ConflictError(); } } }),
+      wrapStores: (s) => ({
+        ...s,
+        orders: {
+          ...s.orders,
+          put: async (o) => {
+            conflicts++;
+            throw new ConflictError();
+          },
+        },
+      }),
     });
     const id = `fam-${"1".repeat(8)}`;
     await seedOrder(h.stores, { id });
     const r = await h.call("PUT", `/api/orders/${id}/step`, { json: { step: "photos" } });
     expect(r.status).toBe(409);
-    expect(conflicts).toBe(2);   // one try and one retry
+    expect(conflicts).toBe(2); // one try and one retry
   });
 });
 
@@ -241,7 +289,7 @@ describe("photos", () => {
     expect(jpg.status).toBe(200);
     expect(jpg.json.photos.ima).toHaveLength(1);
     expect(jpg.json.photos.ima[0].url).toContain("ima-1.jpg");
-    expect((await h.stores.files.list("photos", id)).map(f => f.path)).toEqual(["ima/1.jpg"]);
+    expect((await h.stores.files.list("photos", id)).map((f) => f.path)).toEqual(["ima/1.jpg"]);
   });
 
   it("rejects a .png header with JPEG bytes and a JPEG header with PNG bytes (415), storing nothing", async () => {
@@ -249,7 +297,9 @@ describe("photos", () => {
     const id = await h.makeFamilyOrder();
     expect((await h.call("PUT", `/api/orders/${id}/photos/ima/1`, { type: "image/png", body: JPG })).status).toBe(415);
     expect((await h.call("PUT", `/api/orders/${id}/photos/ima/1`, { type: "image/jpeg", body: PNG })).status).toBe(415);
-    expect((await h.call("PUT", `/api/orders/${id}/photos/ima/1`, { type: "image/png", body: enc("not an image") })).status).toBe(415);
+    expect(
+      (await h.call("PUT", `/api/orders/${id}/photos/ima/1`, { type: "image/png", body: enc("not an image") })).status,
+    ).toBe(415);
     expect(await h.stores.files.list("photos", id)).toEqual([]);
   });
 
@@ -260,7 +310,9 @@ describe("photos", () => {
     expect((await h.call("PUT", `/api/orders/${id}/photos/BAD/1`, { type: "image/png", body: PNG })).status).toBe(400);
     expect((await h.call("PUT", `/api/orders/${id}/photos/zed/1`, { type: "image/png", body: PNG })).status).toBe(404);
     expect((await h.call("PUT", `/api/orders/${id}/photos/ima/1`, { type: "image/gif", body: PNG })).status).toBe(415);
-    expect((await h.call("PUT", `/api/orders/${id}/photos/ima/1`, { type: "image/png", body: new Uint8Array(0) })).status).toBe(400);
+    expect(
+      (await h.call("PUT", `/api/orders/${id}/photos/ima/1`, { type: "image/png", body: new Uint8Array(0) })).status,
+    ).toBe(400);
     const huge = new Uint8Array(5 * 1024 * 1024 + 1);
     huge.set(PNG);
     expect((await h.call("PUT", `/api/orders/${id}/photos/ima/1`, { type: "image/png", body: huge })).status).toBe(413);
@@ -272,8 +324,10 @@ describe("photos", () => {
     await h.call("PUT", `/api/orders/${id}/photos/ima/1`, { type: "image/png", body: PNG });
     await h.call("PUT", `/api/orders/${id}/photos/ima/2`, { type: "image/png", body: PNG });
     await h.putWork(id, "photo-checks.json", {
-      ima: [{ file: "C:\\ws\\family-test\\x\\photos\\ima\\1.png", usable: true, problems: [] },
-            { file: "/ws/family-test/x/photos/ima/2.png", usable: false, problems: ["blurry"] }],
+      ima: [
+        { file: "C:\\ws\\family-test\\x\\photos\\ima\\1.png", usable: true, problems: [] },
+        { file: "/ws/family-test/x/photos/ima/2.png", usable: false, problems: ["blurry"] },
+      ],
     });
     const r = await h.call("DELETE", `/api/orders/${id}/photos/ima/1`);
     expect(r.status).toBe(200);
@@ -290,7 +344,9 @@ describe("PUT descriptions", () => {
   it("stores the text in work/descriptions.json as edited and GET shows edited: true", async () => {
     const h = makeHarness();
     const id = await h.makeFamilyOrder();
-    const r = await h.call("PUT", `/api/orders/${id}/descriptions/ava`, { json: { description: "  small with curls  " } });
+    const r = await h.call("PUT", `/api/orders/${id}/descriptions/ava`, {
+      json: { description: "  small with curls  " },
+    });
     expect(r.status).toBe(200);
     const stored = JSON.parse(dec((await h.stores.files.get("work", id, "descriptions.json"))!.bytes));
     expect(stored.ava).toEqual({ description: "small with curls", edited: true });
@@ -304,8 +360,12 @@ describe("PUT descriptions", () => {
     for (const description of ["", "   ", "x".repeat(601), 5]) {
       expect((await h.call("PUT", `/api/orders/${id}/descriptions/ava`, { json: { description } })).status).toBe(400);
     }
-    expect((await h.call("PUT", `/api/orders/${id}/descriptions/BAD`, { json: { description: "a" } })).status).toBe(400);
-    expect((await h.call("PUT", `/api/orders/${id}/descriptions/zed`, { json: { description: "a" } })).status).toBe(404);
+    expect((await h.call("PUT", `/api/orders/${id}/descriptions/BAD`, { json: { description: "a" } })).status).toBe(
+      400,
+    );
+    expect((await h.call("PUT", `/api/orders/${id}/descriptions/zed`, { json: { description: "a" } })).status).toBe(
+      404,
+    );
   });
 });
 
@@ -371,10 +431,11 @@ describe("POST run", () => {
       { until: "book", redo: { sheets: "ima" } },
       { until: "book", redo: { sheets: ["zed"] } },
       { until: "book", redo: { pages: [-1] } },
-      { until: "book", redo: { pages: [3] } },   // no pages.json yet
+      { until: "book", redo: { pages: [3] } }, // no pages.json yet
       [1],
     ];
-    for (const json of bodies) expect((await h.call("POST", `/api/orders/${id}/run`, { json })).status, JSON.stringify(json)).toBe(400);
+    for (const json of bodies)
+      expect((await h.call("POST", `/api/orders/${id}/run`, { json })).status, JSON.stringify(json)).toBe(400);
     expect(h.workflow.started).toHaveLength(0);
     expect((await h.stores.orders.get(id))!.run.state).toBe("idle");
   });
@@ -387,7 +448,7 @@ describe("POST run", () => {
     await h.stores.files.put("work", id, "sheets/abba.png", PNG, "image/png");
     let seenAtStart: string[] = [];
     h.workflow.onStart = async () => {
-      seenAtStart = (await h.stores.files.list("work", id, "sheets/")).map(f => f.path);
+      seenAtStart = (await h.stores.files.list("work", id, "sheets/")).map((f) => f.path);
     };
     const r = await h.call("POST", `/api/orders/${id}/run`, { json: { until: "sheets", redo: { sheets: ["ima"] } } });
     expect(r.status).toBe(202);
@@ -403,7 +464,9 @@ describe("POST run", () => {
     o.sheetRedos = { ima: 3 };
     o.pageRedos = { "3": 2 };
     await h.stores.orders.put(o);
-    const sheet = await h.call("POST", `/api/orders/${id}/run`, { json: { until: "sheets", redo: { sheets: ["ima"] } } });
+    const sheet = await h.call("POST", `/api/orders/${id}/run`, {
+      json: { until: "sheets", redo: { sheets: ["ima"] } },
+    });
     expect(sheet.status).toBe(422);
     const page = await h.call("POST", `/api/orders/${id}/run`, { json: { until: "book", redo: { pages: [3] } } });
     expect(page.status).toBe(422);
@@ -441,14 +504,17 @@ describe("POST run", () => {
     let puts = 0;
     let injected = false;
     const h = makeHarness({
-      wrapStores: s => ({
+      wrapStores: (s) => ({
         ...s,
         orders: {
           ...s.orders,
-          put: async o => {
+          put: async (o) => {
             if (started) {
               puts++;
-              if (!injected) { injected = true; throw new ConflictError(); }
+              if (!injected) {
+                injected = true;
+                throw new ConflictError();
+              }
             }
             return s.orders.put(o);
           },
@@ -456,7 +522,9 @@ describe("POST run", () => {
       }),
     });
     const id = await h.makeFamilyOrder();
-    h.workflow.onStart = () => { started = true; };
+    h.workflow.onStart = () => {
+      started = true;
+    };
     const r = await h.call("POST", `/api/orders/${id}/run`, { json: { until: "descriptions" } });
     expect(r.status).toBe(202);
     expect(injected).toBe(true);
@@ -524,9 +592,20 @@ describe("run state of a finished or lost workflow", () => {
     const startedAt = new Date(h.clock.t).toISOString();
     await seedOrder(h.stores, {
       id,
-      run: { state: "running", status: null, until: "book", startedAt, finishedAt: null, redoPages: null, capUsd: null, spentUsd: 0, error: null, instanceId: null },
+      run: {
+        state: "running",
+        status: null,
+        until: "book",
+        startedAt,
+        finishedAt: null,
+        redoPages: null,
+        capUsd: null,
+        spentUsd: 0,
+        error: null,
+        instanceId: null,
+      },
     });
-    h.workflow.statusValue = "done";   // would settle it if an instance existed; there is none
+    h.workflow.statusValue = "done"; // would settle it if an instance existed; there is none
     h.clock.t += 9 * 60_000;
     expect((await h.call("GET", `/api/orders/${id}`)).json.run.state).toBe("running");
     h.clock.t += 60_000 + 1_000;
@@ -554,7 +633,7 @@ describe("GET files and pdf", () => {
     const img = await h.call("GET", `/api/orders/${id}/files/images/p3.jpg`);
     expect(img.headers["content-type"]).toBe("image/jpeg");
     expect(img.body).toEqual(JPG);
-    expect((await h.call("GET", `/api/orders/${id}/files/coloring/c3.png`)).status).toBe(200);   // falls back to work
+    expect((await h.call("GET", `/api/orders/${id}/files/coloring/c3.png`)).status).toBe(200); // falls back to work
     const pdf = await h.call("GET", `/api/orders/${id}/pdf`);
     expect(pdf.status).toBe(200);
     expect(pdf.headers["content-type"]).toBe("application/pdf");
@@ -583,7 +662,13 @@ describe("GET files and pdf", () => {
   it("pages[].imageUrl picks masters when the master is newer than the reader copy, images otherwise", async () => {
     const h = makeHarness();
     const id = await h.makeFamilyOrder();
-    await h.putWork(id, "pages.json", { pages: { "3": { file: "p3.png", needsHuman: true, problems: ["x"] }, "4": { file: "p4.png" }, "5": { file: "p5.png" } } });
+    await h.putWork(id, "pages.json", {
+      pages: {
+        "3": { file: "p3.png", needsHuman: true, problems: ["x"] },
+        "4": { file: "p4.png" },
+        "5": { file: "p5.png" },
+      },
+    });
     // p3: master written after the reader copy; p4: reader copy newer; p5: master only
     await h.stores.files.put("orders", id, "images/p3.jpg", JPG, "image/jpeg");
     await h.stores.files.put("work", id, "images/p3.png", PNG, "image/png");
@@ -600,8 +685,14 @@ describe("GET files and pdf", () => {
     at("work", "images/p4.png", 1_700_000_000);
     at("work", "images/p5.png", 1_700_000_000);
     const r = await h.call("GET", `/api/orders/${id}`);
-    const pages = r.json.pages as Array<{ number: number; imageUrl: string | null; needsHuman: boolean; problems: string[]; redos: number }>;
-    expect(pages.map(p => p.number)).toEqual([3, 4, 5]);
+    const pages = r.json.pages as Array<{
+      number: number;
+      imageUrl: string | null;
+      needsHuman: boolean;
+      problems: string[];
+      redos: number;
+    }>;
+    expect(pages.map((p) => p.number)).toEqual([3, 4, 5]);
     expect(pages[0]!.imageUrl).toMatch(/\/files\/masters\/p3\.png\?v=1700000100000$/);
     expect(pages[0]!.needsHuman).toBe(true);
     expect(pages[0]!.problems).toEqual(["x"]);

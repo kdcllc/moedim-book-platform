@@ -1,0 +1,240 @@
+biome|lint/complexity/noCommaOperator|tests/unit/family-book-pages.test.ts|The comma operator is disallowed.
+biome|lint/complexity/noImportantStyles|src/create/create.css|Avoid the use of the !important style.
+biome|lint/complexity/noImportantStyles|src/styles.css|Avoid the use of the !important style.
+biome|lint/complexity/useMathMinMax|src/main.ts|This ternary is selecting the larger of the same two operands, which can be simplified.
+biome|lint/complexity/useOptionalChain|api/src/core/admin.ts|Change to an optional chain.
+biome|lint/complexity/useOptionalChain|api/src/core/support.ts|Change to an optional chain.
+biome|lint/complexity/useOptionalChain|api/src/functions/http.ts|Change to an optional chain.
+biome|lint/complexity/useOptionalChain|api/src/workflow/activities.ts|Change to an optional chain.
+biome|lint/complexity/useOptionalChain|scripts/pdf/layout.mjs|Change to an optional chain.
+biome|lint/complexity/useOptionalChain|scripts/validate-book.mjs|Change to an optional chain.
+biome|lint/complexity/useOptionalChain|src/admin/main.ts|Change to an optional chain.
+biome|lint/complexity/useOptionalChain|src/create/router.ts|Change to an optional chain.
+biome|lint/complexity/useOptionalChain|src/create/run-wait.ts|Change to an optional chain.
+biome|lint/correctness/noUnusedFunctionParameters|api/test/contract.test.ts|This parameter o is unused.
+biome|lint/correctness/noUnusedFunctionParameters|api/test/support.test.ts|This parameter op is unused.
+biome|lint/correctness/noUnusedFunctionParameters|scripts/family/book-people.mjs|This parameter photos is unused.
+biome|lint/correctness/noUnusedFunctionParameters|scripts/family/pages.mjs|This parameter first is unused.
+biome|lint/correctness/noUnusedFunctionParameters|scripts/family/pages.mjs|This parameter sc is unused.
+biome|lint/correctness/noUnusedImports|api/src/core/handler.ts|Several of these imports are unused.
+biome|lint/correctness/noUnusedImports|api/test/admin.test.ts|Several of these imports are unused.
+biome|lint/correctness/noUnusedImports|scripts/family/make-test-family.mjs|Several of these imports are unused.
+biome|lint/correctness/noUnusedImports|scripts/write-prompts.mjs|Several of these imports are unused.
+biome|lint/correctness/noUnusedVariables|scripts/family/book.mjs|This variable PER_PERSON is unused.
+biome|lint/style/noDescendingSpecificity|src/admin/admin.css|Descending specificity selector found. This selector specificity is (0, 1, 1)
+biome|lint/style/noDescendingSpecificity|src/admin/admin.css|Descending specificity selector found. This selector specificity is (0, 1, 2)
+biome|lint/style/noDescendingSpecificity|src/admin/admin.css|Descending specificity selector found. This selector specificity is (0, 2, 0)
+biome|lint/style/noDescendingSpecificity|src/create/create.css|Descending specificity selector found. This selector specificity is (0, 0, 1)
+biome|lint/style/noDescendingSpecificity|src/create/create.css|Descending specificity selector found. This selector specificity is (0, 1, 1)
+biome|lint/style/noDescendingSpecificity|src/create/create.css|Descending specificity selector found. This selector specificity is (0, 2, 1)
+biome|lint/style/noDescendingSpecificity|src/styles.css|Descending specificity selector found. This selector specificity is (0, 1, 0)
+biome|lint/style/noDescendingSpecificity|src/styles.css|Descending specificity selector found. This selector specificity is (0, 1, 1)
+biome|lint/style/noDescendingSpecificity|src/styles.css|Descending specificity selector found. This selector specificity is (0, 2, 0)
+biome|lint/style/noNonNullAssertion|api/src/auth/codes.ts|Forbidden non-null assertion.
+biome|lint/style/noNonNullAssertion|api/src/auth/routes.ts|Forbidden non-null assertion.
+biome|lint/style/noNonNullAssertion|api/src/core/auth.ts|Forbidden non-null assertion.
+biome|lint/style/noNonNullAssertion|api/src/core/handler.ts|Forbidden non-null assertion.
+biome|lint/style/noNonNullAssertion|api/src/core/order-view.ts|Forbidden non-null assertion.
+biome|lint/style/noNonNullAssertion|api/src/workflow/activities.ts|Forbidden non-null assertion.
+biome|lint/style/noNonNullAssertion|api/test/adapters-azure.test.ts|Forbidden non-null assertion.
+biome|lint/style/noNonNullAssertion|api/test/adapters-fs.test.ts|Forbidden non-null assertion.
+biome|lint/style/noNonNullAssertion|api/test/admin-link-email.test.ts|Forbidden non-null assertion.
+biome|lint/style/noNonNullAssertion|api/test/admin-stores.test.ts|Forbidden non-null assertion.
+biome|lint/style/noNonNullAssertion|api/test/admin.test.ts|Forbidden non-null assertion.
+biome|lint/style/noNonNullAssertion|api/test/allowance.test.ts|Forbidden non-null assertion.
+biome|lint/style/noNonNullAssertion|api/test/auth-flow-e2e.test.ts|Forbidden non-null assertion.
+biome|lint/style/noNonNullAssertion|api/test/auth-routes.test.ts|Forbidden non-null assertion.
+biome|lint/style/noNonNullAssertion|api/test/auth-stores.test.ts|Forbidden non-null assertion.
+biome|lint/style/noNonNullAssertion|api/test/auth.test.ts|Forbidden non-null assertion.
+biome|lint/style/noNonNullAssertion|api/test/contract.test.ts|Forbidden non-null assertion.
+biome|lint/style/noNonNullAssertion|api/test/email-sender.test.ts|Forbidden non-null assertion.
+biome|lint/style/noNonNullAssertion|api/test/progress.test.ts|Forbidden non-null assertion.
+biome|lint/style/noNonNullAssertion|api/test/reader-book.test.ts|Forbidden non-null assertion.
+biome|lint/style/noNonNullAssertion|api/test/share.test.ts|Forbidden non-null assertion.
+biome|lint/style/noNonNullAssertion|api/test/support-email.test.ts|Forbidden non-null assertion.
+biome|lint/style/noNonNullAssertion|api/test/support.test.ts|Forbidden non-null assertion.
+biome|lint/style/noNonNullAssertion|api/test/workflow-e2e.test.ts|Forbidden non-null assertion.
+biome|lint/style/noNonNullAssertion|api/test/workflow.test.ts|Forbidden non-null assertion.
+biome|lint/style/noNonNullAssertion|src/admin/main.ts|Forbidden non-null assertion.
+biome|lint/style/noNonNullAssertion|src/create/main.ts|Forbidden non-null assertion.
+biome|lint/style/noNonNullAssertion|src/create/router.ts|Forbidden non-null assertion.
+biome|lint/style/noNonNullAssertion|src/create/run-progress.ts|Forbidden non-null assertion.
+biome|lint/style/noNonNullAssertion|src/create/run-wait.ts|Forbidden non-null assertion.
+biome|lint/style/noNonNullAssertion|src/create/steps/characters.ts|Forbidden non-null assertion.
+biome|lint/style/noNonNullAssertion|src/create/steps/describe.ts|Forbidden non-null assertion.
+biome|lint/style/noNonNullAssertion|src/create/steps/progress.ts|Forbidden non-null assertion.
+biome|lint/style/noNonNullAssertion|tests/e2e/admin.create.spec.ts|Forbidden non-null assertion.
+biome|lint/style/noNonNullAssertion|tests/e2e/create.spec.ts|Forbidden non-null assertion.
+biome|lint/style/noNonNullAssertion|tests/e2e/crop.create.spec.ts|Forbidden non-null assertion.
+biome|lint/style/noNonNullAssertion|tests/e2e/progress.create.spec.ts|Forbidden non-null assertion.
+biome|lint/style/noNonNullAssertion|tests/e2e/share.create.spec.ts|Forbidden non-null assertion.
+biome|lint/style/noNonNullAssertion|tests/e2e/support.create.spec.ts|Forbidden non-null assertion.
+biome|lint/style/noNonNullAssertion|tests/e2e/version.spec.ts|Forbidden non-null assertion.
+biome|lint/style/noNonNullAssertion|tests/unit/art-copies.test.ts|Forbidden non-null assertion.
+biome|lint/style/noNonNullAssertion|tests/unit/create-api.test.ts|Forbidden non-null assertion.
+biome|lint/style/noNonNullAssertion|tests/unit/create-contract.test.ts|Forbidden non-null assertion.
+biome|lint/style/noNonNullAssertion|tests/unit/create-signin.test.ts|Forbidden non-null assertion.
+biome|lint/style/noNonNullAssertion|tests/unit/cutover.test.ts|Forbidden non-null assertion.
+biome|lint/style/noNonNullAssertion|tests/unit/data-protection.test.ts|Forbidden non-null assertion.
+biome|lint/style/noNonNullAssertion|tests/unit/family-book-pages.test.ts|Forbidden non-null assertion.
+biome|lint/style/noNonNullAssertion|tests/unit/family-book-pdf.test.ts|Forbidden non-null assertion.
+biome|lint/style/noNonNullAssertion|tests/unit/family-book-people.test.ts|Forbidden non-null assertion.
+biome|lint/style/noNonNullAssertion|tests/unit/family-book-progress.test.ts|Forbidden non-null assertion.
+biome|lint/style/noNonNullAssertion|tests/unit/family-book.test.ts|Forbidden non-null assertion.
+biome|lint/style/noNonNullAssertion|tests/unit/family-lib.test.ts|Forbidden non-null assertion.
+biome|lint/style/noNonNullAssertion|tests/unit/family-mouse-spot.test.ts|Forbidden non-null assertion.
+biome|lint/style/noNonNullAssertion|tests/unit/family-pages.test.ts|Forbidden non-null assertion.
+biome|lint/style/noNonNullAssertion|tests/unit/family-probe.test.ts|Forbidden non-null assertion.
+biome|lint/style/noNonNullAssertion|tests/unit/pdf-render.test.ts|Forbidden non-null assertion.
+biome|lint/style/noNonNullAssertion|tests/unit/reader-copies.test.ts|Forbidden non-null assertion.
+biome|lint/style/noNonNullAssertion|tests/unit/signin-deploy.test.ts|Forbidden non-null assertion.
+biome|lint/style/noNonNullAssertion|tests/unit/write-prompts.test.ts|Forbidden non-null assertion.
+biome|lint/style/useConst|api/test/workflow.test.ts|This let declares a variable that is only assigned once.
+biome|lint/style/useNamingConvention|api/mock-foundry/server.mjs|This object property name should be in camelCase.
+biome|lint/style/useNamingConvention|api/src/adapters/blob.ts|Two consecutive uppercase characters are not allowed in camelCase because strictCase is set to `true`.
+biome|lint/style/useNamingConvention|api/src/adapters/fs.ts|This const name should be in camelCase or PascalCase.
+biome|lint/style/useNamingConvention|api/test/adapters-azure.test.ts|This const name should be in camelCase or PascalCase.
+biome|lint/style/useNamingConvention|api/test/adapters-azure.test.ts|This object property name should be in camelCase.
+biome|lint/style/useNamingConvention|api/test/adapters-azure.test.ts|Two consecutive uppercase characters are not allowed in camelCase because strictCase is set to `true`.
+biome|lint/style/useNamingConvention|api/test/adapters-fs.test.ts|This const name should be in camelCase or PascalCase.
+biome|lint/style/useNamingConvention|api/test/admin-link-email.test.ts|This const name should be in camelCase or PascalCase.
+biome|lint/style/useNamingConvention|api/test/admin-link-email.test.ts|This object property name should be in camelCase.
+biome|lint/style/useNamingConvention|api/test/admin.test.ts|This const name should be in camelCase or PascalCase.
+biome|lint/style/useNamingConvention|api/test/admin.test.ts|This object property name should be in camelCase.
+biome|lint/style/useNamingConvention|api/test/allowance.test.ts|This object property name should be in camelCase.
+biome|lint/style/useNamingConvention|api/test/auth-flow-e2e.test.ts|This object property name should be in camelCase.
+biome|lint/style/useNamingConvention|api/test/auth-routes.test.ts|This const name should be in camelCase or PascalCase.
+biome|lint/style/useNamingConvention|api/test/auth-routes.test.ts|This object property name should be in camelCase.
+biome|lint/style/useNamingConvention|api/test/auth-stores.test.ts|This const name should be in camelCase or PascalCase.
+biome|lint/style/useNamingConvention|api/test/auth.test.ts|This object property name should be in camelCase.
+biome|lint/style/useNamingConvention|api/test/email-sender.test.ts|This object property name should be in camelCase.
+biome|lint/style/useNamingConvention|api/test/email-settings.test.ts|This object property name should be in camelCase.
+biome|lint/style/useNamingConvention|api/test/helpers.ts|This object property name should be in camelCase.
+biome|lint/style/useNamingConvention|api/test/progress.test.ts|This object property name should be in camelCase.
+biome|lint/style/useNamingConvention|api/test/reader-book.test.ts|This object property name should be in camelCase.
+biome|lint/style/useNamingConvention|api/test/share.test.ts|This object property name should be in camelCase.
+biome|lint/style/useNamingConvention|api/test/support-email.test.ts|This object property name should be in camelCase.
+biome|lint/style/useNamingConvention|api/test/support.test.ts|This object property name should be in camelCase.
+biome|lint/style/useNamingConvention|api/test/workflow-e2e.test.ts|This object property name should be in camelCase.
+biome|lint/style/useNamingConvention|api/test/workflow.test.ts|This object property name should be in camelCase.
+biome|lint/style/useNamingConvention|playwright.config.ts|This object property name should be in camelCase.
+biome|lint/style/useNamingConvention|playwright.config.ts|Two consecutive uppercase characters are not allowed in camelCase because strictCase is set to `true`.
+biome|lint/style/useNamingConvention|scripts/check-lampstand.mjs|This object property name should be in camelCase.
+biome|lint/style/useNamingConvention|scripts/family/book-pages.mjs|This object property name should be in camelCase.
+biome|lint/style/useNamingConvention|scripts/family/book-people.mjs|This object property name should be in camelCase.
+biome|lint/style/useNamingConvention|scripts/family/lib.mjs|This object property name should be in camelCase.
+biome|lint/style/useNamingConvention|scripts/family/lib.mjs|Two consecutive uppercase characters are not allowed in camelCase because strictCase is set to `true`.
+biome|lint/style/useNamingConvention|scripts/family/pages.mjs|This object property name should be in camelCase.
+biome|lint/style/useNamingConvention|scripts/family/probe.mjs|This object property name should be in camelCase.
+biome|lint/style/useNamingConvention|scripts/pdf/book-pdf.mjs|This const name should be in camelCase or PascalCase.
+biome|lint/style/useNamingConvention|scripts/pdf/render.mjs|Two consecutive uppercase characters are not allowed in camelCase because strictCase is set to `true`.
+biome|lint/style/useNamingConvention|scripts/write-prompts.mjs|This object property name should be in camelCase.
+biome|lint/style/useNamingConvention|scripts/write-prompts.mjs|Two consecutive uppercase characters are not allowed in camelCase because strictCase is set to `true`.
+biome|lint/style/useNamingConvention|src/create/crop.ts|This object property name should be in camelCase.
+biome|lint/style/useNamingConvention|src/create/steps/crop-dialog.ts|This const name should be in camelCase or PascalCase.
+biome|lint/style/useNamingConvention|src/main.ts|Two consecutive uppercase characters are not allowed in camelCase because strictCase is set to `true`.
+biome|lint/style/useNamingConvention|src/readAloud.ts|Two consecutive uppercase characters are not allowed in camelCase because strictCase is set to `true`.
+biome|lint/style/useNamingConvention|tests/e2e/coloring.spec.ts|Two consecutive uppercase characters are not allowed in camelCase because strictCase is set to `true`.
+biome|lint/style/useNamingConvention|tests/e2e/layout.spec.ts|This const name should be in camelCase or PascalCase.
+biome|lint/style/useNamingConvention|tests/e2e/layout.spec.ts|Two consecutive uppercase characters are not allowed in camelCase because strictCase is set to `true`.
+biome|lint/style/useNamingConvention|tests/e2e/order.spec.ts|This const name should be in camelCase or PascalCase.
+biome|lint/style/useNamingConvention|tests/e2e/read-aloud.spec.ts|Two consecutive uppercase characters are not allowed in camelCase because strictCase is set to `true`.
+biome|lint/style/useNamingConvention|tests/e2e/share.create.spec.ts|Two consecutive uppercase characters are not allowed in camelCase because strictCase is set to `true`.
+biome|lint/style/useNamingConvention|tests/unit/art-copies.test.ts|This object property name should be in camelCase.
+biome|lint/style/useNamingConvention|tests/unit/check-identifiers.test.ts|This object property name should be in camelCase.
+biome|lint/style/useNamingConvention|tests/unit/check-lampstand.test.ts|This object property name should be in camelCase.
+biome|lint/style/useNamingConvention|tests/unit/create-api.test.ts|This const name should be in camelCase or PascalCase.
+biome|lint/style/useNamingConvention|tests/unit/create-api.test.ts|This object property name should be in camelCase.
+biome|lint/style/useNamingConvention|tests/unit/create-crop.test.ts|This object property name should be in camelCase.
+biome|lint/style/useNamingConvention|tests/unit/create-signin.test.ts|This const name should be in camelCase or PascalCase.
+biome|lint/style/useNamingConvention|tests/unit/create-signin.test.ts|This object property name should be in camelCase.
+biome|lint/style/useNamingConvention|tests/unit/cutover.test.ts|This object property name should be in camelCase.
+biome|lint/style/useNamingConvention|tests/unit/family-book-pages.test.ts|This const name should be in camelCase or PascalCase.
+biome|lint/style/useNamingConvention|tests/unit/family-book-pages.test.ts|This object property name should be in camelCase.
+biome|lint/style/useNamingConvention|tests/unit/family-book-pdf.test.ts|This object property name should be in camelCase.
+biome|lint/style/useNamingConvention|tests/unit/family-book-people.test.ts|This object property name should be in camelCase.
+biome|lint/style/useNamingConvention|tests/unit/family-book-progress.test.ts|This object property name should be in camelCase.
+biome|lint/style/useNamingConvention|tests/unit/family-book.test.ts|This object property name should be in camelCase.
+biome|lint/style/useNamingConvention|tests/unit/family-fixtures.test.ts|This const name should be in camelCase or PascalCase.
+biome|lint/style/useNamingConvention|tests/unit/family-fixtures.test.ts|This object property name should be in camelCase.
+biome|lint/style/useNamingConvention|tests/unit/family-lib.test.ts|This object property name should be in camelCase.
+biome|lint/style/useNamingConvention|tests/unit/family-pages.test.ts|This const name should be in camelCase or PascalCase.
+biome|lint/style/useNamingConvention|tests/unit/family-pages.test.ts|This object property name should be in camelCase.
+biome|lint/style/useNamingConvention|tests/unit/family-pages.test.ts|This property name should be in camelCase.
+biome|lint/style/useNamingConvention|tests/unit/family-probe.test.ts|This object property name should be in camelCase.
+biome|lint/style/useNamingConvention|tests/unit/order-url-hosted.test.ts|This const name should be in camelCase or PascalCase.
+biome|lint/style/useNamingConvention|tests/unit/order-url.test.ts|This const name should be in camelCase or PascalCase.
+biome|lint/style/useNamingConvention|tests/unit/pdf-render.test.ts|This object property name should be in camelCase.
+biome|lint/style/useNamingConvention|tests/unit/readAloud.test.ts|Two consecutive uppercase characters are not allowed in camelCase because strictCase is set to `true`.
+biome|lint/style/useNamingConvention|tests/unit/write-prompts.test.ts|This object property name should be in camelCase.
+biome|lint/style/useNamingConvention|tests/unit/write-prompts.test.ts|This static class property name should be in camelCase or CONSTANT_CASE.
+biome|lint/style/useNamingConvention|tests/unit/write-prompts.test.ts|Two consecutive uppercase characters are not allowed in PascalCase because strictCase is set to `true`.
+biome|lint/style/useNamingConvention|tests/unit/write-prompts.test.ts|Two consecutive uppercase characters are not allowed in camelCase because strictCase is set to `true`.
+biome|lint/style/useNamingConvention|vite.config.ts|This object property name part should be in camelCase.
+biome|lint/suspicious/noAssignInExpressions|scripts/family/book.mjs|The assignment should not be in an expression.
+biome|lint/suspicious/noAssignInExpressions|src/create/steps/photos.ts|The assignment should not be in an expression.
+biome|lint/suspicious/noAssignInExpressions|tests/e2e/admin.create.spec.ts|The assignment should not be in an expression.
+biome|lint/suspicious/noAssignInExpressions|tests/unit/write-prompts.test.ts|The assignment should not be in an expression.
+biome|lint/suspicious/noConfusingVoidType|api/src/core/support.ts|void is confusing inside a union type.
+biome|lint/suspicious/noConfusingVoidType|src/admin/main.ts|void is confusing inside a union type.
+biome|lint/suspicious/noControlCharactersInRegex|api/src/core/support.ts|Unexpected control character in a regular expression.
+biome|lint/suspicious/noControlCharactersInRegex|scripts/create-api/server.mjs|Unexpected control character in a regular expression.
+biome|lint/suspicious/noControlCharactersInRegex|src/create/account.ts|Unexpected control character in a regular expression.
+biome|lint/suspicious/noDuplicateProperties|src/styles.css|Duplicate properties can lead to unexpected behavior and may override previous declarations unintentionally.
+biome|lint/suspicious/noExplicitAny|api/src/core/handler.ts|Unexpected any. Specify a different type.
+biome|lint/suspicious/noExplicitAny|api/src/core/http.ts|Unexpected any. Specify a different type.
+biome|lint/suspicious/noExplicitAny|api/src/core/order-view.ts|Unexpected any. Specify a different type.
+biome|lint/suspicious/noExplicitAny|api/src/core/support.ts|Unexpected any. Specify a different type.
+biome|lint/suspicious/noExplicitAny|api/src/pipeline-modules.d.ts|Unexpected any. Specify a different type.
+biome|lint/suspicious/noExplicitAny|api/src/workflow/orchestrator.ts|Unexpected any. Specify a different type.
+biome|lint/suspicious/noExplicitAny|api/test/adapters-azure.test.ts|Unexpected any. Specify a different type.
+biome|lint/suspicious/noExplicitAny|api/test/admin-link-email.test.ts|Unexpected any. Specify a different type.
+biome|lint/suspicious/noExplicitAny|api/test/admin.test.ts|Unexpected any. Specify a different type.
+biome|lint/suspicious/noExplicitAny|api/test/auth-flow-e2e.test.ts|Unexpected any. Specify a different type.
+biome|lint/suspicious/noExplicitAny|api/test/auth-routes.test.ts|Unexpected any. Specify a different type.
+biome|lint/suspicious/noExplicitAny|api/test/contract.test.ts|Unexpected any. Specify a different type.
+biome|lint/suspicious/noExplicitAny|api/test/helpers.ts|Unexpected any. Specify a different type.
+biome|lint/suspicious/noExplicitAny|api/test/reader-book.test.ts|Unexpected any. Specify a different type.
+biome|lint/suspicious/noExplicitAny|api/test/share.test.ts|Unexpected any. Specify a different type.
+biome|lint/suspicious/noExplicitAny|api/test/support.test.ts|Unexpected any. Specify a different type.
+biome|lint/suspicious/noExplicitAny|api/test/workflow-e2e.test.ts|Unexpected any. Specify a different type.
+biome|lint/suspicious/noExplicitAny|api/test/workflow.test.ts|Unexpected any. Specify a different type.
+biome|lint/suspicious/noExplicitAny|tests/e2e/admin.create.spec.ts|Unexpected any. Specify a different type.
+biome|lint/suspicious/noExplicitAny|tests/e2e/support.create.spec.ts|Unexpected any. Specify a different type.
+biome|lint/suspicious/noExplicitAny|tests/unit/art-copies.test.ts|Unexpected any. Specify a different type.
+biome|lint/suspicious/noExplicitAny|tests/unit/book-pdf-cli.test.ts|Unexpected any. Specify a different type.
+biome|lint/suspicious/noExplicitAny|tests/unit/check-lampstand.test.ts|Unexpected any. Specify a different type.
+biome|lint/suspicious/noExplicitAny|tests/unit/create-api-current.test.ts|Unexpected any. Specify a different type.
+biome|lint/suspicious/noExplicitAny|tests/unit/create-api.test.ts|Unexpected any. Specify a different type.
+biome|lint/suspicious/noExplicitAny|tests/unit/create-contract.test.ts|Unexpected any. Specify a different type.
+biome|lint/suspicious/noExplicitAny|tests/unit/create-crop.test.ts|Unexpected any. Specify a different type.
+biome|lint/suspicious/noExplicitAny|tests/unit/create-signin.test.ts|Unexpected any. Specify a different type.
+biome|lint/suspicious/noExplicitAny|tests/unit/family-book-pages.test.ts|Unexpected any. Specify a different type.
+biome|lint/suspicious/noExplicitAny|tests/unit/family-book-pdf.test.ts|Unexpected any. Specify a different type.
+biome|lint/suspicious/noExplicitAny|tests/unit/family-book-people.test.ts|Unexpected any. Specify a different type.
+biome|lint/suspicious/noExplicitAny|tests/unit/family-book-progress.test.ts|Unexpected any. Specify a different type.
+biome|lint/suspicious/noExplicitAny|tests/unit/family-book.test.ts|Unexpected any. Specify a different type.
+biome|lint/suspicious/noExplicitAny|tests/unit/family-fixtures.test.ts|Unexpected any. Specify a different type.
+biome|lint/suspicious/noExplicitAny|tests/unit/family-lib.test.ts|Unexpected any. Specify a different type.
+biome|lint/suspicious/noExplicitAny|tests/unit/family-mouse-spot.test.ts|Unexpected any. Specify a different type.
+biome|lint/suspicious/noExplicitAny|tests/unit/family-order.test.ts|Unexpected any. Specify a different type.
+biome|lint/suspicious/noExplicitAny|tests/unit/family-pages.test.ts|Unexpected any. Specify a different type.
+biome|lint/suspicious/noExplicitAny|tests/unit/family-probe.test.ts|Unexpected any. Specify a different type.
+biome|lint/suspicious/noExplicitAny|tests/unit/family-progress-file.test.ts|Unexpected any. Specify a different type.
+biome|lint/suspicious/noExplicitAny|tests/unit/pdf-layout.test.ts|Unexpected any. Specify a different type.
+biome|lint/suspicious/noExplicitAny|tests/unit/pdf-render.test.ts|Unexpected any. Specify a different type.
+biome|lint/suspicious/noExplicitAny|tests/unit/reader-copies.test.ts|Unexpected any. Specify a different type.
+biome|lint/suspicious/noExplicitAny|tests/unit/validate-foundation.test.ts|Unexpected any. Specify a different type.
+biome|lint/suspicious/noExplicitAny|tests/unit/validate-order.test.ts|Unexpected any. Specify a different type.
+biome|lint/suspicious/noExplicitAny|tests/unit/write-prompts.test.ts|Unexpected any. Specify a different type.
+biome|lint/suspicious/noImplicitAnyLet|api/src/adapters/fs.ts|This variable implicitly has the any type.
+biome|lint/suspicious/noImplicitAnyLet|api/src/workflow/workspace.ts|This variable implicitly has the any type.
+biome|lint/suspicious/noTemplateCurlyInString|tests/unit/check-identifiers.test.ts|Unexpected template string placeholder.
+biome|lint/suspicious/noTemplateCurlyInString|tests/unit/check-workflows.test.ts|Unexpected template string placeholder.
+biome|lint/suspicious/useIterableCallbackReturn|scripts/build-book.mjs|This callback passed to forEach() iterable method should not return a value.
+biome|lint/suspicious/useIterableCallbackReturn|scripts/create-api/fake-runner.mjs|This callback passed to forEach() iterable method should not return a value.
+biome|lint/suspicious/useIterableCallbackReturn|scripts/family/book.mjs|This callback passed to forEach() iterable method should not return a value.
+biome|lint/suspicious/useIterableCallbackReturn|scripts/family/lib.mjs|This callback passed to forEach() iterable method should not return a value.
+biome|lint/suspicious/useIterableCallbackReturn|scripts/pdf/layout.mjs|This callback passed to forEach() iterable method should not return a value.
+biome|lint/suspicious/useIterableCallbackReturn|src/create/main.ts|This callback passed to forEach() iterable method should not return a value.
+biome|lint/suspicious/useIterableCallbackReturn|tests/unit/family-book-progress.test.ts|This callback passed to forEach() iterable method should not return a value.

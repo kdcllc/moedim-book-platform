@@ -1,12 +1,12 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect, test, type Page } from "@playwright/test";
-import { DEDICATION, ORDER_ID, TITLE_LINE, foundation, routeOrder } from "./fixtures/order-book";
+import { expect, type Page, test } from "@playwright/test";
+import { DEDICATION, foundation, ORDER_ID, routeOrder, TITLE_LINE } from "./fixtures/order-book";
 
 const { version } = JSON.parse(readFileSync(join(process.cwd(), "package.json"), "utf8")) as { version: string };
 const LAST_FOUNDATION = foundation.pages.length - 1;
 // highest story page number (the dedication is unnumbered)
-const LAST_NUMBER = Math.max(...foundation.pages.map(p => p.number));
+const LAST_NUMBER = Math.max(...foundation.pages.map((p) => p.number));
 
 const cover = (page: Page) => page.locator('.page[data-offset="0"]');
 const indicator = (page: Page) => page.locator("#page-indicator");
@@ -41,7 +41,7 @@ test("the order cover shows the title line and a Dedication page follows it", as
   await page.keyboard.press("ArrowRight");
   await expect(indicator(page)).toHaveText(`Page 1 of ${LAST_NUMBER}`);
   // screen readers hear the page number and title
-  const title1 = (foundation.pages.find(p => p.number === 1) as unknown as { title: string }).title;
+  const title1 = (foundation.pages.find((p) => p.number === 1) as unknown as { title: string }).title;
   await expect(page.locator("body > p[role=status].sr-only")).toHaveText(`Page 1 of ${LAST_NUMBER}: ${title1}`);
 });
 
@@ -84,7 +84,10 @@ test("the order and the foundation keep separate reading positions across reload
   await page.goto(`/?order=${ORDER_ID}`);
   await expect(indicator(page)).toHaveText(`Page 1 of ${LAST_NUMBER}`);
 
-  const keys = await page.evaluate(() => [localStorage.getItem("maccabees.page"), localStorage.getItem("maccabees.page.test-order")]);
+  const keys = await page.evaluate(() => [
+    localStorage.getItem("maccabees.page"),
+    localStorage.getItem("maccabees.page.test-order"),
+  ]);
   expect(keys).toEqual(["3", "1"]);
 });
 
@@ -102,7 +105,9 @@ test("an invalid order id loads the foundation book", async ({ context, page }) 
 });
 
 test("a missing order shows an error that names the order id", async ({ context, page }) => {
-  await context.route("**/orders/missing-order/book.json", route => route.fulfill({ status: 404, body: "not found" }));
+  await context.route("**/orders/missing-order/book.json", (route) =>
+    route.fulfill({ status: 404, body: "not found" }),
+  );
   await page.goto("/?order=missing-order");
   await expect(page.locator("#stage .loading")).toContainText("missing-order");
   await expect(page.locator("#stage .loading")).toContainText("could not be opened");
@@ -147,14 +152,19 @@ test("the service worker never caches anything under /orders/", async ({ context
   await routeOrder(context);
   await page.goto("/");
   await expect(indicator(page)).toHaveText("Cover");
-  await page.evaluate(async () => { await navigator.serviceWorker.ready; });
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready;
+  });
   await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller), { timeout: 15_000 }).toBe(true);
 
   // Page 4 shows the order picture, so both the book and the picture are requested.
   await page.goto(`/?order=${ORDER_ID}#p=4`);
   await expect(cover(page).locator("img").first()).toHaveJSProperty("complete", true);
   await expect.poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null)).toBe(true);
-  await expect(page.locator(".page[data-offset=\"0\"] img").first()).toHaveAttribute("src", /\/orders\/test-order\/images\/page-04\.png$/);
+  await expect(page.locator('.page[data-offset="0"] img').first()).toHaveAttribute(
+    "src",
+    /\/orders\/test-order\/images\/page-04\.png$/,
+  );
   await page.waitForTimeout(500);
   expect(await ordersInCaches(page)).toEqual([]);
   // the cache API did work for the foundation's shell, so the check above is meaningful
@@ -170,7 +180,9 @@ test("opening an order does not re-save the book for a device saved at an older 
   await page.evaluate((v: string) => localStorage.setItem("maccabees.offlineSaved", v), OLD);
   await page.goto("/");
   await expect(indicator(page)).toHaveText("Cover");
-  await expect.poll(() => page.evaluate(() => localStorage.getItem("maccabees.offlineSaved")), { timeout: 30_000 }).toBe(version);
+  await expect
+    .poll(() => page.evaluate(() => localStorage.getItem("maccabees.offlineSaved")), { timeout: 30_000 })
+    .toBe(version);
 
   // The order book leaves the record alone and caches nothing under /orders/.
   await page.evaluate((v: string) => localStorage.setItem("maccabees.offlineSaved", v), OLD);

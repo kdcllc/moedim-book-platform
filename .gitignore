@@ -44,3 +44,5 @@ api/local.settings.json
 tfplan
 crash.log
 modules/**/.terraform.lock.hcl
+
+design/.preflight-*

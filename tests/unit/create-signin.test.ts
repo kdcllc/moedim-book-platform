@@ -5,10 +5,10 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import vm from "node:vm";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiRequestError, createApiClient } from "../../src/create/api";
 import { ACCOUNT_POINTS, READER_SIGNIN_POINTS } from "../../src/account-help";
-import { signInHref } from "../../src/create/ui";
 import { DEFAULT_NEXT, safeNext, signInPageHref } from "../../src/create/account";
+import { ApiRequestError, createApiClient } from "../../src/create/api";
+import { signInHref } from "../../src/create/ui";
 
 const REPO = join(__dirname, "..", "..");
 
@@ -21,9 +21,18 @@ describe("ApiRequestError.signInNeeded", () => {
   });
 
   it("is what the client raises for a 401 answer, with the server's message", async () => {
-    const fetch = vi.fn(async () => new Response(JSON.stringify({ error: "sign in first" }), { status: 401, headers: { "content-type": "application/json" } }));
+    const fetch = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ error: "sign in first" }), {
+          status: 401,
+          headers: { "content-type": "application/json" },
+        }),
+    );
     const api = createApiClient({ baseUrl: "http://127.0.0.1:1", fetch: fetch as unknown as typeof globalThis.fetch });
-    const err = await api.getOrder("fam-aaaaaaaa").then(() => null, e => e);
+    const err = await api.getOrder("fam-aaaaaaaa").then(
+      () => null,
+      (e) => e,
+    );
     expect(err).toBeInstanceOf(ApiRequestError);
     expect(err.signInNeeded).toBe(true);
     expect(err.error).toBe("sign in first");
@@ -31,16 +40,26 @@ describe("ApiRequestError.signInNeeded", () => {
   });
 
   it("is false for another failing status from the client", async () => {
-    const fetch = vi.fn(async () => new Response(JSON.stringify({ error: "unknown order" }), { status: 404, headers: { "content-type": "application/json" } }));
+    const fetch = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ error: "unknown order" }), {
+          status: 404,
+          headers: { "content-type": "application/json" },
+        }),
+    );
     const api = createApiClient({ baseUrl: "http://127.0.0.1:1", fetch: fetch as unknown as typeof globalThis.fetch });
-    const err = await api.getOrder("fam-aaaaaaaa").then(() => null, e => e);
+    const err = await api.getOrder("fam-aaaaaaaa").then(
+      () => null,
+      (e) => e,
+    );
     expect(err.signInNeeded).toBe(false);
     expect(err.status).toBe(404);
   });
 });
 
 describe("signInHref", () => {
-  const withLocation = (pathname: string, hash: string, search = "") => vi.stubGlobal("location", { pathname, search, hash });
+  const withLocation = (pathname: string, hash: string, search = "") =>
+    vi.stubGlobal("location", { pathname, search, hash });
   afterEach(() => vi.unstubAllGlobals());
 
   it("goes to the site's sign-in page and returns to the page, with the path and hash URL-encoded", () => {
@@ -84,15 +103,32 @@ describe("safeNext", () => {
 
   it("falls back to the wizard for anything that could leave the site or is not a plain path", () => {
     const bad = [
-      null, undefined, "",
-      "//evil.example", "//evil", "https://x", "https://evil.example/create.html", "javascript:alert(1)",
-      "/\\x", "/\\evil.example", "/\\x",
-      "/\t/evil.example", "/\n/evil.example", "/\r/evil.example", "/\u0000x", "/\u007fx",
-      "/create.html with space", " /create.html", "/create.html\u00a0",
-      "create.html", "#/family", "?next=/x",
+      null,
+      undefined,
+      "",
+      "//evil.example",
+      "//evil",
+      "https://x",
+      "https://evil.example/create.html",
+      "javascript:alert(1)",
+      "/\\x",
+      "/\\evil.example",
+      "/\\x",
+      "/\t/evil.example",
+      "/\n/evil.example",
+      "/\r/evil.example",
+      "/\u0000x",
+      "/\u007fx",
+      "/create.html with space",
+      " /create.html",
+      "/create.html\u00a0",
+      "create.html",
+      "#/family",
+      "?next=/x",
       `/${"a".repeat(300)}`,
     ];
-    for (const raw of bad) expect(safeNext(raw as string | null | undefined, ORIGIN), JSON.stringify(raw)).toBe(DEFAULT_NEXT);
+    for (const raw of bad)
+      expect(safeNext(raw as string | null | undefined, ORIGIN), JSON.stringify(raw)).toBe(DEFAULT_NEXT);
     expect(DEFAULT_NEXT).toBe("/create.html");
   });
 
@@ -105,7 +141,8 @@ describe("safeNext", () => {
   it("normalises dot segments, and never gives back a path that a browser would read as another host", () => {
     expect(safeNext("/a/../create.html", ORIGIN)).toBe("/create.html");
     // these resolve to a path starting "//", which location.replace would take to evil.example
-    for (const raw of ["/..//evil.example", "/.//evil.example", "/%2e%2e//evil.example"]) expect(safeNext(raw, ORIGIN), raw).toBe(DEFAULT_NEXT);
+    for (const raw of ["/..//evil.example", "/.//evil.example", "/%2e%2e//evil.example"])
+      expect(safeNext(raw, ORIGIN), raw).toBe(DEFAULT_NEXT);
   });
 });
 
@@ -123,23 +160,42 @@ describe("service worker: private paths go to the network", () => {
       URL,
       Promise,
     };
-    sandbox.self = { addEventListener: (type: string, fn: (e: any) => void) => { listeners[type] = fn; }, clients: {}, skipWaiting: () => undefined, location: sandbox.location };
+    sandbox.self = {
+      addEventListener: (type: string, fn: (e: any) => void) => {
+        listeners[type] = fn;
+      },
+      clients: {},
+      skipWaiting: () => undefined,
+      location: sandbox.location,
+    };
     vm.runInNewContext(source, sandbox);
     let took = false;
     const event = {
       request: { method: opts.method ?? "GET", url: `http://localhost${url}`, mode: opts.mode ?? "cors" },
-      respondWith: (p: Promise<unknown>) => { took = true; void Promise.resolve(p).catch(() => undefined); },
+      respondWith: (p: Promise<unknown>) => {
+        took = true;
+        void Promise.resolve(p).catch(() => undefined);
+      },
     };
     listeners.fetch!(event);
     return took;
   }
 
   it("leaves /api/, /.auth/ and /create.html to the network, also for navigations", () => {
-    for (const url of ["/api/orders/fam-aaaaaaaa", "/api/orders/fam-aaaaaaaa/files/images/p3.jpg", "/api/orders/x/pdf", "/.auth/login/familyid", "/.auth/me", "/create.html", "/create", "/sign-in.html"]) {
+    for (const url of [
+      "/api/orders/fam-aaaaaaaa",
+      "/api/orders/fam-aaaaaaaa/files/images/p3.jpg",
+      "/api/orders/x/pdf",
+      "/.auth/login/familyid",
+      "/.auth/me",
+      "/create.html",
+      "/create",
+      "/sign-in.html",
+    ]) {
       expect(handled(url), url).toBe(false);
       expect(handled(url, { mode: "navigate" }), `${url} (navigate)`).toBe(false);
     }
-    expect(handled("/orders/fam-aaaaaaaa/book.json")).toBe(false);   // order pictures and books too
+    expect(handled("/orders/fam-aaaaaaaa/book.json")).toBe(false); // order pictures and books too
   });
 
   it("still serves the offline book: shell navigation, book JSON, hashed assets and pictures", () => {
@@ -157,11 +213,11 @@ describe("service worker: private paths go to the network", () => {
 describe("sign-in wording", () => {
   it("the account points say any email works, there is no password, a 6-digit code, and the first sign-in makes the account", () => {
     expect(ACCOUNT_POINTS).toHaveLength(4);
-    expect(ACCOUNT_POINTS.some(p => p.includes("any email address"))).toBe(true);
-    expect(ACCOUNT_POINTS.some(p => p.includes("no password"))).toBe(true);
-    expect(ACCOUNT_POINTS.some(p => p.includes("6-digit code"))).toBe(true);
-    expect(ACCOUNT_POINTS.some(p => p.includes("first time you sign in"))).toBe(true);
-    expect(ACCOUNT_POINTS.some(p => p.includes("Spam or Junk"))).toBe(true);
+    expect(ACCOUNT_POINTS.some((p) => p.includes("any email address"))).toBe(true);
+    expect(ACCOUNT_POINTS.some((p) => p.includes("no password"))).toBe(true);
+    expect(ACCOUNT_POINTS.some((p) => p.includes("6-digit code"))).toBe(true);
+    expect(ACCOUNT_POINTS.some((p) => p.includes("first time you sign in"))).toBe(true);
+    expect(ACCOUNT_POINTS.some((p) => p.includes("Spam or Junk"))).toBe(true);
     for (const p of ACCOUNT_POINTS) expect(p).not.toContain("Create one");
   });
 

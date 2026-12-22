@@ -33,7 +33,7 @@ describe("pageKey", () => {
 });
 
 describe("shareTokenFrom", () => {
-  const TOKEN = "AbC123_-".repeat(4);   // 32 characters, the shortest valid token
+  const TOKEN = "AbC123_-".repeat(4); // 32 characters, the shortest valid token
 
   it("reads a valid share token", () => {
     expect(TOKEN).toHaveLength(32);

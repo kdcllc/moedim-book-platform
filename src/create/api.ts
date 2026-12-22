@@ -3,8 +3,8 @@ import type {
   ApiError,
   EstimateView,
   OrderView,
-  PhotoSlot,
   PersonInput,
+  PhotoSlot,
   RunRequest,
   RunView,
   ShareView,
@@ -82,15 +82,13 @@ export function createApiClient({ baseUrl = "/api", fetch = globalThis.fetch }: 
   }
 
   return {
-    createOrder: (): Promise<OrderView> =>
-      json<OrderView>(`${baseUrl}/orders`, "POST", { consent: true, adult: true }),
+    createOrder: (): Promise<OrderView> => json<OrderView>(`${baseUrl}/orders`, "POST", { consent: true, adult: true }),
     getOrder: (orderId: string): Promise<OrderView> => json<OrderView>(orderPath(orderId), "GET"),
     putFamily: (
       orderId: string,
       family: { people: PersonInput[]; titleLine?: string | null; dedication?: string | null },
     ): Promise<OrderView> => json<OrderView>(`${orderPath(orderId)}/family`, "PUT", family),
-    putStep: (orderId: string, step: WizardStep): Promise<void> =>
-      empty(`${orderPath(orderId)}/step`, "PUT", { step }),
+    putStep: (orderId: string, step: WizardStep): Promise<void> => empty(`${orderPath(orderId)}/step`, "PUT", { step }),
     putPhoto: async (orderId: string, personId: string, n: PhotoSlot, blob: Blob): Promise<OrderView> => {
       const res = await request(`${orderPath(orderId)}/photos/${seg(personId)}/${seg(n)}`, {
         method: "PUT",
@@ -109,10 +107,12 @@ export function createApiClient({ baseUrl = "/api", fetch = globalThis.fetch }: 
       json<OrderView>(`${orderPath(orderId)}/descriptions/${seg(personId)}`, "PUT", { description }),
     createShare: (orderId: string): Promise<ShareView> => json<ShareView>(`${orderPath(orderId)}/share`, "POST"),
     revokeShare: (orderId: string): Promise<void> => empty(`${orderPath(orderId)}/share`, "DELETE"),
-    listSupportThreads: (): Promise<SupportThreadSummary[]> => json<SupportThreadSummary[]>(`${baseUrl}/support/threads`, "GET"),
+    listSupportThreads: (): Promise<SupportThreadSummary[]> =>
+      json<SupportThreadSummary[]>(`${baseUrl}/support/threads`, "GET"),
     createSupportThread: (input: { subject: string; body: string; orderId?: string }): Promise<SupportThreadView> =>
       json<SupportThreadView>(`${baseUrl}/support/threads`, "POST", input),
-    getSupportThread: (tid: string): Promise<SupportThreadView> => json<SupportThreadView>(`${baseUrl}/support/threads/${seg(tid)}`, "GET"),
+    getSupportThread: (tid: string): Promise<SupportThreadView> =>
+      json<SupportThreadView>(`${baseUrl}/support/threads/${seg(tid)}`, "GET"),
     postSupportMessage: (tid: string, body: string): Promise<SupportThreadView> =>
       json<SupportThreadView>(`${baseUrl}/support/threads/${seg(tid)}/messages`, "POST", { body }),
     closeSupportThread: (tid: string): Promise<SupportThreadView> =>

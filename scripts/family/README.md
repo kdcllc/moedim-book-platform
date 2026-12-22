@@ -28,21 +28,21 @@ Prompts are versioned files in `prompts/family/`. The findings are in
 Environment variables or `.env` (see `.env.example`). Other defaults match `scripts/write-prompts.mjs` and
 `scripts/generate-images.sh`.
 
-| Setting | Default |
-| --- | --- |
-| `ANTHROPIC_FOUNDRY_API_KEY` (else `AZURE_IMAGE_API_KEY`) | Claude key (never printed or stored) |
-| `ANTHROPIC_FOUNDRY_RESOURCE` | `<your-resource>` (required unless `ANTHROPIC_FOUNDRY_BASE_URL` is set; no default) |
-| `ANTHROPIC_FOUNDRY_BASE_URL` | none (instead of the resource name) |
-| `AZURE_CHAT_DEPLOYMENT` | `claude-opus-5-5-fast` |
-| `AZURE_IMAGE_API_KEY` | image key (the old name `AZURE_API_KEY` is no longer read: rename that line in `.env`) |
-| `AZURE_IMAGE_ENDPOINT` | `https://<your-resource>.cognitiveservices.azure.com` (required for picture calls; no default) |
-| `AZURE_IMAGE_DEPLOYMENT` | `gpt-image-2.5-sunburst` |
-| `AZURE_IMAGE_API_VERSION` | `2024-02-01` |
-| `AZURE_AUTH` | `bearer` (or `api-key`) |
-| `FAMILY_SPEND_CAP` | `15` (USD) |
-| `FAMILY_TEST_DIR` | `family-test` |
-| `FAMILY_ORDER_CAP` | `20` (USD; Phase 1a spend cap per order, or `--cap`) |
-| `REQUESTS_PER_MINUTE` | `10` |
+| Setting                                                  | Default                                                                                        |
+| -------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `ANTHROPIC_FOUNDRY_API_KEY` (else `AZURE_IMAGE_API_KEY`) | Claude key (never printed or stored)                                                           |
+| `ANTHROPIC_FOUNDRY_RESOURCE`                             | `<your-resource>` (required unless `ANTHROPIC_FOUNDRY_BASE_URL` is set; no default)            |
+| `ANTHROPIC_FOUNDRY_BASE_URL`                             | none (instead of the resource name)                                                            |
+| `AZURE_CHAT_DEPLOYMENT`                                  | `claude-opus-5-5-fast`                                                                         |
+| `AZURE_IMAGE_API_KEY`                                    | image key (the old name `AZURE_API_KEY` is no longer read: rename that line in `.env`)         |
+| `AZURE_IMAGE_ENDPOINT`                                   | `https://<your-resource>.cognitiveservices.azure.com` (required for picture calls; no default) |
+| `AZURE_IMAGE_DEPLOYMENT`                                 | `gpt-image-2.5-sunburst`                                                                       |
+| `AZURE_IMAGE_API_VERSION`                                | `2024-02-01`                                                                                   |
+| `AZURE_AUTH`                                             | `bearer` (or `api-key`)                                                                        |
+| `FAMILY_SPEND_CAP`                                       | `15` (USD)                                                                                     |
+| `FAMILY_TEST_DIR`                                        | `family-test`                                                                                  |
+| `FAMILY_ORDER_CAP`                                       | `20` (USD; Phase 1a spend cap per order, or `--cap`)                                           |
+| `REQUESTS_PER_MINUTE`                                    | `10`                                                                                           |
 
 ## Spend cap and cost log
 
@@ -91,9 +91,22 @@ The three scripts exchange these files. Shapes are fixed.
 ### `family-test/fixtures/family.json` (written by `family:fixtures`)
 
 ```json
-{ "version": 1, "createdAt": "<ISO>", "promptVersions": { "synthetic-adult": 1, "synthetic-child": 1 },
-  "members": [ { "id": "ima", "name": "Miriam", "role": "Ima/Mom", "ageGroup": "adult", "kind": "photo",
-                 "look": "<fixed look text>", "photos": ["ima.png"] } ] }
+{
+  "version": 1,
+  "createdAt": "<ISO>",
+  "promptVersions": { "synthetic-adult": 1, "synthetic-child": 1 },
+  "members": [
+    {
+      "id": "ima",
+      "name": "Miriam",
+      "role": "Ima/Mom",
+      "ageGroup": "adult",
+      "kind": "photo",
+      "look": "<fixed look text>",
+      "photos": ["ima.png"]
+    }
+  ]
+}
 ```
 
 Members: `ima` Miriam (Ima/Mom, adult, photo), `abba` David (Abba/Dad, adult, photo), `child1` Ava (child,
@@ -102,19 +115,49 @@ Members: `ima` Miriam (Ima/Mom, adult, photo), `abba` David (Abba/Dad, adult, ph
 ### `family-test/results/probes.json` (written by `family:probe`)
 
 ```json
-{ "version": 1, "ranAt": "<ISO>", "deployments": { "claude": "<name>", "image": "<name>" },
+{
+  "version": 1,
+  "ranAt": "<ISO>",
+  "deployments": { "claude": "<name>", "image": "<name>" },
   "promptVersions": { "photo-check": 1, "appearance": 1, "probe-sheet": 1, "probe-edit": 1 },
   "claudeJson": { "ok": true, "validFirstTry": 7, "reasked": 1, "failed": 0 },
-  "photoChecks": [ { "member": "ima", "photo": "ima.png", "usable": true, "problems": [], "ageGroupGuess": "adult" } ],
-  "appearance": { "ima": { "description": "…", "hair": "…", "eyes": "…", "skinTone": "…", "glasses": false,
-                           "facialHair": "…", "expression": "…", "apparentAgeGroup": "adult" } },
+  "photoChecks": [{ "member": "ima", "photo": "ima.png", "usable": true, "problems": [], "ageGroupGuess": "adult" }],
+  "appearance": {
+    "ima": {
+      "description": "…",
+      "hair": "…",
+      "eyes": "…",
+      "skinTone": "…",
+      "glasses": false,
+      "facialHair": "…",
+      "expression": "…",
+      "apparentAgeGroup": "adult"
+    }
+  },
   "sheet": { "ok": true, "file": "images/probe-child1-sheet.png", "latencyMs": 0, "costUsd": 0 },
-  "edits": { "endpointStyle": "deployments|v1|none", "inputFidelity": "supported|unsupported|unknown",
-    "probes": { "adultPhoto": { "outcome": "ok|refused|error|not-found|unsupported|skipped", "status": 200,
-                                "error": null, "file": "images/probe-adultPhoto.png", "latencyMs": 0, "costUsd": 0,
-                                "quality": "medium", "references": 1, "sentWithInputFidelity": true },
-                "childSheet": { }, "multiRef": { } } },
-  "referenceModeAllowed": false, "illustratedReferencesAllowed": false, "multiReferenceAllowed": false }
+  "edits": {
+    "endpointStyle": "deployments|v1|none",
+    "inputFidelity": "supported|unsupported|unknown",
+    "probes": {
+      "adultPhoto": {
+        "outcome": "ok|refused|error|not-found|unsupported|skipped",
+        "status": 200,
+        "error": null,
+        "file": "images/probe-adultPhoto.png",
+        "latencyMs": 0,
+        "costUsd": 0,
+        "quality": "medium",
+        "references": 1,
+        "sentWithInputFidelity": true
+      },
+      "childSheet": {},
+      "multiRef": {}
+    }
+  },
+  "referenceModeAllowed": false,
+  "illustratedReferencesAllowed": false,
+  "multiReferenceAllowed": false
+}
 ```
 
 - `referenceModeAllowed` is true when the `adultPhoto` probe is ok, `illustratedReferencesAllowed` when
@@ -131,15 +174,53 @@ Members: `ima` Miriam (Ima/Mom, adult, photo), `abba` David (Abba/Dad, adult, ph
 ### `family-test/results/pages.json` (written by `family:pages`)
 
 ```json
-{ "version": 1, "ranAt": "<ISO>", "promptVersions": { "character-sheet": 1, "page-scene": 6, "quality-check": 7, "consistency": 1 },
-  "modes": { "described": {
-    "sheets": { "ima": { "ok": true, "file": "images/described/sheet-ima.png", "via": "generate|edit", "latencyMs": 0, "costUsd": 0, "outcome": "ok" } },
-    "pages": { "4": { "members": ["ima","child1"], "prompt": "…", "alt": "…", "via": "generate|edit",
-                       "attempts": [ { "quality": "high", "outcome": "ok", "qc": { "pass": true, "peopleCount": 2, "likeness": {"ima": 4}, "problems": [], "mouseSpot": "under the table on the left" }, "latencyMs": 0, "costUsd": 0 } ],
-                       "final": "images/described/p04.png", "needsHuman": false } },
-    "consistency": { "perMember": { "ima": 4 }, "notes": "…" },
-    "totals": { "images": 0, "claudeCalls": 0, "costUsd": 0, "wallMs": 0, "refusals": 0 } },
-  "reference": { "skipped": "referenceModeAllowed=false" } } }
+{
+  "version": 1,
+  "ranAt": "<ISO>",
+  "promptVersions": { "character-sheet": 1, "page-scene": 6, "quality-check": 7, "consistency": 1 },
+  "modes": {
+    "described": {
+      "sheets": {
+        "ima": {
+          "ok": true,
+          "file": "images/described/sheet-ima.png",
+          "via": "generate|edit",
+          "latencyMs": 0,
+          "costUsd": 0,
+          "outcome": "ok"
+        }
+      },
+      "pages": {
+        "4": {
+          "members": ["ima", "child1"],
+          "prompt": "…",
+          "alt": "…",
+          "via": "generate|edit",
+          "attempts": [
+            {
+              "quality": "high",
+              "outcome": "ok",
+              "qc": {
+                "pass": true,
+                "peopleCount": 2,
+                "likeness": { "ima": 4 },
+                "problems": [],
+                "mouseSpot": "under the table on the left"
+              },
+              "latencyMs": 0,
+              "costUsd": 0
+            }
+          ],
+          "final": "images/described/p04.png",
+          "needsHuman": false
+        }
+      },
+      "consistency": { "perMember": { "ima": 4 }, "notes": "…" },
+      "totals": { "images": 0, "claudeCalls": 0, "costUsd": 0, "wallMs": 0, "refusals": 0 }
+    },
+    "reference": { "skipped": "referenceModeAllowed=false" }
+  }
+}
 ```
 
 Pages 4, 14 and 19 are used. `family:pages` makes REFERENCE mode only when `probes.json` says

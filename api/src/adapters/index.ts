@@ -2,9 +2,9 @@
 import path from "node:path";
 import { DefaultAzureCredential } from "@azure/identity";
 import type { Stores } from "../ports.js";
-import { createFsStores } from "./fs.js";
 import { createBlobFileStore } from "./blob.js";
 import { createCosmosStores } from "./cosmos.js";
+import { createFsStores } from "./fs.js";
 
 export { createFsStores } from "./fs.js";
 

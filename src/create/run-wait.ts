@@ -2,7 +2,15 @@
 // progress steps.
 import type { OrderView, PageView } from "./api-types";
 import { HOSTED, plainStatus } from "./hosted";
-import { PIPELINE, STAGE_WORDS, expectedText, heartbeatText, runProgress, stepsFor, type ProgressStage } from "./run-progress";
+import {
+  expectedText,
+  heartbeatText,
+  PIPELINE,
+  type ProgressStage,
+  runProgress,
+  STAGE_WORDS,
+  stepsFor,
+} from "./run-progress";
 import { errorBox, h, picture, progressBar, type StepContext } from "./ui";
 
 export interface WaitOptions {
@@ -74,15 +82,23 @@ export function elapsedMs(order: OrderView, now: number = Date.now()): number | 
 export function livePictures(order: OrderView): Array<{ key: string; url: string; alt: string }> {
   if (order.run.until === "book") {
     const redo = redoSet(order);
-    return (order.pages ?? []).flatMap((p) => p.imageUrl && (!redo || (redo.has(p.number) && drawnThisRun(order, p)))
-      ? [{ key: `page-${p.number}`, url: p.imageUrl, alt: p.number === 0 ? "The cover, just drawn" : `Page ${p.number}, just drawn` }]
-      : []);
+    return (order.pages ?? []).flatMap((p) =>
+      p.imageUrl && (!redo || (redo.has(p.number) && drawnThisRun(order, p)))
+        ? [
+            {
+              key: `page-${p.number}`,
+              url: p.imageUrl,
+              alt: p.number === 0 ? "The cover, just drawn" : `Page ${p.number}, just drawn`,
+            },
+          ]
+        : [],
+    );
   }
   if (order.run.until === "sheets" && order.sheets) {
     const sheets = order.sheets;
-    return order.family.people.flatMap((p) => sheets[p.id]
-      ? [{ key: `sheet-${p.id}`, url: sheets[p.id]!.url, alt: `${p.name}, just drawn` }]
-      : []);
+    return order.family.people.flatMap((p) =>
+      sheets[p.id] ? [{ key: `sheet-${p.id}`, url: sheets[p.id]!.url, alt: `${p.name}, just drawn` }] : [],
+    );
   }
   return [];
 }
@@ -92,13 +108,25 @@ export function livePictures(order: OrderView): Array<{ key: string; url: string
  * drawn" (book runs), the time since the run started, the pictures drawn so far (added as they appear), and the
  * log tail in a collapsed "Details for the developer" block. The time ticks every second while the panel is shown.
  */
-export function statusBlock(prefix: string, stage?: ProgressStage, signal?: AbortSignal): { root: HTMLElement; update(order: OrderView): void } {
+export function statusBlock(
+  prefix: string,
+  stage?: ProgressStage,
+  signal?: AbortSignal,
+): { root: HTMLElement; update(order: OrderView): void } {
   const spinner = h("span", { class: "spinner", "aria-hidden": "true" });
   const lead = h("p", { class: "wait-lead" }, prefix);
   lead.hidden = !prefix;
   const stageEl = h("p", { class: "wait-stage", role: "status", "aria-live": "polite" }, "Starting…");
-  const bar = stage ? progressBar(stage === "making" ? "Progress making the book" : stage === "characters" ? "Progress drawing the characters" : "Progress describing the people") : null;
-  const nowEl = h("p", { class: "wait-now" });   // not a live region
+  const bar = stage
+    ? progressBar(
+        stage === "making"
+          ? "Progress making the book"
+          : stage === "characters"
+            ? "Progress drawing the characters"
+            : "Progress describing the people",
+      )
+    : null;
+  const nowEl = h("p", { class: "wait-now" }); // not a live region
   nowEl.hidden = true;
   const etaEl = h("p", { class: "wait-eta hint" });
   etaEl.hidden = true;
@@ -113,16 +141,25 @@ export function statusBlock(prefix: string, stage?: ProgressStage, signal?: Abor
   const log = h("pre", { class: "log" });
   const root = h("div", { class: "wait", "aria-busy": "true" }, [
     h("div", { class: "wait-head" }, [spinner, h("div", {}, [lead, stageEl])]),
-    ...(bar ? [bar.root, nowEl, etaEl] : []), counts, elapsed, ...(stage ? [beat] : []), thumbs,
+    ...(bar ? [bar.root, nowEl, etaEl] : []),
+    counts,
+    elapsed,
+    ...(stage ? [beat] : []),
+    thumbs,
     ...(HOSTED ? [] : [h("details", {}, [h("summary", {}, "Details for the developer"), log])]),
   ]);
-  const shown = new Map<string, string>();   // key -> url shown
+  const shown = new Map<string, string>(); // key -> url shown
   let last: OrderView | null = null;
   let timer = 0;
-  let lastPollAt: number | null = null;   // set by polled orders only, not by the first (already known) order
+  let lastPollAt: number | null = null; // set by polled orders only, not by the first (already known) order
   let updates = 0;
   let sawEta = false;
-  const stop = () => { if (timer) { window.clearInterval(timer); timer = 0; } };
+  const stop = () => {
+    if (timer) {
+      window.clearInterval(timer);
+      timer = 0;
+    }
+  };
   signal?.addEventListener("abort", stop, { once: true });
   /** Redraws the bar, now line, estimate and heartbeat from the last order; runs every second between polls. */
   const paint = () => {
@@ -140,7 +177,10 @@ export function statusBlock(prefix: string, stage?: ProgressStage, signal?: Abor
     if (lastPollAt !== null) beat.textContent = heartbeatText(now - lastPollAt);
   };
   const tick = () => {
-    if (signal?.aborted || (!root.isConnected && timer && last)) { stop(); return; }
+    if (signal?.aborted || (!root.isConnected && timer && last)) {
+      stop();
+      return;
+    }
     paint();
     const ms = last ? elapsedMs(last) : null;
     elapsed.hidden = ms === null;
@@ -185,7 +225,11 @@ export function plainRunStatus(status: string): string {
 function sleep(ms: number, signal: AbortSignal): Promise<void> {
   return new Promise((resolve) => {
     if (signal.aborted) return resolve();
-    const done = () => { window.clearTimeout(t); signal.removeEventListener("abort", done); resolve(); };
+    const done = () => {
+      window.clearTimeout(t);
+      signal.removeEventListener("abort", done);
+      resolve();
+    };
     const t = window.setTimeout(done, ms);
     signal.addEventListener("abort", done);
   });

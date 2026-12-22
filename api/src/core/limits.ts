@@ -17,7 +17,9 @@ type Env = Record<string, string | undefined>;
 
 export function envUserCap(env: Env): number {
   const n = Number(env.USER_CAP_USD);
-  return env.USER_CAP_USD !== undefined && env.USER_CAP_USD !== "" && Number.isFinite(n) && n > 0 ? n : DEFAULT_USER_CAP_USD;
+  return env.USER_CAP_USD !== undefined && env.USER_CAP_USD !== "" && Number.isFinite(n) && n > 0
+    ? n
+    : DEFAULT_USER_CAP_USD;
 }
 
 export async function loadSettings(stores: Pick<Stores, "settings">, env: Env): Promise<EffectiveSettings> {
@@ -41,14 +43,22 @@ export function isOwner(who: { userId: string; email: string | null }, env: Env)
   return who.userId === owner || (who.email !== null && who.email.toLowerCase() === owner.toLowerCase());
 }
 
-export function isAdmin(who: { userId: string; email: string | null }, settings: Pick<EffectiveSettings, "admins">, env: Env): boolean {
+export function isAdmin(
+  who: { userId: string; email: string | null },
+  settings: Pick<EffectiveSettings, "admins">,
+  env: Env,
+): boolean {
   if (isOwner(who, env)) return true;
   const email = who.email?.toLowerCase() ?? null;
-  return settings.admins.some(a => (a.includes("@") ? email !== null && a.toLowerCase() === email : a === who.userId));
+  return settings.admins.some((a) =>
+    a.includes("@") ? email !== null && a.toLowerCase() === email : a === who.userId,
+  );
 }
 
-export const personCap = (account: Pick<AccountRecord, "capOverrideUsd">, settings: Pick<EffectiveSettings, "userCapUsd">): number =>
-  account.capOverrideUsd ?? settings.userCapUsd;
+export const personCap = (
+  account: Pick<AccountRecord, "capOverrideUsd">,
+  settings: Pick<EffectiveSettings, "userCapUsd">,
+): number => account.capOverrideUsd ?? settings.userCapUsd;
 
 /** All the person's other books from the cost log plus the current book's ledger spend (D5). */
 export async function personSpent(
@@ -57,7 +67,7 @@ export async function personSpent(
   currentOrderId?: string,
   currentLedgerUsd = 0,
 ): Promise<number> {
-  const others = account.orderIds.filter(id => id !== currentOrderId);
+  const others = account.orderIds.filter((id) => id !== currentOrderId);
   return (await stores.costs.sumByOrders(others)) + (Number(currentLedgerUsd) || 0);
 }
 

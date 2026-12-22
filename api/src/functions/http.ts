@@ -4,10 +4,10 @@ import { fileURLToPath } from "node:url";
 import { app, type HttpRequest, type HttpResponseInit, type InvocationContext } from "@azure/functions";
 import * as df from "durable-functions";
 import { createStores } from "../adapters/index.js";
-import type { EmailSender } from "../email/ports.js";
-import { supportEmailSender } from "../email/support.js";
 import { selectPrincipalReader } from "../core/auth.js";
 import { createCoreHandler } from "../core/handler.js";
+import type { EmailSender } from "../email/ports.js";
+import { supportEmailSender } from "../email/support.js";
 import type { CoreRequest } from "../ports.js";
 import { createWorkflow } from "../workflow/client.js";
 
@@ -15,7 +15,9 @@ import { createWorkflow } from "../workflow/client.js";
 let foundationCache: unknown;
 function foundation(): unknown {
   if (foundationCache === undefined) {
-    foundationCache = JSON.parse(readFileSync(fileURLToPath(new URL("../../../public/book/book.json", import.meta.url)), "utf8"));
+    foundationCache = JSON.parse(
+      readFileSync(fileURLToPath(new URL("../../../public/book/book.json", import.meta.url)), "utf8"),
+    );
   }
   return foundationCache;
 }
@@ -75,7 +77,7 @@ export async function handleHttp(request: HttpRequest, context: InvocationContex
       readPrincipal: selectPrincipalReader(env, stores(env)),
       env,
       foundation: foundation(),
-      onError: e => context.error("unexpected error in the API core", e),
+      onError: (e) => context.error("unexpected error in the API core", e),
       email: emailSender(env, context),
     });
     const res = await handler(core);

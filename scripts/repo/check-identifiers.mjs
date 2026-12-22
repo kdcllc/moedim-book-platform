@@ -40,9 +40,17 @@ Exit codes: 0 clean, 1 findings, 2 usage error.`;
 const OWN_CONFIG = new Set(["scripts/repo/identifier-allowlist.json", ".gitleaks.toml"]);
 
 const HOST_SUFFIXES = [
-  "azure.com", "azure.net", "windows.net", "azurewebsites.net", "azure-api.net", "azurecr.io",
-  "azurecontainerapps.io", "azurestaticapps.net", "ciamlogin.com", "onmicrosoft.com",
-].map((s) => s.replace(/[.-]/g, "\\$&"));
+  "azure.com",
+  "azure.net",
+  "windows.net",
+  "azurewebsites.net",
+  "azure-api.net",
+  "azurecr.io",
+  "azurecontainerapps.io",
+  "azurestaticapps.net",
+  "ciamlogin.com",
+  "onmicrosoft.com",
+].map((s) => s.replace(/[.*+?^${}()|[\]\\-]/g, "\\$&"));
 
 // Each pattern: kind, regex (global), optional filter on the match.
 const PATTERNS = [
@@ -64,7 +72,13 @@ const PATTERNS = [
 /** A host is a placeholder when its first label is empty (a bare suffix), `<...>`, `${...}` or `$name`. */
 function isPlaceholderHost(host) {
   const first = host.split(".")[0];
-  return first === "" || /^<[^<>\s]+>(?:-[A-Za-z0-9-]*)?$/.test(first) || /^\$\{[^}]*\}?/.test(first) || /^\$[A-Za-z_]\w*$/.test(first) || /^\}+(?:-[A-Za-z0-9-]*)?$/.test(first);
+  return (
+    first === "" ||
+    /^<[^<>\s]+>(?:-[A-Za-z0-9-]*)?$/.test(first) ||
+    /^\$\{[^}]*\}?/.test(first) ||
+    /^\$[A-Za-z_]\w*$/.test(first) ||
+    /^\}+(?:-[A-Za-z0-9-]*)?$/.test(first)
+  );
 }
 
 const mask = (v) => `${v.slice(0, 3)}…`;
@@ -78,7 +92,10 @@ function globToRegex(glob) {
     if (c === "*") {
       if (glob[i + 1] === "*") {
         i++;
-        if (glob[i + 1] === "/") { i++; re += "(?:.*/)?"; } else re += ".*";
+        if (glob[i + 1] === "/") {
+          i++;
+          re += "(?:.*/)?";
+        } else re += ".*";
       } else re += "[^/]*";
     } else if (c === "?") re += "[^/]";
     else re += c.replace(/[.+^${}()|[\]\\]/g, "\\$&");
@@ -95,7 +112,8 @@ function loadAllowlist(file) {
     const forms = ["match", "regex", "any"].filter((k) => k in e);
     if (forms.length !== 1) throw new Error(`allowlist entry ${i}: needs exactly one of match, regex, any`);
     if (typeof e.reason !== "string" || !e.reason.trim()) throw new Error(`allowlist entry ${i}: reason is required`);
-    if (e.any && !(Array.isArray(e.paths) && e.paths.length)) throw new Error(`allowlist entry ${i}: an "any" entry needs paths`);
+    if (e.any && !(Array.isArray(e.paths) && e.paths.length))
+      throw new Error(`allowlist entry ${i}: an "any" entry needs paths`);
     return {
       index: i,
       entry: e,
@@ -115,16 +133,23 @@ function allowed(list, path, value) {
   return false;
 }
 
-const describe = (a) => `entry ${a.index} (${"match" in a.entry ? `match ${JSON.stringify(a.entry.match)}` : `regex ${JSON.stringify(a.entry.regex)}`}; reason: ${a.entry.reason})`;
+const describe = (a) =>
+  `entry ${a.index} (${"match" in a.entry ? `match ${JSON.stringify(a.entry.match)}` : `regex ${JSON.stringify(a.entry.regex)}`}; reason: ${a.entry.reason})`;
 
 function assertAllowlist(list, file) {
-  const lines = readFileSync(file, "utf8").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const lines = readFileSync(file, "utf8")
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
   const bad = [];
   for (const a of list) {
     if ("any" in a.entry) continue;
     for (const line of lines) {
       const hit = "match" in a.entry ? line.toLowerCase().includes(a.entry.match.toLowerCase()) : a.reSearch.test(line);
-      if (hit) { bad.push(`allowlist ${describe(a)} matches a real value (${mask(line)})`); break; }
+      if (hit) {
+        bad.push(`allowlist ${describe(a)} matches a real value (${mask(line)})`);
+        break;
+      }
     }
   }
   for (const b of bad) console.log(b);
@@ -136,7 +161,11 @@ function assertAllowlist(list, file) {
 
 function gitFiles(root) {
   try {
-    const out = execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], { cwd: root, stdio: ["ignore", "pipe", "ignore"], maxBuffer: 1 << 28 });
+    const out = execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], {
+      cwd: root,
+      stdio: ["ignore", "pipe", "ignore"],
+      maxBuffer: 1 << 28,
+    });
     return [...new Set(out.toString("utf8").split("\0").filter(Boolean))];
   } catch {
     return [];
@@ -151,7 +180,10 @@ function gitignoreRules(root) {
     line = line.trim();
     if (!line || line.startsWith("#")) continue;
     let neg = false;
-    if (line.startsWith("!")) { neg = true; line = line.slice(1); }
+    if (line.startsWith("!")) {
+      neg = true;
+      line = line.slice(1);
+    }
     const dirOnly = line.endsWith("/");
     if (dirOnly) line = line.slice(0, -1);
     const anchored = line.startsWith("/") || line.includes("/");
@@ -175,7 +207,9 @@ function walkFiles(root) {
       if (d.name === ".git" || d.name === "node_modules") continue;
       const abs = join(dir, d.name);
       const rel = relative(root, abs).split(sep).join("/");
-      if (d.isDirectory()) { if (!ignored(rel, true)) visit(abs); } else if (d.isFile() && !ignored(rel, false)) out.push(rel);
+      if (d.isDirectory()) {
+        if (!ignored(rel, true)) visit(abs);
+      } else if (d.isFile() && !ignored(rel, false)) out.push(rel);
     }
   };
   visit(root);
@@ -196,7 +230,9 @@ function scan(root, list) {
     try {
       if (!statSync(abs).isFile()) continue;
       buf = readFileSync(abs);
-    } catch { continue; }
+    } catch {
+      continue;
+    }
     if (buf.subarray(0, 8000).includes(0)) continue;
     const isLock = rel === "package-lock.json" || rel.endsWith("/package-lock.json");
     const lines = buf.toString("utf8").split(/\r?\n/);
@@ -220,7 +256,12 @@ function scan(root, list) {
 // ---- main ----------------------------------------------------------------------------------------------------------
 
 function parseArgs(argv) {
-  const opts = { root: process.cwd(), allowlist: join(dirname(fileURLToPath(import.meta.url)), "identifier-allowlist.json"), assert: null, help: false };
+  const opts = {
+    root: process.cwd(),
+    allowlist: join(dirname(fileURLToPath(import.meta.url)), "identifier-allowlist.json"),
+    assert: null,
+    help: false,
+  };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--help" || a === "-h") opts.help = true;
@@ -236,13 +277,30 @@ function parseArgs(argv) {
 
 function main() {
   const opts = parseArgs(process.argv.slice(2));
-  if (opts.error) { console.error(`check-identifiers: ${opts.error}\n\n${HELP}`); return 2; }
-  if (opts.help) { console.log(HELP); return 0; }
-  if (!existsSync(opts.root) || !statSync(opts.root).isDirectory()) { console.error(`check-identifiers: no such directory ${opts.root}`); return 2; }
+  if (opts.error) {
+    console.error(`check-identifiers: ${opts.error}\n\n${HELP}`);
+    return 2;
+  }
+  if (opts.help) {
+    console.log(HELP);
+    return 0;
+  }
+  if (!existsSync(opts.root) || !statSync(opts.root).isDirectory()) {
+    console.error(`check-identifiers: no such directory ${opts.root}`);
+    return 2;
+  }
   let list;
-  try { list = loadAllowlist(opts.allowlist); } catch (e) { console.error(`check-identifiers: cannot read the allowlist ${opts.allowlist}: ${e.message}`); return 2; }
+  try {
+    list = loadAllowlist(opts.allowlist);
+  } catch (e) {
+    console.error(`check-identifiers: cannot read the allowlist ${opts.allowlist}: ${e.message}`);
+    return 2;
+  }
   if (opts.assert) {
-    if (!existsSync(opts.assert)) { console.error(`check-identifiers: no such file ${opts.assert}`); return 2; }
+    if (!existsSync(opts.assert)) {
+      console.error(`check-identifiers: no such file ${opts.assert}`);
+      return 2;
+    }
     return assertAllowlist(list, opts.assert);
   }
   const { findings, scanned } = scan(opts.root, list);

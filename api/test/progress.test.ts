@@ -7,18 +7,35 @@ import { afterAll, describe, expect, it } from "vitest";
 import { createFsStores } from "../src/adapters/fs.js";
 import { runViewOf } from "../src/core/order-view.js";
 import type { OrderRecord, RunCurrent, Stores } from "../src/ports.js";
-import { runStage, type ActivityDeps } from "../src/workflow/activities.js";
-import { PNG, cleanTempRoots, enc, seedOrder, tempRoot } from "./helpers.js";
+import { type ActivityDeps, runStage } from "../src/workflow/activities.js";
+import { cleanTempRoots, enc, PNG, seedOrder, tempRoot } from "./helpers.js";
 
 afterAll(cleanTempRoots);
 
 const ID = "fam-aaaaaaaa";
 const STARTED = "2026-12-01T12:00:00.000Z";
-const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const item = (index: number, extra: Partial<RunCurrent> = {}): RunCurrent => ({
-  step: "descriptions", index, total: 9, label: `Person ${index}`, itemStartedAt: "2026-12-01T12:05:00.000Z", avgItemMs: null, ...extra,
+  step: "descriptions",
+  index,
+  total: 9,
+  label: `Person ${index}`,
+  itemStartedAt: "2026-12-01T12:05:00.000Z",
+  avgItemMs: null,
+  ...extra,
 });
-const RUNNING = { state: "running", status: null, until: "book", startedAt: STARTED, finishedAt: null, redoPages: null, capUsd: 5, spentUsd: 0, error: null, instanceId: "inst-1" } as OrderRecord["run"];
+const RUNNING = {
+  state: "running",
+  status: null,
+  until: "book",
+  startedAt: STARTED,
+  finishedAt: null,
+  redoPages: null,
+  capUsd: 5,
+  spentUsd: 0,
+  error: null,
+  instanceId: "inst-1",
+} as OrderRecord["run"];
 
 function fakeRepo(): string {
   const repo = tempRoot("fbrepo-");
@@ -34,24 +51,44 @@ const writeWork = (dir: string, name: string, text: string) => {
   writeFileSync(f, text);
 };
 
-type Run = (ctx: { dir: string; onProgress: (p: RunCurrent | null) => void; stores: Stores }) => Promise<{ exitCode: number; summary?: string }>;
+type Run = (ctx: {
+  dir: string;
+  onProgress: (p: RunCurrent | null) => void;
+  stores: Stores;
+}) => Promise<{ exitCode: number; summary?: string }>;
 
 async function setup(runImpl: Run, over: Partial<OrderRecord> = {}, progressSaveMs = 80) {
   const root = tempRoot();
   const base = createFsStores(path.join(root, "data"));
   const puts: OrderRecord[] = [];
-  const stores: Stores = { ...base, orders: { ...base.orders, put: async (o: OrderRecord) => { puts.push(structuredClone(o)); return base.orders.put(o); } } } as Stores;
+  const stores: Stores = {
+    ...base,
+    orders: {
+      ...base.orders,
+      put: async (o: OrderRecord) => {
+        puts.push(structuredClone(o));
+        return base.orders.put(o);
+      },
+    },
+  } as Stores;
   await seedOrder(stores, { id: ID, run: RUNNING, ...over });
   puts.length = 0;
   const deps: ActivityDeps = {
-    stores, env: { REQUESTS_PER_MINUTE: "6000", FAMILY_ORDER_CAP: "20" }, repoRoot: fakeRepo(), workspaceRoot: path.join(root, "ws"),
-    persistEveryMs: 60_000, progressSaveMs, now: () => new Date("2026-12-01T13:00:00Z"),
-    run: (async (_opts: unknown, d: { repoRoot: string; onProgress: (p: RunCurrent | null) => void }) => runImpl({ dir: d.repoRoot, onProgress: d.onProgress, stores })) as unknown as ActivityDeps["run"],
+    stores,
+    env: { REQUESTS_PER_MINUTE: "6000", FAMILY_ORDER_CAP: "20" },
+    repoRoot: fakeRepo(),
+    workspaceRoot: path.join(root, "ws"),
+    persistEveryMs: 60_000,
+    progressSaveMs,
+    now: () => new Date("2026-12-01T13:00:00Z"),
+    run: (async (_opts: unknown, d: { repoRoot: string; onProgress: (p: RunCurrent | null) => void }) =>
+      runImpl({ dir: d.repoRoot, onProgress: d.onProgress, stores })) as unknown as ActivityDeps["run"],
   };
   const current = async () => (await stores.orders.get(ID))!.run.current ?? null;
   return { stores, deps, puts, current };
 }
-const stage = (deps: ActivityDeps, instanceId = "inst-1") => runStage({ orderId: ID, req: { until: "book" }, instanceId }, deps);
+const stage = (deps: ActivityDeps, instanceId = "inst-1") =>
+  runStage({ orderId: ID, req: { until: "book" }, instanceId }, deps);
 const done = (dir: string) => writeWork(dir, "state.json", '{"status":"done"}');
 
 describe("runStage: run.current on the record", () => {
@@ -71,49 +108,61 @@ describe("runStage: run.current on the record", () => {
   it("a burst is throttled: one leading write, one trailing write, and the newest object wins", async () => {
     let midway: RunCurrent | null = null;
     let afterBurst: RunCurrent | null = null;
-    const { deps, puts, current } = await setup(async ({ dir, onProgress }) => {
-      for (let i = 1; i <= 6; i++) onProgress(item(i));   // synchronous burst
-      await sleep(30);
-      midway = await current();                          // inside the throttle window: still the first item
-      await sleep(250);
-      afterBurst = await current();
-      done(dir);
-      return { exitCode: 0 };
-    }, {}, 100);
+    const { deps, puts, current } = await setup(
+      async ({ dir, onProgress }) => {
+        for (let i = 1; i <= 6; i++) onProgress(item(i)); // synchronous burst
+        await sleep(30);
+        midway = await current(); // inside the throttle window: still the first item
+        await sleep(250);
+        afterBurst = await current();
+        done(dir);
+        return { exitCode: 0 };
+      },
+      {},
+      100,
+    );
     await stage(deps);
     expect(midway).toEqual(item(1));
     expect(afterBurst).toEqual(item(6));
-    const withItem = puts.filter(p => p.run.current && p.run.state === "running");
-    expect(withItem.map(p => p.run.current!.index)).toEqual([1, 6]);   // 2..5 were never written
+    const withItem = puts.filter((p) => p.run.current && p.run.state === "running");
+    expect(withItem.map((p) => p.run.current!.index)).toEqual([1, 6]); // 2..5 were never written
   });
 
   it("a second burst after the window writes at once again", async () => {
     const written: number[] = [];
-    const { deps, current } = await setup(async ({ dir, onProgress }) => {
-      onProgress(item(1));
-      await sleep(180);
-      onProgress(item(2));
-      await sleep(30);
-      written.push((await current())!.index);
-      done(dir);
-      return { exitCode: 0 };
-    }, {}, 100);
+    const { deps, current } = await setup(
+      async ({ dir, onProgress }) => {
+        onProgress(item(1));
+        await sleep(180);
+        onProgress(item(2));
+        await sleep(30);
+        written.push((await current())!.index);
+        done(dir);
+        return { exitCode: 0 };
+      },
+      {},
+      100,
+    );
     await stage(deps);
-    expect(written).toEqual([2]);   // a leading write, not held until the next window
+    expect(written).toEqual([2]); // a leading write, not held until the next window
   });
 
   it("onProgress(null) clears run.current", async () => {
     const seen: Array<RunCurrent | null> = [];
-    const { deps, current } = await setup(async ({ dir, onProgress }) => {
-      onProgress(item(3));
-      await sleep(40);
-      seen.push(await current());
-      onProgress(null);
-      await sleep(250);
-      seen.push(await current());
-      done(dir);
-      return { exitCode: 0 };
-    }, {}, 100);
+    const { deps, current } = await setup(
+      async ({ dir, onProgress }) => {
+        onProgress(item(3));
+        await sleep(40);
+        seen.push(await current());
+        onProgress(null);
+        await sleep(250);
+        seen.push(await current());
+        done(dir);
+        return { exitCode: 0 };
+      },
+      {},
+      100,
+    );
     await stage(deps);
     expect(seen).toEqual([item(3), null]);
   });
@@ -134,7 +183,7 @@ describe("runStage: run.current on the record", () => {
     const rec = (await stores.orders.get(ID))!.run;
     expect(rec.current ?? null).toBeNull();
     expect(rec.instanceId).toBe("inst-OTHER");
-    expect(rec.state).toBe("running");   // the other instance's record is left alone
+    expect(rec.state).toBe("running"); // the other instance's record is left alone
   });
 
   it("a record that already left 'running' is not written either", async () => {
@@ -164,7 +213,7 @@ describe("runStage: run.current on the record", () => {
     expect(r.ok).toBe(true);
     const rec = (await stores.orders.get(ID))!.run;
     expect(rec.state).toBe("done");
-    expect(mid).toEqual(item(2));   // precondition: an item really was on the record during the run
+    expect(mid).toEqual(item(2)); // precondition: an item really was on the record during the run
     expect(rec.current).toBeNull();
   });
 
@@ -186,12 +235,16 @@ describe("runStage: run.current on the record", () => {
   });
 
   it("a trailing write still waiting when the run ends is dropped, not written after the end", async () => {
-    const { deps, stores } = await setup(async ({ dir, onProgress }) => {
-      onProgress(item(1));
-      onProgress(item(2));   // would be written ~1 s later
-      done(dir);
-      return { exitCode: 0 };
-    }, {}, 1000);
+    const { deps, stores } = await setup(
+      async ({ dir, onProgress }) => {
+        onProgress(item(1));
+        onProgress(item(2)); // would be written ~1 s later
+        done(dir);
+        return { exitCode: 0 };
+      },
+      {},
+      1000,
+    );
     await stage(deps);
     await sleep(1200);
     expect((await stores.orders.get(ID))!.run.current).toBeNull();
@@ -201,7 +254,7 @@ describe("runStage: run.current on the record", () => {
 describe("runStage: a failing attempt leaves no current item (it is retried after a backoff)", () => {
   const withItem = async (s: Stores) => {
     await sleep(40);
-    expect((await s.orders.get(ID))!.run.current).toEqual(item(4));   // precondition: the item was on the record
+    expect((await s.orders.get(ID))!.run.current).toEqual(item(4)); // precondition: the item was on the record
   };
 
   it("save error", async () => {
@@ -212,7 +265,10 @@ describe("runStage: a failing attempt leaves no current item (it is retried afte
       return { exitCode: 0 };
     });
     const put = stores.files.put.bind(stores.files);
-    stores.files.put = async (area, id, p, b, t) => { if (p === "state.json") throw new Error("disk full"); return put(area, id, p, b, t); };
+    stores.files.put = async (area, id, p, b, t) => {
+      if (p === "state.json") throw new Error("disk full");
+      return put(area, id, p, b, t);
+    };
     await expect(stage(deps)).rejects.toThrow("could not save its results: disk full");
     expect(await current()).toBeNull();
     expect((await stores.orders.get(ID))!.run.state).toBe("running");
@@ -254,7 +310,7 @@ describe("runStage: a failing attempt leaves no current item (it is retried afte
       return put(o);
     };
     await expect(stage(deps)).rejects.toThrow("the book stage stopped unexpectedly: socket hang up");
-    expect((await stores.orders.get(ID))!.run.current).toEqual(item(4));   // the clear could not be written; the retry or the final record clears it
+    expect((await stores.orders.get(ID))!.run.current).toEqual(item(4)); // the clear could not be written; the retry or the final record clears it
   });
 });
 
@@ -263,7 +319,8 @@ describe("runViewOf: run.current", () => {
   async function view(run: OrderRecord["run"], state?: unknown) {
     const stores = createFsStores(path.join(tempRoot(), "data"));
     const order = await seedOrder(stores, { id: ID, run });
-    if (state !== undefined) await stores.files.put("work", ID, "state.json", enc(JSON.stringify(state)), "application/json");
+    if (state !== undefined)
+      await stores.files.put("work", ID, "state.json", enc(JSON.stringify(state)), "application/json");
     return runViewOf(stores, order);
   }
 
@@ -294,9 +351,11 @@ describe("runViewOf: run.current", () => {
     expect((await view(rec({ current: { ...item(2), step: "" } }))).current).toBeNull();
   });
   it("a stored state.json marking the step done does NOT null it (a redo leaves old steps done)", async () => {
-    const v = await view(rec({ current: item(2) }), { status: "running", steps: { photos: "done", descriptions: "done" } });
-    expect(v.steps.descriptions).toBe("done");   // precondition
+    const v = await view(rec({ current: item(2) }), {
+      status: "running",
+      steps: { photos: "done", descriptions: "done" },
+    });
+    expect(v.steps.descriptions).toBe("done"); // precondition
     expect(v.current).toEqual(item(2));
   });
 });
-

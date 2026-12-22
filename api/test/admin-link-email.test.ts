@@ -3,22 +3,29 @@
 // Through the core handler over fs stores in a temp dir; synthetic people only.
 import { createHash } from "node:crypto";
 import { afterAll, describe, expect, it } from "vitest";
+import { createFsStores } from "../src/adapters/fs.js";
+import { AUTH_COOKIE } from "../src/auth/ports.js";
+import { newUserIdOf } from "../src/auth/routes.js";
 import { selectPrincipalReader } from "../src/core/auth.js";
 import { createCoreHandler } from "../src/core/handler.js";
 import { createFakeEmailSender } from "../src/email/fake.js";
-import { newUserIdOf } from "../src/auth/routes.js";
-import { AUTH_COOKIE } from "../src/auth/ports.js";
-import { createFsStores } from "../src/adapters/fs.js";
-import { ConflictError, type AccountRecord, type AuditEntry, type CoreRequest, type Stores, type Workflow } from "../src/ports.js";
-import { cleanTempRoots, enc, foundation, makeHarness, seedOrder, tempRoot, type Harness } from "./helpers.js";
+import {
+  type AccountRecord,
+  type AuditEntry,
+  ConflictError,
+  type CoreRequest,
+  type Stores,
+  type Workflow,
+} from "../src/ports.js";
+import { cleanTempRoots, enc, foundation, type Harness, makeHarness, seedOrder, tempRoot } from "./helpers.js";
 
 afterAll(cleanTempRoots);
 
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 const OWNER_EMAIL = "owner@example.com";
 const OWNER = { who: "u-owner", email: OWNER_EMAIL };
-const NOA = { who: "u-noa", email: "noa@example.com" };   // an admin who is not the owner
-const DANA = { who: "u-dana", email: "dana@example.com" };   // signed in, not an admin
+const NOA = { who: "u-noa", email: "noa@example.com" }; // an admin who is not the owner
+const DANA = { who: "u-dana", email: "dana@example.com" }; // signed in, not an admin
 const ENV = { OWNER_EMAIL };
 const OLD = "entra-old-1";
 const LINK = (id: string) => `/api/admin/people/${id}/email`;
@@ -28,14 +35,37 @@ type Who = { who: string; email: string | null };
 const as = (h: Harness, w: Who, method: string, path: string, json?: unknown) =>
   h.call(method, path, { who: w.who, email: w.email, ...(json !== undefined ? { json } : {}) });
 
-async function addAccount(h: Harness, id: string, email: string | null, over: Partial<AccountRecord> = {}): Promise<AccountRecord> {
-  return h.stores.accounts.put({ id, email, firstSeen: "2026-11-01T00:00:00.000Z", lastSeen: "2026-11-02T00:00:00.000Z", orderIds: [], capOverrideUsd: null, ...over });
+async function addAccount(
+  h: Harness,
+  id: string,
+  email: string | null,
+  over: Partial<AccountRecord> = {},
+): Promise<AccountRecord> {
+  return h.stores.accounts.put({
+    id,
+    email,
+    firstSeen: "2026-11-01T00:00:00.000Z",
+    lastSeen: "2026-11-02T00:00:00.000Z",
+    orderIds: [],
+    capOverrideUsd: null,
+    ...over,
+  });
 }
 
 /** A harness with NOA stored as an admin and the old account (no email, one book). */
-async function setup(over: Partial<AccountRecord> = {}, opts: Parameters<typeof makeHarness>[0] = {}): Promise<Harness> {
+async function setup(
+  over: Partial<AccountRecord> = {},
+  opts: Parameters<typeof makeHarness>[0] = {},
+): Promise<Harness> {
   const h = makeHarness({ env: ENV, ...opts });
-  await h.stores.settings.put({ id: "global", userCapUsd: 20, orderCapUsd: 20, admins: ["noa@example.com"], updatedAt: "t", updatedBy: null });
+  await h.stores.settings.put({
+    id: "global",
+    userCapUsd: 20,
+    orderCapUsd: 20,
+    admins: ["noa@example.com"],
+    updatedAt: "t",
+    updatedBy: null,
+  });
   await addAccount(h, OLD, null, { orderIds: ["fam-old00001"], ...over });
   return h;
 }
@@ -48,11 +78,21 @@ describe("PUT /api/admin/people/{userId}/email: the owner links", () => {
     const r = await as(h, OWNER, "PUT", LINK(OLD), { email: "  Dana.Levi@Example.TEST " });
     expect(r.status).toBe(200);
     expect(r.json).toEqual({
-      userId: OLD, email: "dana.levi@example.test", firstSeen: "2026-11-01T00:00:00.000Z", lastSeen: "2026-11-02T00:00:00.000Z",
-      books: 1, spentUsd: 0, capUsd: 20, capOverrideUsd: null, admin: false, owner: false,
+      userId: OLD,
+      email: "dana.levi@example.test",
+      firstSeen: "2026-11-01T00:00:00.000Z",
+      lastSeen: "2026-11-02T00:00:00.000Z",
+      books: 1,
+      spentUsd: 0,
+      capUsd: 20,
+      capOverrideUsd: null,
+      admin: false,
+      owner: false,
     });
     expect(await emailOf(h, OLD)).toBe("dana.levi@example.test");
-    expect(h.audits).toEqual([{ at: "2026-12-01T12:00:00.000Z", action: "admin.email", orderId: null, userHash: sha(OWNER.who) }]);
+    expect(h.audits).toEqual([
+      { at: "2026-12-01T12:00:00.000Z", action: "admin.email", orderId: null, userHash: sha(OWNER.who) },
+    ]);
     // the people list shows it too
     const list = (await as(h, OWNER, "GET", "/api/admin/people")).json;
     expect(list.find((p: any) => p.userId === OLD).email).toBe("dana.levi@example.test");
@@ -67,7 +107,12 @@ describe("PUT /api/admin/people/{userId}/email: the owner links", () => {
 
   it("a stored account without email and orderIds is listed and can be linked (never a 500)", async () => {
     const h = await setup();
-    await h.stores.accounts.put({ id: "entra-bare", firstSeen: "2026-11-01T00:00:00.000Z", lastSeen: "2026-11-02T00:00:00.000Z", capOverrideUsd: null } as unknown as AccountRecord);
+    await h.stores.accounts.put({
+      id: "entra-bare",
+      firstSeen: "2026-11-01T00:00:00.000Z",
+      lastSeen: "2026-11-02T00:00:00.000Z",
+      capOverrideUsd: null,
+    } as unknown as AccountRecord);
     const list = await as(h, OWNER, "GET", "/api/admin/people");
     expect(list.status).toBe(200);
     expect(list.json.find((p: any) => p.userId === "entra-bare")).toMatchObject({ email: null, books: 0, spentUsd: 0 });
@@ -75,21 +120,29 @@ describe("PUT /api/admin/people/{userId}/email: the owner links", () => {
     expect(r.status).toBe(200);
     expect(r.json).toMatchObject({ userId: "entra-bare", email: "bare@example.test", books: 0 });
     // the same record as "the other account" counts as one without books
-    await h.stores.accounts.put({ id: "entra-bare-2", email: "dana.levi@example.test", firstSeen: "t", lastSeen: "t", capOverrideUsd: null } as unknown as AccountRecord);
+    await h.stores.accounts.put({
+      id: "entra-bare-2",
+      email: "dana.levi@example.test",
+      firstSeen: "t",
+      lastSeen: "t",
+      capOverrideUsd: null,
+    } as unknown as AccountRecord);
     expect((await as(h, OWNER, "PUT", LINK(OLD), { email: "dana.levi@example.test" })).status).toBe(200);
     expect(h.errors).toEqual([]);
   });
 
   it("the owner matched by userId (OWNER_EMAIL is a userId) may link too", async () => {
     const h = await setup({}, { env: { OWNER_EMAIL: "u-owner" } });
-    expect((await as(h, { who: "u-owner", email: null }, "PUT", LINK(OLD), { email: "dana.levi@example.test" })).status).toBe(200);
+    expect(
+      (await as(h, { who: "u-owner", email: null }, "PUT", LINK(OLD), { email: "dana.levi@example.test" })).status,
+    ).toBe(200);
   });
 });
 
 describe("PUT /api/admin/people/{userId}/email: who may link", () => {
   it("an admin who is not the owner gets 403 and nothing changes", async () => {
     const h = await setup();
-    expect((await as(h, NOA, "GET", "/api/admin/me")).status).toBe(200);   // NOA really is an admin
+    expect((await as(h, NOA, "GET", "/api/admin/me")).status).toBe(200); // NOA really is an admin
     const r = await as(h, NOA, "PUT", LINK(OLD), { email: "dana.levi@example.test" });
     expect(r.status).toBe(403);
     expect(r.json).toEqual({ error: "only the owner can link a sign-in email" });
@@ -117,8 +170,18 @@ describe("PUT /api/admin/people/{userId}/email: refusals", () => {
   it("a body that is not an object or an email that is not valid is 400 and saves nothing", async () => {
     const h = await setup();
     const bad: unknown[] = [
-      {}, [], "dana@example.test", { email: null }, { email: 5 }, { email: "" }, { email: "ab" }, { email: "no-at-sign" },
-      { email: "a@b@c" }, { email: "sp ace@example.test" }, { email: `${"a".repeat(250)}@x.io` }, { mail: "dana@example.test" },
+      {},
+      [],
+      "dana@example.test",
+      { email: null },
+      { email: 5 },
+      { email: "" },
+      { email: "ab" },
+      { email: "no-at-sign" },
+      { email: "a@b@c" },
+      { email: "sp ace@example.test" },
+      { email: `${"a".repeat(250)}@x.io` },
+      { mail: "dana@example.test" },
     ];
     for (const b of bad) {
       const r = await as(h, OWNER, "PUT", LINK(OLD), b);
@@ -129,7 +192,9 @@ describe("PUT /api/admin/people/{userId}/email: refusals", () => {
     expect((await as(h, OWNER, "PUT", LINK("u-nobody"), { email: "nope" })).status).toBe(400);
     // a body that is not JSON
     expect((await h.call("PUT", LINK(OLD), { ...OWNER, body: enc("{}"), type: "text/plain" })).status).toBe(415);
-    expect((await h.call("PUT", LINK(OLD), { ...OWNER, body: enc("{nope"), type: "application/json" })).status).toBe(400);
+    expect((await h.call("PUT", LINK(OLD), { ...OWNER, body: enc("{nope"), type: "application/json" })).status).toBe(
+      400,
+    );
     expect(await emailOf(h, OLD)).toBeNull();
     expect(h.audits).toEqual([]);
   });
@@ -159,7 +224,7 @@ describe("PUT /api/admin/people/{userId}/email: refusals", () => {
     expect((await as(h, OWNER, "PUT", LINK(OLD), { email: "dana.levi@example.test" })).status).toBe(200);
     expect((await as(h, OWNER, "PUT", LINK(OLD), { email: "someone.else@example.test" })).status).toBe(409);
     expect(await emailOf(h, OLD)).toBe("dana.levi@example.test");
-    expect(h.audits.map(a => a.action)).toEqual(["admin.email"]);
+    expect(h.audits.map((a) => a.action)).toEqual(["admin.email"]);
   });
 
   it("another account with books that has the email (any case) is 409 and nothing changes", async () => {
@@ -180,11 +245,19 @@ describe("PUT /api/admin/people/{userId}/email: refusals", () => {
     expect(r.status).toBe(200);
     expect(await emailOf(h, OLD)).toBe("dana.levi@example.test");
     expect(await emailOf(h, "u-empty")).toBe("dana.levi@example.test");
-    expect(h.audits.map(a => a.action)).toEqual(["admin.email"]);
+    expect(h.audits.map((a) => a.action)).toEqual(["admin.email"]);
   });
 
   it("without a lookup by email (code sign-in not set up) the other-account check is skipped", async () => {
-    const h = await setup({}, { wrapStores: (s: Stores) => ({ ...s, accounts: { get: s.accounts.get, put: s.accounts.put, list: s.accounts.list } }) });
+    const h = await setup(
+      {},
+      {
+        wrapStores: (s: Stores) => ({
+          ...s,
+          accounts: { get: s.accounts.get, put: s.accounts.put, list: s.accounts.list },
+        }),
+      },
+    );
     await addAccount(h, "u-other", "dana.levi@example.test", { orderIds: ["fam-other001"] });
     expect((await as(h, OWNER, "PUT", LINK(OLD), { email: "dana.levi@example.test" })).status).toBe(200);
     expect(await emailOf(h, OLD)).toBe("dana.levi@example.test");
@@ -192,9 +265,24 @@ describe("PUT /api/admin/people/{userId}/email: refusals", () => {
 
   it("a concurrent change is retried once, then answers 409 and keeps the account as it was", async () => {
     const sw = { fails: 0 };
-    const h = await setup({}, {
-      wrapStores: (s: Stores) => ({ ...s, accounts: { ...s.accounts, put: async a => { if (sw.fails > 0) { sw.fails--; throw new ConflictError(); } return s.accounts.put(a); } } }),
-    });
+    const h = await setup(
+      {},
+      {
+        wrapStores: (s: Stores) => ({
+          ...s,
+          accounts: {
+            ...s.accounts,
+            put: async (a) => {
+              if (sw.fails > 0) {
+                sw.fails--;
+                throw new ConflictError();
+              }
+              return s.accounts.put(a);
+            },
+          },
+        }),
+      },
+    );
     sw.fails = 2;
     const r = await as(h, OWNER, "PUT", LINK(OLD), { email: "dana.levi@example.test" });
     expect(r.status).toBe(409);
@@ -216,24 +304,26 @@ describe("PUT /api/admin/people/{userId}/email: the email is never repeated", ()
     await addAccount(h, "u-books", "secret.person@example.test", { orderIds: ["fam-books001"] });
     await addAccount(h, "u-free", null);
     const refusals = [
-      await as(h, NOA, "PUT", LINK(OLD), { email: SECRET }),                     // 403
-      await as(h, DANA, "PUT", LINK(OLD), { email: SECRET }),                    // 404 not an admin
-      await as(h, OWNER, "PUT", LINK(OLD), { email: `${SECRET}@x` }),            // 400
-      await as(h, OWNER, "PUT", LINK("u-nobody"), { email: SECRET }),            // 404 unknown person
-      await as(h, OWNER, "PUT", LINK("u-has"), { email: SECRET }),               // 409 already has one
-      await as(h, OWNER, "PUT", LINK(OLD), { email: SECRET }),                   // 409 another account with books
+      await as(h, NOA, "PUT", LINK(OLD), { email: SECRET }), // 403
+      await as(h, DANA, "PUT", LINK(OLD), { email: SECRET }), // 404 not an admin
+      await as(h, OWNER, "PUT", LINK(OLD), { email: `${SECRET}@x` }), // 400
+      await as(h, OWNER, "PUT", LINK("u-nobody"), { email: SECRET }), // 404 unknown person
+      await as(h, OWNER, "PUT", LINK("u-has"), { email: SECRET }), // 409 already has one
+      await as(h, OWNER, "PUT", LINK(OLD), { email: SECRET }), // 409 another account with books
     ];
-    expect(refusals.map(r => r.status)).toEqual([403, 404, 400, 404, 409, 409]);
+    expect(refusals.map((r) => r.status)).toEqual([403, 404, 400, 404, 409, 409]);
     for (const r of refusals) expect(String(r.body), String(r.status)).not.toMatch(needle);
 
     const ok = await as(h, OWNER, "PUT", LINK("u-free"), { email: "free.person@example.test" });
     expect(ok.status).toBe(200);
-    expect(ok.json.email).toBe("free.person@example.test");   // the person view is the one place it appears
-    const all = `${JSON.stringify(h.audits)} ${h.errors.map(e => `${String(e)} ${(e as Error).stack}`).join(" ")}`;
+    expect(ok.json.email).toBe("free.person@example.test"); // the person view is the one place it appears
+    const all = `${JSON.stringify(h.audits)} ${h.errors.map((e) => `${String(e)} ${(e as Error).stack}`).join(" ")}`;
     expect(all).not.toMatch(needle);
     expect(all).not.toContain("free.person");
     expect(h.errors).toEqual([]);
-    expect(h.audits).toEqual([{ at: "2026-12-01T12:00:00.000Z", action: "admin.email", orderId: null, userHash: sha(OWNER.who) }]);
+    expect(h.audits).toEqual([
+      { at: "2026-12-01T12:00:00.000Z", action: "admin.email", orderId: null, userHash: sha(OWNER.who) },
+    ]);
   });
 });
 
@@ -244,15 +334,30 @@ function signInSetup(env: Record<string, string>) {
   const root = tempRoot("fblink-");
   const base = createFsStores(root);
   const audits: AuditEntry[] = [];
-  const stores: Stores = { ...base, audit: { add: async e => { audits.push(e); await base.audit.add(e); } } };
-  const clock = { t: Date.now() };   // the fs stores check expiry against the real clock
+  const stores: Stores = {
+    ...base,
+    audit: {
+      add: async (e) => {
+        audits.push(e);
+        await base.audit.add(e);
+      },
+    },
+  };
+  const clock = { t: Date.now() }; // the fs stores check expiry against the real clock
   const now = () => clock.t;
   const fake = createFakeEmailSender();
   const fullEnv = { FAMILY_ORDER_CAP: "20", ...env };
-  const workflow: Workflow = { start: async id => ({ instanceId: `${id}-inst` }), status: async () => "running" };
+  const workflow: Workflow = { start: async (id) => ({ instanceId: `${id}-inst` }), status: async () => "running" };
   const errors: unknown[] = [];
   const handler = createCoreHandler({
-    stores, workflow, foundation, env: fullEnv, now, readPrincipal: selectPrincipalReader(fullEnv, stores, now), onError: e => errors.push(e), email: fake,
+    stores,
+    workflow,
+    foundation,
+    env: fullEnv,
+    now,
+    readPrincipal: selectPrincipalReader(fullEnv, stores, now),
+    onError: (e) => errors.push(e),
+    email: fake,
   });
   async function call(method: string, p: string, o: { json?: unknown; token?: string } = {}) {
     const headers: Record<string, string> = { "x-forwarded-for": "203.0.113.7, 10.0.0.9" };
@@ -266,7 +371,11 @@ function signInSetup(env: Record<string, string>) {
     const r = await handler(req);
     let json: any = null;
     if (typeof r.body === "string") {
-      try { json = JSON.parse(r.body); } catch { /* not JSON */ }
+      try {
+        json = JSON.parse(r.body);
+      } catch {
+        /* not JSON */
+      }
     }
     return { status: r.status, headers: r.headers, body: r.body, json };
   }
@@ -287,7 +396,14 @@ function signInSetup(env: Record<string, string>) {
 describe("the code sign-in after a link", () => {
   it("finds the linked account (and its book), even when an empty account with that email was made earlier", async () => {
     const s = signInSetup({ OWNER_EMAIL: "owner@example.test" });
-    await s.stores.accounts.put({ id: OLD, email: null, firstSeen: "2026-11-01T00:00:00.000Z", lastSeen: "2026-11-01T00:00:00.000Z", orderIds: ["fam-old00001"], capOverrideUsd: null });
+    await s.stores.accounts.put({
+      id: OLD,
+      email: null,
+      firstSeen: "2026-11-01T00:00:00.000Z",
+      lastSeen: "2026-11-01T00:00:00.000Z",
+      orderIds: ["fam-old00001"],
+      capOverrideUsd: null,
+    });
     await seedOrder(s.stores, { id: "fam-old00001", ownerId: OLD });
 
     // before the link: the person's sign-in makes a new, empty account

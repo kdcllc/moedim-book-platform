@@ -1,9 +1,16 @@
 // The fs code and session stores and accounts.findByEmail (STORE=fs): layout, etag rule, expiry, bad ids.
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { createFsStores } from "../src/adapters/fs.js";
-import { ConflictError, NotFoundError, type AccountRecord, type LoginCodeRecord, type RateRecord, type SessionRecord } from "../src/ports.js";
+import {
+  type AccountRecord,
+  ConflictError,
+  type LoginCodeRecord,
+  NotFoundError,
+  type RateRecord,
+  type SessionRecord,
+} from "../src/ports.js";
 import { cleanTempRoots, tempRoot } from "./helpers.js";
 
 afterAll(cleanTempRoots);
@@ -21,16 +28,38 @@ const RATE_ID = "r-email-" + "b".repeat(64);
 const SID = "d".repeat(64);
 
 const code = (over: Partial<LoginCodeRecord> = {}): LoginCodeRecord => ({
-  id: CODE_ID, codeHash: "h1", salt: "s1", expiresAt: later(), tries: 0, ttl: 600, ...over,
+  id: CODE_ID,
+  codeHash: "h1",
+  salt: "s1",
+  expiresAt: later(),
+  tries: 0,
+  ttl: 600,
+  ...over,
 });
 const rate = (over: Partial<RateRecord> = {}): RateRecord => ({
-  id: RATE_ID, hits: [new Date().toISOString()], expiresAt: later(), ttl: 3600, ...over,
+  id: RATE_ID,
+  hits: [new Date().toISOString()],
+  expiresAt: later(),
+  ttl: 3600,
+  ...over,
 });
 const session = (over: Partial<SessionRecord> = {}): SessionRecord => ({
-  id: SID, userId: "user-dana-1", email: "dana@example.com", createdAt: new Date().toISOString(), expiresAt: later(), ttl: 2_592_000, ...over,
+  id: SID,
+  userId: "user-dana-1",
+  email: "dana@example.com",
+  createdAt: new Date().toISOString(),
+  expiresAt: later(),
+  ttl: 2_592_000,
+  ...over,
 });
 const account = (over: Partial<AccountRecord> = {}): AccountRecord => ({
-  id: "user-dana-1", email: "dana@example.com", firstSeen: "2026-01-01T00:00:00.000Z", lastSeen: "t1", orderIds: [], capOverrideUsd: null, ...over,
+  id: "user-dana-1",
+  email: "dana@example.com",
+  firstSeen: "2026-01-01T00:00:00.000Z",
+  lastSeen: "t1",
+  orderIds: [],
+  capOverrideUsd: null,
+  ...over,
 });
 
 describe("fs code store (login codes and rate records)", () => {
@@ -42,7 +71,7 @@ describe("fs code store (login codes and rate records)", () => {
     expect(JSON.parse(readFileSync(file, "utf8"))).toEqual(made);
     expect(await codes.get(CODE_ID)).toEqual(made);
     expect(await codes.get("c-" + "f".repeat(64))).toBeNull();
-    expect(readdirSync(path.dirname(file))).toEqual([`${CODE_ID}.json`]);   // no temp files left
+    expect(readdirSync(path.dirname(file))).toEqual([`${CODE_ID}.json`]); // no temp files left
   });
 
   it("replace with the read etag renews it; a stale etag and a create that exists are ConflictError and change nothing", async () => {
@@ -64,7 +93,7 @@ describe("fs code store (login codes and rate records)", () => {
     const { codes } = fresh();
     const made = await codes.put(code());
     const results = await Promise.allSettled([codes.put({ ...made, tries: 1 }), codes.put({ ...made, tries: 2 })]);
-    expect(results.filter(r => r.status === "fulfilled")).toHaveLength(1);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
     const bad = results.filter((r): r is PromiseRejectedResult => r.status === "rejected");
     expect(bad).toHaveLength(1);
     expect(bad[0]!.reason).toBeInstanceOf(ConflictError);
@@ -176,10 +205,21 @@ describe("fs accounts.findByEmail", () => {
   it("with several matches picks the most orderIds, then the earliest firstSeen", async () => {
     const { accounts } = fresh();
     await accounts.put(account({ id: "user-a", firstSeen: "2026-01-01T00:00:00.000Z", orderIds: ["fam-aaaaaaaa"] }));
-    await accounts.put(account({ id: "user-b", email: "DANA@example.com", firstSeen: "2026-03-01T00:00:00.000Z", orderIds: ["fam-bbbbbbbb", "fam-cccccccc"] }));
-    await accounts.put(account({ id: "user-c", firstSeen: "2026-02-01T00:00:00.000Z", orderIds: ["fam-dddddddd", "fam-eeeeeeee"] }));
+    await accounts.put(
+      account({
+        id: "user-b",
+        email: "DANA@example.com",
+        firstSeen: "2026-03-01T00:00:00.000Z",
+        orderIds: ["fam-bbbbbbbb", "fam-cccccccc"],
+      }),
+    );
+    await accounts.put(
+      account({ id: "user-c", firstSeen: "2026-02-01T00:00:00.000Z", orderIds: ["fam-dddddddd", "fam-eeeeeeee"] }),
+    );
     expect((await accounts.findByEmail!("dana@example.com"))?.id).toBe("user-c");
-    await accounts.put(account({ id: "user-d", firstSeen: "2025-12-01T00:00:00.000Z", orderIds: ["fam-ffffffff", "fam-gggggggg"] }));
+    await accounts.put(
+      account({ id: "user-d", firstSeen: "2025-12-01T00:00:00.000Z", orderIds: ["fam-ffffffff", "fam-gggggggg"] }),
+    );
     expect((await accounts.findByEmail!("dana@example.com"))?.id).toBe("user-d");
   });
 });

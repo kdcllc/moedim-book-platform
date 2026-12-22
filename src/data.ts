@@ -92,7 +92,15 @@ export async function loadBook(orderId: string | null = null, shareToken: string
   const url = shareToken ? shareBookUrl(shareToken) : bookUrlFor(orderId);
   const res = await fetch(url, { cache: "no-cache" });
   // The token is never put into an error message.
-  if (!res.ok) throw new BookLoadError(shareToken ? `shared book: ${res.status}` : orderId ? `family book ${orderId}: ${url}: ${res.status}` : `${url}: ${res.status}`, res.status);
+  if (!res.ok)
+    throw new BookLoadError(
+      shareToken
+        ? `shared book: ${res.status}`
+        : orderId
+          ? `family book ${orderId}: ${url}: ${res.status}`
+          : `${url}: ${res.status}`,
+      res.status,
+    );
   let book: Book;
   try {
     book = (await res.json()) as Book;
@@ -127,23 +135,45 @@ export const store = {
     try {
       const v = parseInt(localStorage.getItem(pageKey(orderId)) ?? "", 10);
       return Number.isFinite(v) ? v : null;
-    } catch { return null; }
+    } catch {
+      return null;
+    }
   },
   setPage(n: number, orderId: string | null = null): void {
-    try { localStorage.setItem(pageKey(orderId), String(n)); } catch { /* ignore */ }
+    try {
+      localStorage.setItem(pageKey(orderId), String(n));
+    } catch {
+      /* ignore */
+    }
   },
   getReadSettings(): ReadAloudSettings {
-    try { return parseReadSettings(localStorage.getItem(KEY_READ)); } catch { return parseReadSettings(null); }
+    try {
+      return parseReadSettings(localStorage.getItem(KEY_READ));
+    } catch {
+      return parseReadSettings(null);
+    }
   },
   setReadSettings(s: ReadAloudSettings): void {
-    try { localStorage.setItem(KEY_READ, JSON.stringify(s)); } catch { /* ignore */ }
+    try {
+      localStorage.setItem(KEY_READ, JSON.stringify(s));
+    } catch {
+      /* ignore */
+    }
   },
   /** The version that was saved for offline reading, or null when the book was never saved. */
   getSavedVersion(): string | null {
-    try { return localStorage.getItem(KEY_SAVED) || null; } catch { return null; }
+    try {
+      return localStorage.getItem(KEY_SAVED) || null;
+    } catch {
+      return null;
+    }
   },
   setSavedVersion(v: string): void {
-    try { localStorage.setItem(KEY_SAVED, v); } catch { /* ignore */ }
+    try {
+      localStorage.setItem(KEY_SAVED, v);
+    } catch {
+      /* ignore */
+    }
   },
 };
 

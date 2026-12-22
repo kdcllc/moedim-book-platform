@@ -74,9 +74,13 @@ describe("observability daily cap", () => {
     expect(text("resources/observability/envs/dev.tfvars")).toMatch(/^daily_quota_gb\s*=\s*0\.15\s*$/m);
   });
   it("the stack passes the value to the workspace module", () => {
-    expect(block(text("resources/observability/main.tf"), /module "log_analytics_workspace" \{/)).toMatch(/daily_quota_gb\s*=\s*var\.daily_quota_gb/);
+    expect(block(text("resources/observability/main.tf"), /module "log_analytics_workspace" \{/)).toMatch(
+      /daily_quota_gb\s*=\s*var\.daily_quota_gb/,
+    );
   });
   it("the module applies it to the workspace", () => {
-    expect(block(text("modules/log_analytics_workspace/main.tf"), /resource "azurerm_log_analytics_workspace" "this" \{/)).toMatch(/daily_quota_gb\s*=\s*var\.daily_quota_gb/);
+    expect(
+      block(text("modules/log_analytics_workspace/main.tf"), /resource "azurerm_log_analytics_workspace" "this" \{/),
+    ).toMatch(/daily_quota_gb\s*=\s*var\.daily_quota_gb/);
   });
 });

@@ -9,7 +9,11 @@ const SCRIPT = join(SCRIPTS, "check-identifiers.mjs");
 const guid = () => [rand(8), rand(4), rand(4), rand(4), rand(12)].join("-");
 const mask = (v: string) => `${v.slice(0, 3)}…`;
 
-interface Run { status: number | null; out: string; err: string }
+interface Run {
+  status: number | null;
+  out: string;
+  err: string;
+}
 function run(args: string[], cwd: string): Run {
   const r = spawnSync(process.execPath, [SCRIPT, ...args], {
     cwd,
@@ -53,17 +57,22 @@ describe("check-identifiers: findings", () => {
     expect(r.out).toContain("1 finding in 1 files");
   });
 
-  it.each(KINDS.map((k, i) => [`${k.kind} #${i}`, k] as const))("does not report an allowlisted %s (exact match)", (_n, k) => {
-    const value = k.value();
-    const t = setup({ "notes.txt": k.line(value) }, [{ match: value, reason: "synthetic" }]);
-    const r = t.scan();
-    expect(r.status).toBe(0);
-    expect(r.out).toContain("0 findings");
-  });
+  it.each(KINDS.map((k, i) => [`${k.kind} #${i}`, k] as const))(
+    "does not report an allowlisted %s (exact match)",
+    (_n, k) => {
+      const value = k.value();
+      const t = setup({ "notes.txt": k.line(value) }, [{ match: value, reason: "synthetic" }]);
+      const r = t.scan();
+      expect(r.status).toBe(0);
+      expect(r.out).toContain("0 findings");
+    },
+  );
 
   it("an allowlisted regex entry covers the whole value (and only then)", () => {
     const stem = `zz${rand(5)}`;
-    const t = setup({ "a.txt": `x ${stem}` + "@mail.io" + ` y ${stem}` + "@other.io" }, [{ regex: `${stem}@mail\\.io`, reason: "r" }]);
+    const t = setup({ "a.txt": `x ${stem}` + "@mail.io" + ` y ${stem}` + "@other.io" }, [
+      { regex: `${stem}@mail\\.io`, reason: "r" },
+    ]);
     const r = t.scan();
     expect(r.status).toBe(1);
     expect(r.out).toContain("1 finding ");
@@ -71,12 +80,18 @@ describe("check-identifiers: findings", () => {
   });
 
   it("lists findings sorted by path then line, and counts them", () => {
-    const a = guid(), b = guid(), c = guid();
+    const a = guid(),
+      b = guid(),
+      c = guid();
     const t = setup({ "z.txt": `${a}\n`, "a.txt": `ok\n${b}\n${c}\n` });
     const r = t.scan();
     expect(r.status).toBe(1);
     const lines = r.out.trim().split("\n");
-    expect(lines.slice(0, 3)).toEqual([`a.txt:2: guid: ${mask(b)}`, `a.txt:3: guid: ${mask(c)}`, `z.txt:1: guid: ${mask(a)}`]);
+    expect(lines.slice(0, 3)).toEqual([
+      `a.txt:2: guid: ${mask(b)}`,
+      `a.txt:3: guid: ${mask(c)}`,
+      `z.txt:1: guid: ${mask(a)}`,
+    ]);
     expect(lines[3]).toBe("check-identifiers: 3 findings in 2 files");
   });
 
@@ -104,7 +119,13 @@ describe("check-identifiers: file selection", () => {
     expect(spawnSync("git", ["init", "-q"], { cwd: t.root, env }).status).toBe(0);
     put(t.root, ".git/info/exclude", "*\n");
     // precondition: git really lists nothing
-    expect(spawnSync("git", ["ls-files", "--cached", "--others", "--exclude-standard"], { cwd: t.root, env, encoding: "utf8" }).stdout).toBe("");
+    expect(
+      spawnSync("git", ["ls-files", "--cached", "--others", "--exclude-standard"], {
+        cwd: t.root,
+        env,
+        encoding: "utf8",
+      }).stdout,
+    ).toBe("");
     const r = t.scan();
     expect(r.status).toBe(1);
     expect(r.out).toContain(`walked.txt:1: guid: ${mask(v)}`);
@@ -178,7 +199,9 @@ describe("check-identifiers: file selection", () => {
 describe("check-identifiers: allowlist paths", () => {
   it("a path-scoped entry applies only to its paths", () => {
     const v = guid();
-    const t = setup({ "docs/a.md": v, "src/a.md": v, "docs/deep/b.md": v }, [{ match: v, paths: ["docs/*.md"], reason: "r" }]);
+    const t = setup({ "docs/a.md": v, "src/a.md": v, "docs/deep/b.md": v }, [
+      { match: v, paths: ["docs/*.md"], reason: "r" },
+    ]);
     const r = t.scan();
     expect(r.status).toBe(1);
     expect(r.out).toContain("docs/deep/b.md:1: guid");
@@ -189,7 +212,9 @@ describe("check-identifiers: allowlist paths", () => {
 
   it("** globs reach nested directories", () => {
     const v = guid();
-    const t = setup({ "docs/x/y/z.md": v, "docs/top.md": v, "other/x.md": v }, [{ match: v, paths: ["docs/**"], reason: "r" }]);
+    const t = setup({ "docs/x/y/z.md": v, "docs/top.md": v, "other/x.md": v }, [
+      { match: v, paths: ["docs/**"], reason: "r" },
+    ]);
     const r = t.scan();
     expect(r.status).toBe(1);
     expect(r.out).toContain("other/x.md:1: guid");
@@ -197,7 +222,9 @@ describe("check-identifiers: allowlist paths", () => {
   });
 
   it("an `any` entry covers every finding in its paths and nowhere else", () => {
-    const t = setup({ "fixtures/a.txt": `${guid()} ${guid()}`, "src/b.txt": guid() }, [{ any: true, paths: ["fixtures/**"], reason: "r" }]);
+    const t = setup({ "fixtures/a.txt": `${guid()} ${guid()}`, "src/b.txt": guid() }, [
+      { any: true, paths: ["fixtures/**"], reason: "r" },
+    ]);
     const r = t.scan();
     expect(r.status).toBe(1);
     expect(r.out).toContain("src/b.txt:1: guid");
@@ -222,12 +249,17 @@ describe("check-identifiers: hosts and placeholders", () => {
   hostCase("a host inside bold tags", `<b>zz${rand(5)}` + ".openai." + "azure.com</b>", true);
   hostCase("a host inside angle brackets", `<zz${rand(5)}` + ".blob.core." + "windows.net>", true);
   hostCase("a ${{ vars.NAME }}.azurewebsites.net host", "url: https://${{ vars.NAME }}." + "azurewebsites.net", false);
-  hostCase("a ${{ vars.NAME }}-func.azurewebsites.net host", "url: https://${{ vars.NAME }}-func." + "azurewebsites.net", false);
+  hostCase(
+    "a ${{ vars.NAME }}-func.azurewebsites.net host",
+    "url: https://${{ vars.NAME }}-func." + "azurewebsites.net",
+    false,
+  );
   hostCase("a host after a single }", `}zz${rand(5)}` + ".openai." + "azure.com", true);
   hostCase("a host after }}", `}}zz${rand(5)}` + ".openai." + "azure.com", true);
 
   it("reports a GUID right next to an underscore (before and after)", () => {
-    const a = guid(), b = guid();
+    const a = guid(),
+      b = guid();
     const t = setup({ "g.txt": `sub_${a}\n${b}_x\n` });
     const r = t.scan();
     expect(r.status).toBe(1);
@@ -244,7 +276,10 @@ describe("check-identifiers: hosts and placeholders", () => {
 describe("check-identifiers: --assert-allowlist", () => {
   it("fails when an entry (match or regex) matches a line of the real-values file, naming the entry and masking the value", () => {
     const real = `zz${rand(6)}` + "@" + "realmail.org";
-    const t = setup({}, [{ match: "realmail.org", reason: "oops" }, { regex: "unrelated\\d+", reason: "fine" }]);
+    const t = setup({}, [
+      { match: "realmail.org", reason: "oops" },
+      { regex: "unrelated\\d+", reason: "fine" },
+    ]);
     const list = put(tempDir("check-ident-real-"), "real.txt", `other\n${real}\n`);
     const r = run(["--assert-allowlist", list, "--allowlist", t.allow], t.root);
     expect(r.status).toBe(1);
@@ -264,7 +299,10 @@ describe("check-identifiers: --assert-allowlist", () => {
   });
 
   it("passes when no entry matches, and ignores `any` entries", () => {
-    const t = setup({}, [{ match: "harmless-value", reason: "r" }, { any: true, paths: ["fixtures/**"], reason: "r" }]);
+    const t = setup({}, [
+      { match: "harmless-value", reason: "r" },
+      { any: true, paths: ["fixtures/**"], reason: "r" },
+    ]);
     const list = put(tempDir("check-ident-real-"), "real.txt", `${guid()}\nsomething else\n`);
     const r = run(["--assert-allowlist", list, "--allowlist", t.allow], t.root);
     expect(r.status).toBe(0);

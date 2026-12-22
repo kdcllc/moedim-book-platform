@@ -23,7 +23,7 @@ activities ("implement module X"). Each is verifiable by an evaluator without as
 
 ## 3. Task Decomposition
 
-- Tasks follow the project's layer order (Book content (public/book/book.json: story, glossary, cast, prompts) → Art (public/images, public/coloring via generate-images + scripts/generate-images.sh) → Reader app (src/*.ts, src/styles.css, index.html) → PWA shell & deploy (public/sw.js, manifest.webmanifest, staticwebapp.config.json, .github/workflows)) and declare dependencies.
+- Tasks follow the project's layer order (Book content (story/, public/book/book.json: story, glossary, cast, prompts; scripts/build-book.mjs, write-prompts.mjs, validate-book.mjs) → Art (art/, public/images, public/coloring via generate-images + scripts/generate-images.sh, art-copies.mjs, check-lampstand.mjs) → Reader app (src/*.ts, src/styles.css, index.html) → Family-book pipeline and print PDF (scripts/family/, prompts/family/, scripts/pdf/) → Family-book wizard and local API (src/create/, src/admin/, create.html, admin.html, sign-in pages, scripts/create-api/) → Hosted API (api/: Azure Functions v4, api/mock-foundry) → PWA shell & deploy (public/sw.js, manifest.webmanifest, staticwebapp.config.json, .github/workflows) → Infra (modules/, resources/<domain>/, Terraform workflows; plan only, never applied without the owner)) and declare dependencies.
 - Each task is completable by a fresh-context subagent from its file alone: exhaustive
   requirements, explicit files-to-read, explicit constraints, a targeted test command.
 - A dedicated test task exists and covers every implementation task's output.

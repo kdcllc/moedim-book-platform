@@ -1,9 +1,15 @@
-import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { createFsStores } from "../src/adapters/fs.js";
-import { ConflictError, NotFoundError, type CostEntry, type OrderRecord, type SupportThreadRecord } from "../src/ports.js";
-import { JPG, PNG, cleanTempRoots, dec, enc, seedOrder, tempRoot } from "./helpers.js";
+import {
+  ConflictError,
+  type CostEntry,
+  NotFoundError,
+  type OrderRecord,
+  type SupportThreadRecord,
+} from "../src/ports.js";
+import { cleanTempRoots, dec, enc, JPG, PNG, seedOrder, tempRoot } from "./helpers.js";
 
 afterAll(cleanTempRoots);
 
@@ -47,8 +53,11 @@ describe("fs order store", () => {
   it("two concurrent puts with the same etag: exactly one wins, one ConflictError", async () => {
     const { s } = fresh();
     const o = await seedOrder(s, { id: "fam-aaaaaaaa" });
-    const results = await Promise.allSettled([s.orders.put({ ...o, step: "family" }), s.orders.put({ ...o, step: "photos" })]);
-    const ok = results.filter(r => r.status === "fulfilled");
+    const results = await Promise.allSettled([
+      s.orders.put({ ...o, step: "family" }),
+      s.orders.put({ ...o, step: "photos" }),
+    ]);
+    const ok = results.filter((r) => r.status === "fulfilled");
     const bad = results.filter((r): r is PromiseRejectedResult => r.status === "rejected");
     expect(ok).toHaveLength(1);
     expect(bad).toHaveLength(1);
@@ -96,15 +105,30 @@ describe("fs file store", () => {
     expect((await s.files.get("pdf", "fam-aaaaaaaa", "book.pdf"))!.file.contentType).toBe("application/pdf");
     expect((await s.files.get("pdf", "fam-aaaaaaaa", "blob.bin"))!.file.contentType).toBe("application/octet-stream");
     const listed = await s.files.list("pdf", "fam-aaaaaaaa");
-    expect(Object.fromEntries(listed.map(f => [f.path, f.contentType]))).toEqual({ "blob.bin": "application/octet-stream", "book.pdf": "application/pdf" });
+    expect(Object.fromEntries(listed.map((f) => [f.path, f.contentType]))).toEqual({
+      "blob.bin": "application/octet-stream",
+      "book.pdf": "application/pdf",
+    });
   });
 
   it("list returns everything sorted, a directory prefix narrows it, an unknown prefix or order is empty", async () => {
     const { s } = fresh();
-    for (const p of ["sheets/ima.png", "sheets/abba.png", "state.json", "images/p3.png"]) await s.files.put("work", "fam-aaaaaaaa", p, PNG, "image/png");
-    expect((await s.files.list("work", "fam-aaaaaaaa")).map(f => f.path)).toEqual(["images/p3.png", "sheets/abba.png", "sheets/ima.png", "state.json"]);
-    expect((await s.files.list("work", "fam-aaaaaaaa", "sheets/")).map(f => f.path)).toEqual(["sheets/abba.png", "sheets/ima.png"]);
-    expect((await s.files.list("work", "fam-aaaaaaaa", "sheets")).map(f => f.path)).toEqual(["sheets/abba.png", "sheets/ima.png"]);
+    for (const p of ["sheets/ima.png", "sheets/abba.png", "state.json", "images/p3.png"])
+      await s.files.put("work", "fam-aaaaaaaa", p, PNG, "image/png");
+    expect((await s.files.list("work", "fam-aaaaaaaa")).map((f) => f.path)).toEqual([
+      "images/p3.png",
+      "sheets/abba.png",
+      "sheets/ima.png",
+      "state.json",
+    ]);
+    expect((await s.files.list("work", "fam-aaaaaaaa", "sheets/")).map((f) => f.path)).toEqual([
+      "sheets/abba.png",
+      "sheets/ima.png",
+    ]);
+    expect((await s.files.list("work", "fam-aaaaaaaa", "sheets")).map((f) => f.path)).toEqual([
+      "sheets/abba.png",
+      "sheets/ima.png",
+    ]);
     expect(await s.files.list("work", "fam-aaaaaaaa", "nothing/")).toEqual([]);
     expect(await s.files.list("work", "fam-bbbbbbbb")).toEqual([]);
   });
@@ -114,7 +138,7 @@ describe("fs file store", () => {
     await s.files.put("pdf", "fam-aaaaaaaa", "book.pdf", enc("%PDF"), "application/pdf");
     await s.files.put("pdf", "fam-aaaaaaaa", "other.pdf", enc("%PDF"), "application/pdf");
     const hit = await s.files.list("pdf", "fam-aaaaaaaa", "book.pdf");
-    expect(hit.map(f => f.path)).toEqual(["book.pdf"]);
+    expect(hit.map((f) => f.path)).toEqual(["book.pdf"]);
     expect(hit[0]!.contentType).toBe("application/pdf");
     expect(hit[0]!.size).toBe(4);
   });
@@ -124,10 +148,18 @@ describe("fs file store", () => {
     await s.files.put("work", "fam-aaaaaaaa", "draft.tmp", enc("a"), "text/plain");
     await s.files.put("work", "fam-aaaaaaaa", "notes.ctype", enc("b"), "text/plain");
     await s.files.put("work", "fam-aaaaaaaa", "x.json", enc("{}"), "application/json");
-    expect((await s.files.list("work", "fam-aaaaaaaa")).map(f => f.path)).toEqual(["draft.tmp", "notes.ctype", "x.json"]);
+    expect((await s.files.list("work", "fam-aaaaaaaa")).map((f) => f.path)).toEqual([
+      "draft.tmp",
+      "notes.ctype",
+      "x.json",
+    ]);
     expect(dec((await s.files.get("work", "fam-aaaaaaaa", "draft.tmp"))!.bytes)).toBe("a");
     // the sidecars exist on disk but never show
-    expect(readdirSync(path.join(root, "files", "work", "fam-aaaaaaaa")).some(n => n.startsWith("~") && n.endsWith(".ctype"))).toBe(true);
+    expect(
+      readdirSync(path.join(root, "files", "work", "fam-aaaaaaaa")).some(
+        (n) => n.startsWith("~") && n.endsWith(".ctype"),
+      ),
+    ).toBe(true);
   });
 
   it("delete removes the file and its content type; a missing file is not an error", async () => {
@@ -161,7 +193,18 @@ describe("fs file store", () => {
 });
 
 describe("fs cost and audit logs", () => {
-  const entry = (n: number, over: Partial<CostEntry> = {}): CostEntry => ({ orderId: "fam-aaaaaaaa", at: `2026-12-01T12:00:0${n}Z`, kind: "claude", model: "m", inputTokens: n, outputTokens: 1, latencyMs: 5, outcome: "ok", usd: 0.5 * n, ...over });
+  const entry = (n: number, over: Partial<CostEntry> = {}): CostEntry => ({
+    orderId: "fam-aaaaaaaa",
+    at: `2026-12-01T12:00:0${n}Z`,
+    kind: "claude",
+    model: "m",
+    inputTokens: n,
+    outputTokens: 1,
+    latencyMs: 5,
+    outcome: "ok",
+    usd: 0.5 * n,
+    ...over,
+  });
 
   it("appends entries in order and lists them per order", async () => {
     const { s } = fresh();
@@ -170,7 +213,7 @@ describe("fs cost and audit logs", () => {
     await s.costs.add(entry(2, { kind: "image", images: 1, inputTokens: undefined, model: null }));
     await s.costs.add(entry(3, { orderId: "fam-bbbbbbbb" }));
     const mine = await s.costs.listByOrder("fam-aaaaaaaa");
-    expect(mine.map(e => e.usd)).toEqual([0.5, 1]);
+    expect(mine.map((e) => e.usd)).toEqual([0.5, 1]);
     expect(mine[1]).toMatchObject({ kind: "image", images: 1, model: null });
     expect(await s.costs.listByOrder("fam-bbbbbbbb")).toHaveLength(1);
   });
@@ -180,12 +223,25 @@ describe("fs cost and audit logs", () => {
     await s.audit.add({ at: "t1", action: "order.create", orderId: "fam-aaaaaaaa", userHash: "h" });
     await s.audit.add({ at: "t2", action: "order.delete", orderId: "fam-aaaaaaaa", userHash: "h" });
     const lines = readFileSync(path.join(root, "audit.jsonl"), "utf8").trim().split("\n");
-    expect(lines.map(l => JSON.parse(l).action)).toEqual(["order.create", "order.delete"]);
+    expect(lines.map((l) => JSON.parse(l).action)).toEqual(["order.create", "order.delete"]);
   });
 });
 
 describe("fs path safety: refused before any I/O", () => {
-  const bad = ["../x.json", "a/../b.json", "/etc/passwd", "a//b.json", "./a.json", "", "a b.json", "a\\b.json", "a/", "~tmp.json", "..", "a/.."];
+  const bad = [
+    "../x.json",
+    "a/../b.json",
+    "/etc/passwd",
+    "a//b.json",
+    "./a.json",
+    "",
+    "a b.json",
+    "a\\b.json",
+    "a/",
+    "~tmp.json",
+    "..",
+    "a/..",
+  ];
 
   it("rejects bad file paths for put, get, list prefix and delete without touching the disk", async () => {
     const { root, s } = fresh();
@@ -194,8 +250,9 @@ describe("fs path safety: refused before any I/O", () => {
       await expect(s.files.get("work", "fam-aaaaaaaa", p), `get ${p}`).rejects.toThrow("bad path");
       await expect(s.files.delete("work", "fam-aaaaaaaa", p), `delete ${p}`).rejects.toThrow("bad path");
     }
-    for (const p of ["../x", "/abs", "a//b", ".."]) await expect(s.files.list("work", "fam-aaaaaaaa", p), `list ${p}`).rejects.toThrow("bad path");
-    expect(readdirSync(root)).toEqual([]);   // nothing was created
+    for (const p of ["../x", "/abs", "a//b", ".."])
+      await expect(s.files.list("work", "fam-aaaaaaaa", p), `list ${p}`).rejects.toThrow("bad path");
+    expect(readdirSync(root)).toEqual([]); // nothing was created
   });
 
   it("rejects bad order ids and areas in every store", async () => {
@@ -207,7 +264,10 @@ describe("fs path safety: refused before any I/O", () => {
       await expect(s.orders.get(id), id).rejects.toThrow("bad path");
       await expect(s.orders.delete(id), id).rejects.toThrow("bad path");
       await expect(s.costs.listByOrder(id), id).rejects.toThrow("bad path");
-      await expect(s.costs.add({ orderId: id, at: "t", kind: "claude", model: null, latencyMs: null, outcome: "ok", usd: 0 }), id).rejects.toThrow("bad path");
+      await expect(
+        s.costs.add({ orderId: id, at: "t", kind: "claude", model: null, latencyMs: null, outcome: "ok", usd: 0 }),
+        id,
+      ).rejects.toThrow("bad path");
     }
     await expect(s.files.put("secrets" as never, "fam-aaaaaaaa", "a.json", PNG, "x")).rejects.toThrow("bad path");
     expect(readdirSync(root)).toEqual([]);
@@ -244,10 +304,21 @@ describe("fs order store: findByShareToken", () => {
 
 describe("fs support store", () => {
   const thread = (id: string, over: Partial<SupportThreadRecord> = {}): SupportThreadRecord => ({
-    id, ownerId: "u-dana", ownerEmail: "dana@example.com", subject: "S", orderId: null, status: "open",
-    createdAt: "2026-12-01T12:00:00.000Z", updatedAt: "2026-12-01T12:00:00.000Z",
-    entries: [{ id: "e1", at: "2026-12-01T12:00:00.000Z", kind: "customer", authorId: null, authorEmail: null, body: "hello" }],
-    customerReadAt: null, adminReadAt: null, assignee: null, ...over,
+    id,
+    ownerId: "u-dana",
+    ownerEmail: "dana@example.com",
+    subject: "S",
+    orderId: null,
+    status: "open",
+    createdAt: "2026-12-01T12:00:00.000Z",
+    updatedAt: "2026-12-01T12:00:00.000Z",
+    entries: [
+      { id: "e1", at: "2026-12-01T12:00:00.000Z", kind: "customer", authorId: null, authorEmail: null, body: "hello" },
+    ],
+    customerReadAt: null,
+    adminReadAt: null,
+    assignee: null,
+    ...over,
   });
   const A = "a".repeat(30);
   const B = "b".repeat(30);
@@ -272,7 +343,9 @@ describe("fs support store", () => {
   it("create of an existing id is a ConflictError and keeps the first thread; a bad id never touches the disk", async () => {
     const { root, s } = fresh();
     await s.support.create(thread(A, { subject: "first" }));
-    await expect((async () => s.support.create(thread(A, { subject: "second" })))()).rejects.toBeInstanceOf(ConflictError);
+    await expect((async () => s.support.create(thread(A, { subject: "second" })))()).rejects.toBeInstanceOf(
+      ConflictError,
+    );
     expect((await s.support.get(A))!.subject).toBe("first");
     await expect((async () => s.support.create(thread("../evil")))()).rejects.toThrow("bad thread id");
     await expect((async () => s.support.create(thread("short")))()).rejects.toThrow("bad thread id");
@@ -302,8 +375,8 @@ describe("fs support store", () => {
     await s.support.create(thread(A));
     await s.support.create(thread(B, { ownerId: "u-noa" }));
     await s.support.create(thread(C.padEnd(22, "c")));
-    expect((await s.support.listByOwner("u-dana")).map(t => t.id).sort()).toEqual([A, C.padEnd(22, "c")].sort());
-    expect((await s.support.listByOwner("u-noa")).map(t => t.id)).toEqual([B]);
+    expect((await s.support.listByOwner("u-dana")).map((t) => t.id).sort()).toEqual([A, C.padEnd(22, "c")].sort());
+    expect((await s.support.listByOwner("u-noa")).map((t) => t.id)).toEqual([B]);
     expect(await s.support.listByOwner("u-nobody")).toEqual([]);
     expect(await s.support.listAll()).toHaveLength(3);
   });
@@ -313,6 +386,6 @@ describe("fs support store", () => {
     await s.support.create(thread(A));
     writeFileSync(path.join(root, "support", "notes.json"), "{}");
     writeFileSync(path.join(root, "support", `${B}.txt`), "x");
-    expect((await s.support.listAll()).map(t => t.id)).toEqual([A]);
+    expect((await s.support.listAll()).map((t) => t.id)).toEqual([A]);
   });
 });

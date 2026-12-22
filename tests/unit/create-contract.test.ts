@@ -4,12 +4,20 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiRequestError, createApiClient } from "../../src/create/api";
-import * as types from "../../src/create/api-types";
 import type { OrderView } from "../../src/create/api-types";
-import { countsText, elapsedMs, elapsedText, livePictures, pageCounts, stageLine, waitForRun } from "../../src/create/run-wait";
+import * as types from "../../src/create/api-types";
 import { bootStep, canOpen, historyTarget, pausedWhileRunning, runStep } from "../../src/create/router";
-import { reloadUrl } from "../../src/create/ui";
+import {
+  countsText,
+  elapsedMs,
+  elapsedText,
+  livePictures,
+  pageCounts,
+  stageLine,
+  waitForRun,
+} from "../../src/create/run-wait";
 import type { StepContext } from "../../src/create/ui";
+import { reloadUrl } from "../../src/create/ui";
 
 // @ts-expect-error plain .mjs script, no type declarations
 const orderMod = (await import("../../scripts/family/order.mjs")) as Record<string, any>;
@@ -39,8 +47,17 @@ describe("wizard constants match the pipeline", () => {
   });
 
   it("the family limits equal what validateFamily enforces", () => {
-    const person = (i: number) => ({ id: `p${i}`.replace(/\d/g, (d) => String.fromCharCode(97 + Number(d))), name: `P${i}`, role: "ima", ageGroup: "adult" });
-    const family = (n: number, extra: object = {}) => ({ consent: true, people: Array.from({ length: n }, (_, i) => person(i)), ...extra });
+    const person = (i: number) => ({
+      id: `p${i}`.replace(/\d/g, (d) => String.fromCharCode(97 + Number(d))),
+      name: `P${i}`,
+      role: "ima",
+      ageGroup: "adult",
+    });
+    const family = (n: number, extra: object = {}) => ({
+      consent: true,
+      people: Array.from({ length: n }, (_, i) => person(i)),
+      ...extra,
+    });
     const validate = orderMod.validateFamily as (v: unknown) => { ok: boolean };
     expect(validate(family(types.MAX_PEOPLE)).ok).toBe(true);
     expect(validate(family(types.MAX_PEOPLE + 1)).ok).toBe(false);
@@ -64,7 +81,10 @@ describe("wizard constants match the pipeline", () => {
   });
 });
 
-interface Call { url: string; init: RequestInit }
+interface Call {
+  url: string;
+  init: RequestInit;
+}
 
 function stub(status = 200, body: unknown = {}): { calls: Call[]; fetch: typeof fetch } {
   const calls: Call[] = [];
@@ -81,7 +101,11 @@ function stub(status = 200, body: unknown = {}): { calls: Call[]; fetch: typeof 
 const header = (c: Call, name: string) => (c.init.headers as Record<string, string> | undefined)?.[name];
 
 describe("createApiClient sends the documented requests", () => {
-  const family = { people: [{ id: "dana", name: "Dana", role: "ima" as const, ageGroup: "adult" as const, mode: "reference" as const }] };
+  const family = {
+    people: [
+      { id: "dana", name: "Dana", role: "ima" as const, ageGroup: "adult" as const, mode: "reference" as const },
+    ],
+  };
 
   it("createOrder: POST /api/orders with consent and adult", async () => {
     const s = stub(201, { orderId: "x" });
@@ -144,7 +168,11 @@ describe("createApiClient sends the documented requests", () => {
     await api.putDescription("o1", "dana", "Kind eyes");
     expect(s.calls[0]!.url).toBe("/api/orders/o1/run");
     expect(s.calls[0]!.init.method).toBe("POST");
-    expect(JSON.parse(s.calls[0]!.init.body as string)).toEqual({ until: "sheets", redo: { sheets: ["dana"] }, capUsd: 30 });
+    expect(JSON.parse(s.calls[0]!.init.body as string)).toEqual({
+      until: "sheets",
+      redo: { sheets: ["dana"] },
+      capUsd: 30,
+    });
     expect(s.calls[1]!.url).toBe("/api/orders/o1/descriptions/dana");
     expect(s.calls[1]!.init.method).toBe("PUT");
     expect(JSON.parse(s.calls[1]!.init.body as string)).toEqual({ description: "Kind eyes" });
@@ -169,7 +197,9 @@ describe("createApiClient sends the documented requests", () => {
 describe("createApiClient errors", () => {
   it("throws ApiRequestError with status, message and problems on a 400", async () => {
     const s = stub(400, { error: "bad family", problems: ["people[0].name: required", "people[1].role: bad"] });
-    const err = await createApiClient({ fetch: s.fetch }).putFamily("o1", { people: [] }).catch((e) => e);
+    const err = await createApiClient({ fetch: s.fetch })
+      .putFamily("o1", { people: [] })
+      .catch((e) => e);
     expect(err).toBeInstanceOf(ApiRequestError);
     expect(err.status).toBe(400);
     expect(err.error).toBe("bad family");
@@ -178,8 +208,11 @@ describe("createApiClient errors", () => {
   });
 
   it("falls back to the status text when the error body is not JSON, with no problems", async () => {
-    const fetchHtml = (async () => new Response("<html>oops</html>", { status: 502, statusText: "Bad Gateway" })) as unknown as typeof fetch;
-    const err = await createApiClient({ fetch: fetchHtml }).getOrder("o1").catch((e) => e);
+    const fetchHtml = (async () =>
+      new Response("<html>oops</html>", { status: 502, statusText: "Bad Gateway" })) as unknown as typeof fetch;
+    const err = await createApiClient({ fetch: fetchHtml })
+      .getOrder("o1")
+      .catch((e) => e);
     expect(err).toBeInstanceOf(ApiRequestError);
     expect(err.status).toBe(502);
     expect(err.error).toBe("Bad Gateway");
@@ -188,7 +221,9 @@ describe("createApiClient errors", () => {
 
   it("a 404 on delete rejects too (void routes check the status)", async () => {
     const s = stub(404, { error: "not found" });
-    const err = await createApiClient({ fetch: s.fetch }).deleteOrder("zz").catch((e) => e);
+    const err = await createApiClient({ fetch: s.fetch })
+      .deleteOrder("zz")
+      .catch((e) => e);
     expect(err).toBeInstanceOf(ApiRequestError);
     expect(err.status).toBe(404);
   });
@@ -196,11 +231,19 @@ describe("createApiClient errors", () => {
 
 describe("waitForRun", () => {
   const order = (state: "running" | "done", orderId = "o1"): OrderView =>
-    ({ orderId, step: "progress", run: { state, status: state, steps: {}, logTail: [], until: null } }) as unknown as OrderView;
+    ({
+      orderId,
+      step: "progress",
+      run: { state, status: state, steps: {}, logTail: [], until: null },
+    }) as unknown as OrderView;
 
   // run-wait.ts calls window.setTimeout; node has no window
-  beforeEach(() => { vi.stubGlobal("window", globalThis); });
-  afterEach(() => { vi.unstubAllGlobals(); });
+  beforeEach(() => {
+    vi.stubGlobal("window", globalThis);
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
 
   /** A context like main.ts builds: `signal` is a getter for the CURRENT step's controller. */
   function makeCtx(getOrder: (id: string) => Promise<OrderView>, start: OrderView) {
@@ -209,12 +252,21 @@ describe("waitForRun", () => {
     const ctx = {
       api: { getOrder },
       order: start,
-      setOrder: (o: OrderView) => { seen.push(o); ctx.order = o; },
-      get signal() { return controller.signal; },
+      setOrder: (o: OrderView) => {
+        seen.push(o);
+        ctx.order = o;
+      },
+      get signal() {
+        return controller.signal;
+      },
     } as unknown as StepContext & { order: OrderView };
     return {
-      ctx, seen,
-      leaveStep() { controller.abort(); controller = new AbortController(); },
+      ctx,
+      seen,
+      leaveStep() {
+        controller.abort();
+        controller = new AbortController();
+      },
     };
   }
 
@@ -237,12 +289,12 @@ describe("waitForRun", () => {
     await new Promise((r) => setTimeout(r, 50));
     const callsBefore = getOrder.mock.calls.length;
     expect(callsBefore).toBeGreaterThan(0);
-    leaveStep();   // aborts the old signal and gives the context a fresh one
+    leaveStep(); // aborts the old signal and gives the context a fresh one
     const out = await waiting;
-    expect(out.run.state).toBe("running");   // the last order seen
+    expect(out.run.state).toBe("running"); // the last order seen
     const callsAfter = getOrder.mock.calls.length;
     await new Promise((r) => setTimeout(r, 120));
-    expect(getOrder.mock.calls.length).toBe(callsAfter);   // no more polling
+    expect(getOrder.mock.calls.length).toBe(callsAfter); // no more polling
     expect(callsAfter - callsBefore).toBeLessThanOrEqual(1);
   });
 
@@ -269,20 +321,54 @@ describe("waitForRun", () => {
 
 describe("run progress helpers (stage, counts, time, live pictures)", () => {
   const base = (over: Partial<OrderView["run"]> = {}, rest: Partial<OrderView> = {}): OrderView => ({
-    orderId: "o1", step: "progress",
-    family: { people: [{ id: "dana", name: "Dana", role: "ima", ageGroup: "adult", mode: "reference" }], titleLine: null, dedication: null },
-    photos: {}, checks: null, descriptions: null, sheets: null, pages: null, pagesTotal: 11,
-    run: { state: "running", status: "running", steps: {}, logTail: [], until: "book", startedAt: "2026-12-01T10:00:00.000Z", redoPages: null, ...over },
-    cost: { spentUsd: 0, capUsd: 20 }, readerUrl: null, pdfUrl: null, share: null, ...rest,
+    orderId: "o1",
+    step: "progress",
+    family: {
+      people: [{ id: "dana", name: "Dana", role: "ima", ageGroup: "adult", mode: "reference" }],
+      titleLine: null,
+      dedication: null,
+    },
+    photos: {},
+    checks: null,
+    descriptions: null,
+    sheets: null,
+    pages: null,
+    pagesTotal: 11,
+    run: {
+      state: "running",
+      status: "running",
+      steps: {},
+      logTail: [],
+      until: "book",
+      startedAt: "2026-12-01T10:00:00.000Z",
+      redoPages: null,
+      ...over,
+    },
+    cost: { spentUsd: 0, capUsd: 20 },
+    readerUrl: null,
+    pdfUrl: null,
+    share: null,
+    ...rest,
   });
-  const page = (number: number, imageUrl: string | null, drawnAt: string | null = imageUrl ? "2026-12-01T09:00:00.000Z" : null) =>
-    ({ number, imageUrl, drawnAt, needsHuman: false, problems: [], redos: 0 });
+  const page = (
+    number: number,
+    imageUrl: string | null,
+    drawnAt: string | null = imageUrl ? "2026-12-01T09:00:00.000Z" : null,
+  ) => ({ number, imageUrl, drawnAt, needsHuman: false, problems: [], redos: 0 });
 
   it("stageLine names the first step of this run that is not done, in plain words", () => {
     expect(stageLine(base())).toBe("Now: Checking the photos");
-    expect(stageLine(base({ steps: { photos: "done", descriptions: "done", sheets: "done", plan: "done", scenes: "done" } }))).toBe("Now: Drawing the pages");
-    expect(stageLine(base({ until: "sheets", steps: { photos: "done", descriptions: "done" } }))).toBe("Now: Drawing the characters");
-    expect(stageLine(base({ until: "descriptions", steps: { photos: "done", descriptions: "done", sheets: "x" } }))).toBe("Now: Finishing up");
+    expect(
+      stageLine(
+        base({ steps: { photos: "done", descriptions: "done", sheets: "done", plan: "done", scenes: "done" } }),
+      ),
+    ).toBe("Now: Drawing the pages");
+    expect(stageLine(base({ until: "sheets", steps: { photos: "done", descriptions: "done" } }))).toBe(
+      "Now: Drawing the characters",
+    );
+    expect(
+      stageLine(base({ until: "descriptions", steps: { photos: "done", descriptions: "done", sheets: "x" } })),
+    ).toBe("Now: Finishing up");
   });
 
   it("pageCounts counts drawn pages of a book run only, when the total is known", () => {
@@ -303,11 +389,19 @@ describe("run progress helpers (stage, counts, time, live pictures)", () => {
     expect(countsText(pageCounts(redo)!)).toBe("0 of 2 pages drawn again");
     expect(livePictures(redo)).toEqual([]);
     // the cover is redrawn at the run's start time exactly (boundary), page 4 not yet; page 3 is not redone
-    const later = [page(0, "/c2", "2026-12-01T10:00:00.000Z"), page(3, "/p3", "2026-12-01T10:01:00.000Z"), page(4, null)];
+    const later = [
+      page(0, "/c2", "2026-12-01T10:00:00.000Z"),
+      page(3, "/p3", "2026-12-01T10:01:00.000Z"),
+      page(4, null),
+    ];
     const mid = base({ redoPages: [0, 4] }, { pages: later });
     expect(pageCounts(mid)).toEqual({ drawn: 1, total: 2, redo: true });
     expect(livePictures(mid).map((p) => p.key)).toEqual(["page-0"]);
-    expect(pageCounts(base({ redoPages: [0, 4] }, { pages: [page(0, "/c2", "2026-12-01T09:59:59.999Z")] }))).toEqual({ drawn: 0, total: 2, redo: true });
+    expect(pageCounts(base({ redoPages: [0, 4] }, { pages: [page(0, "/c2", "2026-12-01T09:59:59.999Z")] }))).toEqual({
+      drawn: 0,
+      total: 2,
+      redo: true,
+    });
     expect(countsText({ drawn: 0, total: 1, redo: true })).toBe("0 of 1 page drawn again");
     // a redo list on a sheets run is ignored
     expect(pageCounts(base({ until: "sheets", redoPages: [0] }, { pages: later }))).toBeNull();
@@ -330,7 +424,8 @@ describe("run progress helpers (stage, counts, time, live pictures)", () => {
   it("livePictures: drawn pages for a book run, drawn sheets for a sheets run, none otherwise", () => {
     const pages = [page(0, "/cover"), page(3, null), page(4, "/p4")];
     expect(livePictures(base({}, { pages })).map((p) => [p.key, p.url, p.alt])).toEqual([
-      ["page-0", "/cover", "The cover, just drawn"], ["page-4", "/p4", "Page 4, just drawn"],
+      ["page-0", "/cover", "The cover, just drawn"],
+      ["page-4", "/p4", "Page 4, just drawn"],
     ]);
     const sheets = { dana: { url: "/s", mode: "reference" as const, redos: 0 } };
     expect(livePictures(base({ until: "sheets" }, { sheets })).map((p) => p.alt)).toEqual(["Dana, just drawn"]);
@@ -372,16 +467,18 @@ describe("wizard navigation rules", () => {
   });
 
   it("historyTarget: a typed or history hash opens only a step the list could open; otherwise stay", () => {
-    expect(historyTarget("photos", "characters", null)).toBe("photos");              // earlier
-    expect(historyTarget("review", "family", "review")).toBe("review");              // reached
-    expect(historyTarget("review", "family", "characters")).toBe("family");          // not reached yet
-    expect(historyTarget("delivery", "start", null)).toBe("start");                   // nothing reached
+    expect(historyTarget("photos", "characters", null)).toBe("photos"); // earlier
+    expect(historyTarget("review", "family", "review")).toBe("review"); // reached
+    expect(historyTarget("review", "family", "characters")).toBe("family"); // not reached yet
+    expect(historyTarget("delivery", "start", null)).toBe("start"); // nothing reached
     expect(historyTarget("family", "family", null)).toBe("family");
     expect(historyTarget(null, "summary", "summary")).toBe("summary");
   });
 
   it("reloadUrl adds a fresh r value and keeps the path and the other query values", () => {
-    expect(reloadUrl("/api/orders/o1/files/images/page-03.jpg?v=12", 99)).toBe("/api/orders/o1/files/images/page-03.jpg?v=12&r=99");
+    expect(reloadUrl("/api/orders/o1/files/images/page-03.jpg?v=12", 99)).toBe(
+      "/api/orders/o1/files/images/page-03.jpg?v=12&r=99",
+    );
     expect(reloadUrl("/x.png?r=1", 2)).toBe("/x.png?r=2");
   });
 });
@@ -409,15 +506,21 @@ describe("support constants: every copy equals src/create/api-types.ts", () => {
 
   it("all three THREAD_ID copies (hosted core, hosted fs adapter, local server) are the same pattern", () => {
     const want = String(types.SUPPORT_THREAD_ID);
-    expect(pick(source("api/src/core/support.ts"), /export const SUPPORT_THREAD_ID = (\/.*\/);/, "core SUPPORT_THREAD_ID")).toBe(want);
+    expect(
+      pick(source("api/src/core/support.ts"), /export const SUPPORT_THREAD_ID = (\/.*\/);/, "core SUPPORT_THREAD_ID"),
+    ).toBe(want);
     expect(pick(source("api/src/adapters/fs.ts"), /const THREAD_ID = (\/.*\/);/, "fs THREAD_ID")).toBe(want);
-    expect(pick(source("scripts/create-api/server.mjs"), /const SUPPORT_THREAD_ID = (\/.*\/);/, "server SUPPORT_THREAD_ID")).toBe(want);
+    expect(
+      pick(source("scripts/create-api/server.mjs"), /const SUPPORT_THREAD_ID = (\/.*\/);/, "server SUPPORT_THREAD_ID"),
+    ).toBe(want);
   });
 
   it("SUBJECT and BODY maximums, the 200-entry cap, the hourly limit and the 16 KB body are the same in the hosted core and the local server", () => {
     const core = source("api/src/core/support.ts");
     const local = source("scripts/create-api/server.mjs");
-    expect(pick(core, /export const SUPPORT_SUBJECT_MAX = (\d+);/, "core subject")).toBe(String(types.SUPPORT_SUBJECT_MAX));
+    expect(pick(core, /export const SUPPORT_SUBJECT_MAX = (\d+);/, "core subject")).toBe(
+      String(types.SUPPORT_SUBJECT_MAX),
+    );
     expect(pick(core, /export const SUPPORT_BODY_MAX = (\d+);/, "core body")).toBe(String(types.SUPPORT_BODY_MAX));
     expect(pick(local, /const SUPPORT_SUBJECT_MAX = (\d+);/, "server subject")).toBe(String(types.SUPPORT_SUBJECT_MAX));
     expect(pick(local, /const SUPPORT_BODY_MAX = (\d+);/, "server body")).toBe(String(types.SUPPORT_BODY_MAX));
@@ -432,12 +535,25 @@ describe("support constants: every copy equals src/create/api-types.ts", () => {
 });
 
 describe("createApiClient: the support routes", () => {
-  const view = { id: "t".repeat(30), subject: "S", orderId: null, status: "open", createdAt: "x", updatedAt: "x", unread: false, messages: [] };
+  const view = {
+    id: "t".repeat(30),
+    subject: "S",
+    orderId: null,
+    status: "open",
+    createdAt: "x",
+    updatedAt: "x",
+    unread: false,
+    messages: [],
+  };
 
   it("listSupportThreads GETs /api/support/threads with no body and returns the list", async () => {
     const s = stub(200, []);
     expect(await createApiClient({ fetch: s.fetch }).listSupportThreads()).toEqual([]);
-    expect([s.calls[0]!.init.method, s.calls[0]!.url, s.calls[0]!.init.body]).toEqual(["GET", "/api/support/threads", undefined]);
+    expect([s.calls[0]!.init.method, s.calls[0]!.url, s.calls[0]!.init.body]).toEqual([
+      "GET",
+      "/api/support/threads",
+      undefined,
+    ]);
   });
 
   it("createSupportThread POSTs the subject and body, and the order id only when given", async () => {
@@ -445,7 +561,10 @@ describe("createApiClient: the support routes", () => {
     const api = createApiClient({ fetch: s.fetch });
     await api.createSupportThread({ subject: "S", body: "B" });
     await api.createSupportThread({ subject: "S", body: "B", orderId: "fam-aaaaaaaa" });
-    expect(s.calls.map((c) => [c.init.method, c.url])).toEqual([["POST", "/api/support/threads"], ["POST", "/api/support/threads"]]);
+    expect(s.calls.map((c) => [c.init.method, c.url])).toEqual([
+      ["POST", "/api/support/threads"],
+      ["POST", "/api/support/threads"],
+    ]);
     expect(JSON.parse(s.calls[0]!.init.body as string)).toEqual({ subject: "S", body: "B" });
     expect(JSON.parse(s.calls[1]!.init.body as string)).toEqual({ subject: "S", body: "B", orderId: "fam-aaaaaaaa" });
     expect(header(s.calls[0]!, "content-type")).toBe("application/json");
@@ -470,9 +589,14 @@ describe("createApiClient: the support routes", () => {
   });
 
   it("a 429 and a 409 from the server arrive as ApiRequestError with the status and the server's words", async () => {
-    for (const [status, error] of [[429, "too many messages; try again later"], [409, "this conversation is full; start a new one"]] as const) {
+    for (const [status, error] of [
+      [429, "too many messages; try again later"],
+      [409, "this conversation is full; start a new one"],
+    ] as const) {
       const s = stub(status, { error });
-      const err = await createApiClient({ fetch: s.fetch }).postSupportMessage("tid", "x").catch((e) => e);
+      const err = await createApiClient({ fetch: s.fetch })
+        .postSupportMessage("tid", "x")
+        .catch((e) => e);
       expect(err).toBeInstanceOf(ApiRequestError);
       expect(err.status).toBe(status);
       expect(err.message).toContain(error);

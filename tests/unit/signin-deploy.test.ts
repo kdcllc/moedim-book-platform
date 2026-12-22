@@ -8,7 +8,7 @@ const ROOT = join(__dirname, "..", "..");
 const text = (rel: string) => readFileSync(join(ROOT, rel), "utf8");
 const swa = JSON.parse(text("infra/swa-dev/staticwebapp.config.json"));
 const routes: Array<{ route: string; allowedRoles?: string[]; statusCode?: number }> = swa.routes;
-const routeOf = (path: string) => routes.find(r => r.route === path);
+const routeOf = (path: string) => routes.find((r) => r.route === path);
 
 describe("infra/swa-dev/staticwebapp.config.json", () => {
   it("declares no sign-in provider (no auth block)", () => {
@@ -16,7 +16,7 @@ describe("infra/swa-dev/staticwebapp.config.json", () => {
     expect(text("infra/swa-dev/staticwebapp.config.json")).not.toMatch(/familyid|FAMILYID/);
   });
   it("guards no route with a role", () => {
-    expect(routes.filter(r => r.allowedRoles).map(r => r.route)).toEqual([]);
+    expect(routes.filter((r) => r.allowedRoles).map((r) => r.route)).toEqual([]);
     expect(routeOf("/create.html"), "route /create.html").toBeDefined();
     expect(routeOf("/create"), "route /create").toBeDefined();
   });
@@ -24,7 +24,8 @@ describe("infra/swa-dev/staticwebapp.config.json", () => {
     expect(swa.responseOverrides?.["401"]).toBeUndefined();
   });
   it("still answers 404 for the built-in providers' login paths", () => {
-    for (const p of ["/.auth/login/github", "/.auth/login/aad", "/.auth/login/twitter"]) expect(routeOf(p)?.statusCode, p).toBe(404);
+    for (const p of ["/.auth/login/github", "/.auth/login/aad", "/.auth/login/twitter"])
+      expect(routeOf(p)?.statusCode, p).toBe(404);
   });
   it("keeps /sign-in.html and /signed-out.html out of the navigation fallback, so they are not rewritten to the reader", () => {
     expect(swa.navigationFallback.exclude).toContain("/sign-in.html");
@@ -48,7 +49,9 @@ describe(".github/workflows/deploy-dev.yml", () => {
   it("still looks up the dev site and writes SWA_NAME, failing when there is none", () => {
     expect(wf).toContain("az staticwebapp list -g rg-famb-fbook-dev --query '[0].name' -o tsv");
     expect(wf).toContain('echo "SWA_NAME=$swa" >> "$GITHUB_ENV"');
-    expect(wf).toContain('test -n "$swa" || { echo "::error::No Static Web App found (apply static-web-apps first)"; exit 1; }');
+    expect(wf).toContain(
+      'test -n "$swa" || { echo "::error::No Static Web App found (apply static-web-apps first)"; exit 1; }',
+    );
     expect(wf).toMatch(/az staticwebapp secrets list -n "\$SWA_NAME"/);
   });
 });
@@ -70,9 +73,9 @@ describe("sign-in.html", () => {
   it("has no inline style or script (the hosted CSP allows only 'self')", () => {
     expect(html).not.toMatch(/<style[\s>]/i);
     expect(html).not.toMatch(/\sstyle\s*=/i);
-    expect(html).not.toMatch(/<script(?![^>]*\ssrc=)[^>]*>/i);   // every <script> has a src
-    for (const m of html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)) expect(m[1]!.trim()).toBe("");
-    expect(html).not.toMatch(/\son[a-z]+\s*=/i);                  // no inline event handlers
+    expect(html).not.toMatch(/<script(?![^>]*\ssrc=)[^>]*>/i); // every <script> has a src
+    for (const m of html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script[^>]*>/gi)) expect(m[1]!.trim()).toBe("");
+    expect(html).not.toMatch(/\son[a-z]+\s*=/i); // no inline event handlers
     expect(html).toContain('<script type="module" src="/src/sign-in.ts"></script>');
   });
   it("no longer uses the /.auth sign-in", () => {
@@ -98,7 +101,9 @@ describe("sign-in.html", () => {
     expect(input).toMatch(/\stabindex="-1"/);
     expect(input).toMatch(/\sautocomplete="off"/);
     expect(input).toMatch(/\saria-hidden="true"/);
-    expect(html).toMatch(/<div class="hp-field" aria-hidden="true">\s*<label for="signin-website">[^<]+<\/label>\s*<input\b[^>]*id="signin-website"/);
+    expect(html).toMatch(
+      /<div class="hp-field" aria-hidden="true">\s*<label for="signin-website">[^<]+<\/label>\s*<input\b[^>]*id="signin-website"/,
+    );
     expect(text("src/create/create.css")).toMatch(/\.hp-field\s*\{[^}]*visibility:\s*hidden/);
   });
   it("has the code step: a labelled 6-digit code field and its buttons", () => {
@@ -117,7 +122,9 @@ describe("sign-in.html", () => {
 
 describe("public/sw.js", () => {
   it("leaves /sign-in.html to the network (never cached offline)", () => {
-    const line = text("public/sw.js").split("\n").find(l => l.includes('"/signed-out.html"'));
+    const line = text("public/sw.js")
+      .split("\n")
+      .find((l) => l.includes('"/signed-out.html"'));
     expect(line, "the network-only line").toBeDefined();
     expect(line).toContain('url.pathname === "/sign-in.html"');
     expect(line).toMatch(/return;\s*$/);

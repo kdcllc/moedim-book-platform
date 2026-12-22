@@ -1,13 +1,17 @@
 // The site's own sign-in page (sign-in.html), served by the wizard's dev server: step 1 asks for an email
 // (/api/auth/start), step 2 for the emailed code (/api/auth/verify), then it goes back to ?next. Both API calls are
 // answered by page.route here; nothing leaves localhost. Synthetic people only.
-import { expect, test, type Page, type Route } from "@playwright/test";
+import { expect, type Page, type Route, test } from "@playwright/test";
 import { ACCOUNT_HEADING } from "../../src/account-help";
 
 const EMAIL = "dana@example.com";
-const json = (route: Route, status: number, body: unknown) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+const json = (route: Route, status: number, body: unknown) =>
+  route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
 
-interface Calls { start: unknown[]; verify: unknown[] }
+interface Calls {
+  start: unknown[];
+  verify: unknown[];
+}
 
 /** Answers /api/auth/start and /api/auth/verify with the given statuses and records what was sent. */
 async function mockAuth(page: Page, opts: { start?: number; verify?: number } = {}): Promise<Calls> {
@@ -32,7 +36,9 @@ async function sendEmail(page: Page, email = EMAIL): Promise<void> {
 
 test("the sign-in page explains the account in plain words and has no errors", async ({ page }) => {
   const problems: string[] = [];
-  page.on("console", (m) => { if (m.type() === "error") problems.push(`console: ${m.text()}`); });
+  page.on("console", (m) => {
+    if (m.type() === "error") problems.push(`console: ${m.text()}`);
+  });
   page.on("pageerror", (e) => problems.push(`page error: ${e.message}`));
   const response = await page.goto("/sign-in.html");
   expect(response?.status()).toBe(200);
@@ -99,7 +105,9 @@ test("a 400 on the code says it is wrong, in an alert that takes focus", async (
   await page.getByLabel("The 6-digit code").fill("000000");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   const alert = page.getByRole("alert");
-  await expect(alert).toHaveText("That code is wrong or has expired. Check the 6 digits in the email, or send a new code.");
+  await expect(alert).toHaveText(
+    "That code is wrong or has expired. Check the 6 digits in the email, or send a new code.",
+  );
   await expect(alert).toBeFocused();
   await expect(page).toHaveURL(/\/sign-in\.html/);
 });
@@ -108,7 +116,9 @@ test("a 429 says to wait, and the code step is not shown", async ({ page }) => {
   await mockAuth(page, { start: 429 });
   await page.goto("/sign-in.html");
   await sendEmail(page);
-  await expect(page.getByRole("alert")).toHaveText("Too many tries for now. Please wait a few minutes, then try again.");
+  await expect(page.getByRole("alert")).toHaveText(
+    "Too many tries for now. Please wait a few minutes, then try again.",
+  );
   await expect(page.getByLabel("The 6-digit code")).toBeHidden();
 });
 

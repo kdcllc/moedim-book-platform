@@ -6,8 +6,12 @@ import type { Book, Page } from "../../src/types";
 const HINT = "peeking out from behind the clay jar on the right";
 const book = { title: "Book", subtitle: "Sub", pages: [] } as unknown as Book;
 const page: Page = {
-  number: 4, title: "T", text: ["One.", "Two."], questions: ["Why?"],
-  image: { file: "orders/o1/images/page-04.jpg", alt: "a" }, hiddenMouse: { hint: HINT },
+  number: 4,
+  title: "T",
+  text: ["One.", "Two."],
+  questions: ["Why?"],
+  image: { file: "orders/o1/images/page-04.jpg", alt: "a" },
+  hiddenMouse: { hint: HINT },
 };
 
 describe("read-aloud text of a page with a hidden mouse", () => {

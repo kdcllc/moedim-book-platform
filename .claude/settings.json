@@ -22,6 +22,14 @@
             "command": "test -f \"$CLAUDE_PROJECT_DIR/_kit/hook-log.sh\" && bash \"$CLAUDE_PROJECT_DIR/_kit/hook-log.sh\" hook claude || true"
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "g=\"${CLAUDE_PROJECT_DIR:-.}/.agents/skills/software-design/scripts/gate\"; [ -f \"$g\" ] || exit 0; exec \"$g\" --scope closure --harness claude"
+          }
+        ]
       }
     ],
     "SubagentStop": [

@@ -3,53 +3,98 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  argvLog, cleanupTempDirs, put, rand, route, runWithShims, SCRIPTS, stdinLog, tempDir, writeCalls,
-  type Shims, makeShims,
+  argvLog,
+  cleanupTempDirs,
+  makeShims,
+  put,
+  rand,
+  route,
+  runWithShims,
+  SCRIPTS,
+  type Shims,
+  stdinLog,
+  tempDir,
+  writeCalls,
 } from "../fixtures/repo-tools/shims";
 
 // cutover.sh runs against PATH shims for gh and az that log argv and stdin and answer from canned JSON. No network, no
 // real repository, no real .env. Every secret/variable value is a random synthetic sentinel built at run time.
 const SCRIPT = join(SCRIPTS, "cutover.sh");
 const SCOPES = JSON.parse(readFileSync(join(SCRIPTS, "variable-scopes.json"), "utf8")) as {
-  name: string; kind: "secret" | "variable"; scope: "repo" | "env"; environments?: string[];
+  name: string;
+  kind: "secret" | "variable";
+  scope: "repo" | "env";
+  environments?: string[];
 }[];
 const SECRETS = SCOPES.filter((s) => s.kind === "secret");
 const VARIABLES = SCOPES.filter((s) => s.kind === "variable");
 
 const NEW = "zzowner/zzrepo";
 const OLD = "zzowner/zzold";
-const OWNER_ID = 7771, REPO_ID = 4242, USER_ID = 9191;
+const OWNER_ID = 7771,
+  REPO_ID = 4242,
+  USER_ID = 9191;
 const sentinel = (label: string) => `zz-${label}-${rand(12)}`;
 
-interface Ctx { s: Shims; cwd: string; tenant: string; sub: string; appId: string }
+interface Ctx {
+  s: Shims;
+  cwd: string;
+  tenant: string;
+  sub: string;
+  appId: string;
+}
 function ctx(): Ctx {
   return { s: makeShims(), cwd: tempDir("cutover-cwd-"), tenant: randomUUID(), sub: randomUUID(), appId: randomUUID() };
 }
 
 const REPO_JSON_SETTLED = {
-  private: false, id: REPO_ID, owner: { id: OWNER_ID },
-  security_and_analysis: { secret_scanning: { status: "enabled" }, secret_scanning_push_protection: { status: "enabled" } },
+  private: false,
+  id: REPO_ID,
+  owner: { id: OWNER_ID },
+  security_and_analysis: {
+    secret_scanning: { status: "enabled" },
+    secret_scanning_push_protection: { status: "enabled" },
+  },
 };
 const ENV_OK = {
   deployment_branch_policy: { protected_branches: false, custom_branch_policies: true },
   protection_rules: [{ type: "required_reviewers", reviewers: [{ type: "User", reviewer: { id: USER_ID } }] }],
 };
-const ENV_PLAN_OK = { deployment_branch_policy: { protected_branches: false, custom_branch_policies: true }, protection_rules: [] };
+const ENV_PLAN_OK = {
+  deployment_branch_policy: { protected_branches: false, custom_branch_policies: true },
+  protection_rules: [],
+};
 
 /** The security settings already in place. */
 function settleSecurity(c: Ctx) {
   route(c.s, `repos/${NEW}`, REPO_JSON_SETTLED);
   route(c.s, `repos/${NEW}/private-vulnerability-reporting`, { enabled: true });
-  route(c.s, `repos/${NEW}/actions/permissions/workflow`, { default_workflow_permissions: "read", can_approve_pull_request_reviews: false });
-  route(c.s, `repos/${NEW}/actions/permissions/fork-pr-contributor-approval`, { approval_policy: "all_external_contributors" });
+  route(c.s, `repos/${NEW}/actions/permissions/workflow`, {
+    default_workflow_permissions: "read",
+    can_approve_pull_request_reviews: false,
+  });
+  route(c.s, `repos/${NEW}/actions/permissions/fork-pr-contributor-approval`, {
+    approval_policy: "all_external_contributors",
+  });
   route(c.s, `repos/${NEW}/actions/oidc/customization/sub`, { use_immutable_subject: true });
 }
 
 /** Nothing in place yet on the new repo. */
 function unsettleSecurity(c: Ctx) {
-  route(c.s, `repos/${NEW}`, { ...REPO_JSON_SETTLED, security_and_analysis: { secret_scanning: { status: "disabled" }, secret_scanning_push_protection: { status: "disabled" } } });
-  route(c.s, `repos/${NEW}/actions/permissions/workflow`, { default_workflow_permissions: "write", can_approve_pull_request_reviews: true });
-  route(c.s, `repos/${NEW}/actions/permissions/fork-pr-contributor-approval`, { approval_policy: "first_time_contributors" });
+  route(c.s, `repos/${NEW}`, {
+    ...REPO_JSON_SETTLED,
+    security_and_analysis: {
+      secret_scanning: { status: "disabled" },
+      secret_scanning_push_protection: { status: "disabled" },
+    },
+  });
+  route(c.s, `repos/${NEW}/actions/permissions/workflow`, {
+    default_workflow_permissions: "write",
+    can_approve_pull_request_reviews: true,
+  });
+  route(c.s, `repos/${NEW}/actions/permissions/fork-pr-contributor-approval`, {
+    approval_policy: "first_time_contributors",
+  });
   route(c.s, `repos/${NEW}/actions/oidc/customization/sub`, { use_immutable_subject: false });
 }
 
@@ -65,17 +110,34 @@ function settleDeploy(c: Ctx) {
   freshDeploy(c);
   route(c.s, `repos/${NEW}/environments/dev`, ENV_OK);
   route(c.s, `repos/${NEW}/environments/dev-plan`, ENV_PLAN_OK);
-  for (const e of ["dev", "dev-plan"]) route(c.s, `repos/${NEW}/environments/${e}/deployment-branch-policies`, { branch_policies: [{ name: "main" }] });
-  const names = (f: (s: (typeof SECRETS)[number]) => boolean) => ({ secrets: SECRETS.filter(f).map((s) => ({ name: s.name })) });
-  route(c.s, `repos/${NEW}/actions/secrets`, names((s) => s.scope === "repo"));
-  for (const e of ["dev", "dev-plan"]) route(c.s, `repos/${NEW}/environments/${e}/secrets`, names((s) => s.scope === "env" && !!s.environments?.includes(e)));
+  for (const e of ["dev", "dev-plan"])
+    route(c.s, `repos/${NEW}/environments/${e}/deployment-branch-policies`, { branch_policies: [{ name: "main" }] });
+  const names = (f: (s: (typeof SECRETS)[number]) => boolean) => ({
+    secrets: SECRETS.filter(f).map((s) => ({ name: s.name })),
+  });
+  route(
+    c.s,
+    `repos/${NEW}/actions/secrets`,
+    names((s) => s.scope === "repo"),
+  );
+  for (const e of ["dev", "dev-plan"])
+    route(
+      c.s,
+      `repos/${NEW}/environments/${e}/secrets`,
+      names((s) => s.scope === "env" && !!s.environments?.includes(e)),
+    );
   for (const v of VARIABLES) route(c.s, `repos/${NEW}/actions/variables/${v.name}`, { name: v.name });
   put(c.s.dir, "fedcreds.txt", ["dev", "dev-plan"].map((e) => subject(e)).join("\n") + "\n");
 }
 
 const subject = (e: string) => `repo:zzowner@${OWNER_ID}/zzrepo@${REPO_ID}:environment:${e}`;
 
-const azEnv = (c: Ctx, extra: Record<string, string> = {}) => ({ AZ_TENANT: c.tenant, AZ_SUB: c.sub, AZ_APPID: c.appId, ...extra });
+const azEnv = (c: Ctx, extra: Record<string, string> = {}) => ({
+  AZ_TENANT: c.tenant,
+  AZ_SUB: c.sub,
+  AZ_APPID: c.appId,
+  ...extra,
+});
 
 function sec(c: Ctx, args: string[], env: Record<string, string> = {}) {
   return runWithShims(c.s, "bash", [SCRIPT, "security", "--new-repo", NEW, ...args], c.cwd, env);
@@ -137,7 +199,10 @@ describe("cutover security", () => {
   it("re-writes workflow permissions when read is set but Actions may still approve PRs", () => {
     const c = ctx();
     settleSecurity(c);
-    route(c.s, `repos/${NEW}/actions/permissions/workflow`, { default_workflow_permissions: "read", can_approve_pull_request_reviews: true });
+    route(c.s, `repos/${NEW}/actions/permissions/workflow`, {
+      default_workflow_permissions: "read",
+      can_approve_pull_request_reviews: true,
+    });
     sec(c, ["--apply"]);
     expect(writeCalls(c.s)).toHaveLength(1);
     expect(writeCalls(c.s)[0]).toContain("actions/permissions/workflow");
@@ -253,12 +318,27 @@ describe("cutover deploy", () => {
     const envFile = put(c.cwd, "secrets.env", [...secrets].map(([k, v]) => `${k}=${v}`).join("\n") + "\n");
     const half = Math.ceil(VARIABLES.length / 2);
     const oldVars = VARIABLES.slice(0, half).map((v) => ({ name: v.name, value: vars.get(v.name)! }));
-    const tfVars = put(c.cwd, "tf.vars", VARIABLES.slice(half).map((v) => `${v.name}="${vars.get(v.name)}"`).join("\n") + "\n");
+    const tfVars = put(
+      c.cwd,
+      "tf.vars",
+      VARIABLES.slice(half)
+        .map((v) => `${v.name}="${vars.get(v.name)}"`)
+        .join("\n") + "\n",
+    );
     route(c.s, `repos/${OLD}/actions/variables`, { variables: oldVars });
     return { secrets, vars, envFile, tfVars, oldCount: half };
   }
-  const flags = (envFile: string, tfVars: string, extra: string[] = []) =>
-    ["--old-repo", OLD, "--oidc-app", "zz-app", "--env-file", envFile, "--tf-vars-file", tfVars, ...extra];
+  const flags = (envFile: string, tfVars: string, extra: string[] = []) => [
+    "--old-repo",
+    OLD,
+    "--oidc-app",
+    "zz-app",
+    "--env-file",
+    envFile,
+    "--tf-vars-file",
+    tfVars,
+    ...extra,
+  ];
 
   it("dry run makes only read calls and never prints values", () => {
     const c = ctx();
@@ -306,8 +386,12 @@ describe("cutover deploy", () => {
     }
 
     // environments: dev gets the reviewer, both get the custom branch policy and the main branch
-    expect(stdin).toContain(`gh api PUT repos/${NEW}/environments/dev\t{"reviewers":[{"type":"User","id":${USER_ID}}],"deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}}`);
-    expect(stdin).toContain(`gh api PUT repos/${NEW}/environments/dev-plan\t{"deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}}`);
+    expect(stdin).toContain(
+      `gh api PUT repos/${NEW}/environments/dev\t{"reviewers":[{"type":"User","id":${USER_ID}}],"deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}}`,
+    );
+    expect(stdin).toContain(
+      `gh api PUT repos/${NEW}/environments/dev-plan\t{"deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}}`,
+    );
     expect(stdin).not.toMatch(/environments\/dev-plan\t\{"reviewers"/);
     for (const e of ["dev", "dev-plan"]) {
       expect(stdin).toContain(`gh api POST repos/${NEW}/environments/${e}/deployment-branch-policies\t{"name":"main"}`);
@@ -316,19 +400,24 @@ describe("cutover deploy", () => {
     // secrets: the scope variable-scopes.json lists
     for (const s of SECRETS) {
       const value = sn.secrets.get(s.name)!;
-      const calls = (stdin.split("\n").filter((l) => l.startsWith(`gh secret set ${s.name} `)));
+      const calls = stdin.split("\n").filter((l) => l.startsWith(`gh secret set ${s.name} `));
       if (s.scope === "repo") {
         expect(calls).toEqual([`gh secret set ${s.name} --repo ${NEW}\t${value}`]);
       } else {
-        expect(calls.sort()).toEqual((s.environments ?? []).map((e) => `gh secret set ${s.name} --repo ${NEW} --env ${e}\t${value}`).sort());
+        expect(calls.sort()).toEqual(
+          (s.environments ?? []).map((e) => `gh secret set ${s.name} --repo ${NEW} --env ${e}\t${value}`).sort(),
+        );
       }
     }
     // an environment secret is never set at repository scope
-    for (const s of SECRETS.filter((x) => x.scope === "env")) expect(stdin).not.toContain(`gh secret set ${s.name} --repo ${NEW}\t`);
+    for (const s of SECRETS.filter((x) => x.scope === "env"))
+      expect(stdin).not.toContain(`gh secret set ${s.name} --repo ${NEW}\t`);
 
     // variables: every one goes to repository scope, from the old repo or the tf-vars file
     for (const v of VARIABLES) {
-      expect(stdin).toContain(`gh api POST repos/${NEW}/actions/variables\t{\n  "name": "${v.name}",\n  "value": "${sn.vars.get(v.name)}"\n}`);
+      expect(stdin).toContain(
+        `gh api POST repos/${NEW}/actions/variables\t{\n  "name": "${v.name}",\n  "value": "${sn.vars.get(v.name)}"\n}`,
+      );
     }
     expect(argv).not.toMatch(/environments\/[^ ]*\/variables/);
     expect(argv).toContain(`gh api repos/${OLD}/actions/variables --paginate`);
@@ -339,7 +428,14 @@ describe("cutover deploy", () => {
     freshDeploy(c);
     const sn = sentinels(c);
     const skip = new Set(["AZURE_CLIENT_ID", "AZURE_TENANT_ID", "AZURE_SUBSCRIPTION_ID"]);
-    const envFile = put(c.cwd, "partial.env", [...sn.secrets].filter(([k]) => !skip.has(k)).map(([k, v]) => `${k}=${v}`).join("\n") + "\n");
+    const envFile = put(
+      c.cwd,
+      "partial.env",
+      [...sn.secrets]
+        .filter(([k]) => !skip.has(k))
+        .map(([k, v]) => `${k}=${v}`)
+        .join("\n") + "\n",
+    );
     const r = dep(c, flags(envFile, sn.tfVars, ["--apply"]));
     expect(r.status).toBe(0);
     const stdin = stdinLog(c.s);
@@ -348,7 +444,11 @@ describe("cutover deploy", () => {
     expect(stdin).toContain(`gh secret set AZURE_CLIENT_ID --repo ${NEW} --env dev\t${c.appId}`);
     for (const v of [c.tenant, c.sub]) {
       expect(r.stdout + r.stderr).not.toContain(v);
-      expect(argvLog(c.s).filter((l) => l.startsWith("gh ")).join("\n")).not.toContain(v);
+      expect(
+        argvLog(c.s)
+          .filter((l) => l.startsWith("gh "))
+          .join("\n"),
+      ).not.toContain(v);
     }
   });
 
@@ -356,7 +456,14 @@ describe("cutover deploy", () => {
     const c = ctx();
     freshDeploy(c);
     const sn = sentinels(c);
-    const envFile = put(c.cwd, "short.env", [...sn.secrets].filter(([k]) => k !== "FOUNDRY_API_KEY").map(([k, v]) => `${k}=${v}`).join("\n") + "\n");
+    const envFile = put(
+      c.cwd,
+      "short.env",
+      [...sn.secrets]
+        .filter(([k]) => k !== "FOUNDRY_API_KEY")
+        .map(([k, v]) => `${k}=${v}`)
+        .join("\n") + "\n",
+    );
     const r = dep(c, flags(envFile, sn.tfVars, ["--apply"]));
     expect(r.status).toBe(0);
     expect(r.stdout).toContain("missing value, skipped: secret FOUNDRY_API_KEY (environment dev)");
@@ -370,20 +477,26 @@ describe("cutover deploy", () => {
     freshDeploy(c);
     const secrets = new Map(SECRETS.map((s) => [s.name, sentinel(s.name.toLowerCase())] as const));
     const envFile = put(c.cwd, "secrets.env", [...secrets].map(([k, v]) => `${k}=${v}`).join("\n") + "\n");
-    const first = VARIABLES[0]!, second = VARIABLES[1]!;
-    const v1 = sentinel("tfvar"), v2 = sentinel("tfvar");
+    const first = VARIABLES[0]!,
+      second = VARIABLES[1]!;
+    const v1 = sentinel("tfvar"),
+      v2 = sentinel("tfvar");
     const tf = put(c.cwd, "tf.vars", `${first.name}=${v1}\n${second.name}='${v2}'\n`);
     const r = dep(c, flags(envFile, tf, ["--apply"]));
     expect(r.status).toBe(0);
     const out = r.stdout;
     expect(out.match(/could not read the variables of/g)).toHaveLength(1);
-    expect(out).toContain(`could not read the variables of ${OLD} (no access or wrong name); using the tf-vars file or the prompt`);
+    expect(out).toContain(
+      `could not read the variables of ${OLD} (no access or wrong name); using the tf-vars file or the prompt`,
+    );
     for (const v of [v1, v2, ...secrets.values()]) {
       expect(out + r.stderr).not.toContain(v);
       expect(argvLog(c.s).join("\n")).not.toContain(v);
     }
     const stdin = stdinLog(c.s);
-    expect(stdin).toContain(`gh api POST repos/${NEW}/actions/variables\t{\n  "name": "${first.name}",\n  "value": "${v1}"\n}`);
+    expect(stdin).toContain(
+      `gh api POST repos/${NEW}/actions/variables\t{\n  "name": "${first.name}",\n  "value": "${v1}"\n}`,
+    );
     expect(stdin).toContain(`"value": "${v2}"`); // single-quoted value is unquoted
     expect(out).toContain(`done: variable ${first.name}`);
     expect(out).toContain(`missing value, skipped: variable ${VARIABLES[2]!.name}`);
@@ -430,7 +543,9 @@ describe("cutover deploy", () => {
     const r = dep(c, flags(sn.envFile, sn.tfVars, ["--apply"]));
     expect(r.status).toBe(0);
     expect(writeCalls(c.s)).toHaveLength(1);
-    expect(stdinLog(c.s)).toContain(`gh api PUT repos/${NEW}/environments/dev\t{"reviewers":[{"type":"User","id":${USER_ID}}],"deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}}`);
+    expect(stdinLog(c.s)).toContain(
+      `gh api PUT repos/${NEW}/environments/dev\t{"reviewers":[{"type":"User","id":${USER_ID}}],"deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}}`,
+    );
     expect(r.stdout).toContain("done: set the required reviewer and custom branch policies on environment dev");
 
     // the environment now looks fixed: nothing more to write
@@ -446,8 +561,14 @@ describe("cutover deploy", () => {
     const c = ctx();
     settleDeploy(c);
     const sn = sentinels(c);
-    route(c.s, `repos/${NEW}/environments/dev`, { ...ENV_OK, deployment_branch_policy: { protected_branches: true, custom_branch_policies: false } });
-    route(c.s, `repos/${NEW}/environments/dev-plan`, { deployment_branch_policy: { protected_branches: false, custom_branch_policies: false }, protection_rules: [] });
+    route(c.s, `repos/${NEW}/environments/dev`, {
+      ...ENV_OK,
+      deployment_branch_policy: { protected_branches: true, custom_branch_policies: false },
+    });
+    route(c.s, `repos/${NEW}/environments/dev-plan`, {
+      deployment_branch_policy: { protected_branches: false, custom_branch_policies: false },
+      protection_rules: [],
+    });
     dep(c, flags(sn.envFile, sn.tfVars, ["--apply"]));
     const w = writeCalls(c.s);
     expect(w).toHaveLength(2);

@@ -32,9 +32,9 @@ function setup() {
   // the fs stores and the session reader check expiry against the real clock, so the handler's clock starts now
   const clock = { t: Date.now() };
   const fake = createFakeEmailSender();
-  const env: Record<string, string | undefined> = { FAMILY_ORDER_CAP: "20" };   // no AUTH_MODE
+  const env: Record<string, string | undefined> = { FAMILY_ORDER_CAP: "20" }; // no AUTH_MODE
   const errors: unknown[] = [];
-  const workflow: Workflow = { start: async id => ({ instanceId: `${id}-inst` }), status: async () => "running" };
+  const workflow: Workflow = { start: async (id) => ({ instanceId: `${id}-inst` }), status: async () => "running" };
   const handler = createCoreHandler({
     stores,
     workflow,
@@ -42,7 +42,7 @@ function setup() {
     env,
     now: () => clock.t,
     readPrincipal: selectPrincipalReader({}, stores),
-    onError: e => errors.push(e),
+    onError: (e) => errors.push(e),
     email: fake,
   });
 
@@ -58,7 +58,11 @@ function setup() {
     const r = await handler(req);
     let json: any = null;
     if (typeof r.body === "string") {
-      try { json = JSON.parse(r.body); } catch { /* not JSON */ }
+      try {
+        json = JSON.parse(r.body);
+      } catch {
+        /* not JSON */
+      }
     }
     return { status: r.status, headers: r.headers, body: r.body, json };
   }
@@ -107,7 +111,9 @@ describe("own-accounts sign-in flow through the core handler", () => {
     expect(verify.status).toBe(200);
     expect(verify.json).toEqual({ email: address });
     const setCookie = verify.headers["set-cookie"];
-    expect(setCookie).toMatch(/^__Host-fb_session=[A-Za-z0-9_-]{43}; Path=\/; HttpOnly; Secure; SameSite=Lax; Max-Age=\d+$/);
+    expect(setCookie).toMatch(
+      /^__Host-fb_session=[A-Za-z0-9_-]{43}; Path=\/; HttpOnly; Secure; SameSite=Lax; Max-Age=\d+$/,
+    );
     const token = COOKIE.exec(setCookie)![1];
 
     // the cookie makes a book owned by the new person's deterministic id
@@ -159,8 +165,8 @@ describe("own-accounts sign-in flow through the core handler", () => {
     expect(me.json).toEqual({ email: "mira@example.test" });
 
     const accounts = await h.stores.accounts.list();
-    expect(accounts.map(a => a.id)).toEqual(["entra-old-1"]);
-    expect(accounts.some(a => a.id.startsWith("u-"))).toBe(false);
+    expect(accounts.map((a) => a.id)).toEqual(["entra-old-1"]);
+    expect(accounts.some((a) => a.id.startsWith("u-"))).toBe(false);
     expect(await h.stores.accounts.get(newUserIdOf("mira@example.test"))).toBeNull();
     expect(accounts[0]).toMatchObject({ email: "mira@example.test", orderIds: ["fam-mira0001"] });
   });
@@ -186,7 +192,12 @@ describe("own-accounts sign-in flow through the core handler", () => {
     const h = setup();
     await seedOrder(h.stores, { id: "fam-forge001", ownerId: "entra-old-2" });
     const forged = Buffer.from(
-      JSON.stringify({ identityProvider: "familyid", userId: "entra-old-2", userDetails: "forged@example.test", userRoles: ["authenticated", "anonymous"] }),
+      JSON.stringify({
+        identityProvider: "familyid",
+        userId: "entra-old-2",
+        userDetails: "forged@example.test",
+        userRoles: ["authenticated", "anonymous"],
+      }),
     ).toString("base64");
     const headers = { "x-ms-client-principal": forged };
 

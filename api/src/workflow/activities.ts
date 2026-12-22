@@ -2,9 +2,16 @@
 import { promises as fsp } from "node:fs";
 import path from "node:path";
 import { loadConfig, runFamilyBook } from "../pipeline.js";
-import { ConflictError, type OrderRecord, type RunCurrent, type RunRecord, type RunRequest, type Stores } from "../ports.js";
+import {
+  ConflictError,
+  type OrderRecord,
+  type RunCurrent,
+  type RunRecord,
+  type RunRequest,
+  type Stores,
+} from "../ports.js";
 import { ledgerSpent, syncCosts } from "./costs.js";
-import { hydrate, persist, workspaceDir, WORKSPACE_ROOT } from "./workspace.js";
+import { hydrate, persist, WORKSPACE_ROOT, workspaceDir } from "./workspace.js";
 
 export interface StageInput {
   orderId: string;
@@ -67,7 +74,7 @@ function redoOf(req: RunRequest): string | undefined {
 
 function firstLine(text: unknown, max = 300): string {
   const raw = text instanceof Error ? text.message : String(text ?? "");
-  const line = raw.split(/\r?\n/).find(l => l.trim() !== "") ?? "";
+  const line = raw.split(/\r?\n/).find((l) => l.trim() !== "") ?? "";
   return line.trim().slice(0, max);
 }
 
@@ -104,7 +111,14 @@ function sameInstance(run: RunRecord, instanceId?: string): boolean {
   return !run.instanceId || !instanceId || run.instanceId === instanceId;
 }
 
-function finalRun(run: RunRecord, ok: boolean, status: string | null, error: string | null, spent: number, at: string): void {
+function finalRun(
+  run: RunRecord,
+  ok: boolean,
+  status: string | null,
+  error: string | null,
+  spent: number,
+  at: string,
+): void {
   // A record this run already closed keeps its time, so a second call changes nothing.
   const closed = run.state !== "running" && run.state !== "idle" && Boolean(run.finishedAt) && run.status === status;
   run.state = status !== null && status.startsWith("stopped") ? "stopped" : ok ? "done" : "failed";
@@ -136,7 +150,7 @@ export async function runStage(input: StageInput, deps: ActivityDeps): Promise<S
   if (!order) return { ok: false, status: "failed", error: "The order was not found." };
   // A run whose start-time instanceId write gave up gets it here, so the 10-minute no-instance rule does not fail it.
   if (input.instanceId && order.run.state === "running" && !order.run.instanceId) {
-    await updateOrder(stores, orderId, o => {
+    await updateOrder(stores, orderId, (o) => {
       if (o.run.state !== "running" || o.run.instanceId) return false;
       o.run.instanceId = input.instanceId!;
       return true;
@@ -149,7 +163,7 @@ export async function runStage(input: StageInput, deps: ActivityDeps): Promise<S
   }
   if (!order.family) {
     const out: StageResult = { ok: false, status: "failed", error: "The family is not saved yet." };
-    await updateOrder(stores, orderId, o => {
+    await updateOrder(stores, orderId, (o) => {
       if (!sameInstance(o.run, input.instanceId)) return false;
       finalRun(o.run, false, out.status, out.error, 0, now().toISOString());
       return true;
@@ -178,7 +192,7 @@ export async function runStage(input: StageInput, deps: ActivityDeps): Promise<S
     };
     const spentToRecord = async (): Promise<void> => {
       const spent = await totalSpent(stores, orderId);
-      await updateOrder(stores, orderId, o => {
+      await updateOrder(stores, orderId, (o) => {
         if (o.run.state !== "running" || !sameInstance(o.run, input.instanceId)) return false;
         o.run.spentUsd = spent;
         return true;
@@ -188,7 +202,9 @@ export async function runStage(input: StageInput, deps: ActivityDeps): Promise<S
     const timer = setInterval(() => {
       // A failed periodic save is tried again by the next one and by the final one.
       chain = chain.catch(() => undefined);
-      void save().then(() => spentToRecord()).catch(() => undefined);
+      void save()
+        .then(() => spentToRecord())
+        .catch(() => undefined);
     }, every);
 
     // The current item goes onto the run record at most once per progressSaveMs: a leading write, then one trailing write.
@@ -201,11 +217,11 @@ export async function runStage(input: StageInput, deps: ActivityDeps): Promise<S
       lastWriteAt = Date.now();
       const value = latest;
       progressChain = progressChain.then(() =>
-        updateOrder(stores, orderId, o => {
+        updateOrder(stores, orderId, (o) => {
           if (o.run.state !== "running" || !sameInstance(o.run, input.instanceId)) return false;
           o.run.current = value;
           return true;
-        }).catch(e => keep(`progress not saved: ${firstLine(e)}`)),
+        }).catch((e) => keep(`progress not saved: ${firstLine(e)}`)),
       );
     };
     const onProgress = (p: RunCurrent | null): void => {
@@ -258,7 +274,7 @@ export async function runStage(input: StageInput, deps: ActivityDeps): Promise<S
     // A failed attempt is retried after a backoff: its item must not stay on the record meanwhile.
     const clearCurrent = async (): Promise<void> => {
       try {
-        await updateOrder(stores, orderId, o => {
+        await updateOrder(stores, orderId, (o) => {
           if (o.run.state !== "running" || !sameInstance(o.run, input.instanceId)) return false;
           o.run.current = null;
           return true;
@@ -285,9 +301,18 @@ export async function runStage(input: StageInput, deps: ActivityDeps): Promise<S
     }
     // A pause is not an error (its summary also names a workspace folder).
     const paused = status !== null && status.startsWith("stopped after");
-    const out: StageResult = { ok, status, error: ok || paused ? null : status === "stopped: spend cap" ? SPEND_CAP_MESSAGE : firstLine(result!.summary) || status };
+    const out: StageResult = {
+      ok,
+      status,
+      error:
+        ok || paused
+          ? null
+          : status === "stopped: spend cap"
+            ? SPEND_CAP_MESSAGE
+            : firstLine(result!.summary) || status,
+    };
     // The final record is written here: finishRun can wait behind another order's runStage (one activity at a time).
-    await updateOrder(stores, orderId, o => {
+    await updateOrder(stores, orderId, (o) => {
       if (!sameInstance(o.run, input.instanceId)) return false;
       finalRun(o.run, out.ok, out.status, out.error, spent, now().toISOString());
       return true;
@@ -305,7 +330,7 @@ export async function finishRun(input: FinishInput, deps: ActivityDeps): Promise
   // A superseded runStage did nothing: the record belongs to whatever closed it or to another run.
   if (input.status === "superseded") return;
   const spent = await totalSpent(stores, input.orderId);
-  await updateOrder(stores, input.orderId, o => {
+  await updateOrder(stores, input.orderId, (o) => {
     if (!sameInstance(o.run, input.instanceId)) return false;
     finalRun(o.run, input.ok, input.status, input.error, spent, input.at ?? now().toISOString());
     return true;

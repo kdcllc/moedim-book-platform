@@ -1,10 +1,10 @@
 // Sign-in readers: the dev reader, the session reader (cookie -> session store) and selectPrincipalReader.
 import { afterAll, describe, expect, it } from "vitest";
-import * as authModule from "../src/core/auth.js";
-import { createSessionReader, readDevPrincipal, selectPrincipalReader } from "../src/core/auth.js";
 import { createFsStores } from "../src/adapters/fs.js";
 import { AUTH_COOKIE } from "../src/auth/ports.js";
 import { makeToken, sessionIdOf } from "../src/auth/sessions.js";
+import * as authModule from "../src/core/auth.js";
+import { createSessionReader, readDevPrincipal, selectPrincipalReader } from "../src/core/auth.js";
 import type { CoreRequest, Stores } from "../src/ports.js";
 import { cleanTempRoots, tempRoot } from "./helpers.js";
 
@@ -19,7 +19,12 @@ const req = (headers: Record<string, string> = {}, remoteHost = "10.0.0.1"): Cor
   remoteHost,
 });
 const swaHeader = Buffer.from(
-  JSON.stringify({ identityProvider: "familyid", userId: "u-forged", userDetails: "mim@example.test", userRoles: ["anonymous", "authenticated"] }),
+  JSON.stringify({
+    identityProvider: "familyid",
+    userId: "u-forged",
+    userDetails: "mim@example.test",
+    userRoles: ["anonymous", "authenticated"],
+  }),
 ).toString("base64");
 
 /** fs stores with one session that ends `expiresInMs` after `t` (the reader's clock). */
@@ -47,7 +52,10 @@ describe("readDevPrincipal", () => {
   });
 
   it("uses DEV_USER_EMAIL as the email when set", () => {
-    expect(readDevPrincipal(req({}, "127.0.0.1"), { DEV_USER_EMAIL: " dev@example.test " })).toEqual({ userId: "dev-user", email: "dev@example.test" });
+    expect(readDevPrincipal(req({}, "127.0.0.1"), { DEV_USER_EMAIL: " dev@example.test " })).toEqual({
+      userId: "dev-user",
+      email: "dev@example.test",
+    });
   });
 
   it("refuses any other host", () => {
@@ -67,7 +75,7 @@ describe("createSessionReader", () => {
   it("is null for an expired session", async () => {
     const { stores, token, t } = await withSession(60_000);
     expect(await createSessionReader(stores, () => t + 60_000)(req(cookie(token)))).toBeNull();
-    expect(await createSessionReader(stores, () => t + 59_000)(req(cookie(token)))).not.toBeNull();   // the control
+    expect(await createSessionReader(stores, () => t + 59_000)(req(cookie(token)))).not.toBeNull(); // the control
   });
 
   it("is null without the cookie and for a token with no session", async () => {
@@ -108,7 +116,7 @@ describe("selectPrincipalReader", () => {
   it("dev mode selects the dev reader (with DEV_USER_EMAIL) and ignores cookies and the SWA header", async () => {
     const { stores, token } = await withSession();
     const read = selectPrincipalReader({ AUTH_MODE: "dev", DEV_USER_EMAIL: "dev@example.test" }, stores);
-    expect(await read(req({ "x-ms-client-principal": swaHeader, ...cookie(token) }))).toBeNull();   // remote host, no dev access
+    expect(await read(req({ "x-ms-client-principal": swaHeader, ...cookie(token) }))).toBeNull(); // remote host, no dev access
     expect(await read(req({}, "127.0.0.1"))).toEqual({ userId: "dev-user", email: "dev@example.test" });
   });
 

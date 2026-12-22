@@ -32,6 +32,8 @@ describe("readSupportEmailSettings (the shared sender's settings)", () => {
     const s = readSupportEmailSettings({ ...base, EMAIL_MODE: "fake", ACS_ENDPOINT: "https://ignored.example.test" });
     expect(s?.mode).toBe("fake");
     expect(s?.acsEndpoint).toBeNull();
-    expect(readSupportEmailSettings({ ...base, EMAIL_MODE: "fake", ACS_ENDPOINT: undefined, EMAIL_SENDER: "" })).toBeNull();
+    expect(
+      readSupportEmailSettings({ ...base, EMAIL_MODE: "fake", ACS_ENDPOINT: undefined, EMAIL_SENDER: "" }),
+    ).toBeNull();
   });
 });

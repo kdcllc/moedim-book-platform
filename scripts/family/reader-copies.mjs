@@ -8,21 +8,21 @@ import { basename, dirname, join } from "node:path";
 import sharp from "sharp";
 import { READER_MAX_BYTES, readerFileName } from "./order.mjs";
 
-const sha256 = data => createHash("sha256").update(data).digest("hex");
+const sha256 = (data) => createHash("sha256").update(data).digest("hex");
 const QUALITIES = [82, 76, 70, 64, 58, 52, 46, 40];
 const COLOURS = [16, 8, 4];
 const MIN_WIDTH = 512;
 
 const KINDS = {
-  images: { kind: "image", dir: p => p.imagesDir, masters: p => p.masterImagesDir },
-  coloring: { kind: "coloring", dir: p => p.coloringDir, masters: p => p.masterColoringDir },
+  images: { kind: "image", dir: (p) => p.imagesDir, masters: (p) => p.masterImagesDir },
+  coloring: { kind: "coloring", dir: (p) => p.coloringDir, masters: (p) => p.masterColoringDir },
 };
 
 /** The reader-copies records. A file that is not valid JSON or has no "files" object throws when strict;
  * otherwise (dry runs) it counts as empty. */
 function loadRecords(paths, { strict = true } = {}) {
   if (!existsSync(paths.readerCopiesFile)) return { version: 1, files: {} };
-  const bad = why => new Error(`${paths.readerCopiesFile} ${why}; fix or delete it`);
+  const bad = (why) => new Error(`${paths.readerCopiesFile} ${why}; fix or delete it`);
   let data;
   try {
     data = JSON.parse(readFileSync(paths.readerCopiesFile, "utf8"));
@@ -55,7 +55,10 @@ function saveRecords(paths, records) {
 
 function listFiles(dir) {
   if (!existsSync(dir)) return [];
-  return readdirSync(dir, { withFileTypes: true }).filter(d => d.isFile() && !d.name.startsWith(".")).map(d => d.name).sort();
+  return readdirSync(dir, { withFileTypes: true })
+    .filter((d) => d.isFile() && !d.name.startsWith("."))
+    .map((d) => d.name)
+    .sort();
 }
 
 /** The first encoding of the master at or under maxBytes; throws naming the master and its smallest size. */
@@ -72,9 +75,10 @@ async function encode(kind, masterFile, masterName, maxBytes) {
     for (const s of settings) {
       let pipe = sharp(input).rotate();
       if (w !== width0) pipe = pipe.resize({ width: w });
-      pipe = kind === "image"
-        ? pipe.flatten({ background: "#ffffff" }).jpeg({ quality: s, mozjpeg: true })
-        : pipe.grayscale().png({ palette: true, colours: s });
+      pipe =
+        kind === "image"
+          ? pipe.flatten({ background: "#ffffff" }).jpeg({ quality: s, mozjpeg: true })
+          : pipe.grayscale().png({ palette: true, colours: s });
       const buf = await pipe.toBuffer();
       if (buf.length <= maxBytes) return buf;
       smallest = Math.min(smallest, buf.length);
@@ -93,8 +97,14 @@ async function ensureCopy({ paths, records, group, master, maxBytes, log, label,
   const readerFile = join(g.dir(paths), readerName);
   const masterSha = sha256(readFileSync(masterFile));
   const rec = records.files[key];
-  if (rec && rec.masterSha === masterSha && existsSync(readerFile) && sha256(readFileSync(readerFile)) === rec.readerSha) return readerName;
-  const buf = encoded ?? await encode(g.kind, masterFile, master, maxBytes);
+  if (
+    rec &&
+    rec.masterSha === masterSha &&
+    existsSync(readerFile) &&
+    sha256(readFileSync(readerFile)) === rec.readerSha
+  )
+    return readerName;
+  const buf = encoded ?? (await encode(g.kind, masterFile, master, maxBytes));
   atomicWrite(readerFile, buf);
   records.files[key] = { master, masterSha, readerSha: sha256(buf), bytes: buf.length };
   saveRecords(paths, records);
@@ -127,7 +137,7 @@ export function pendingMigration(paths, { only = null } = {}) {
 export async function migrateMasters(paths, { only = null, log = console.log, maxBytes = READER_MAX_BYTES } = {}) {
   const records = loadRecords(paths);
   const pending = pendingMigration(paths, { only });
-  const parts = id => [id.slice(0, id.indexOf("/")), id.slice(id.indexOf("/") + 1)];
+  const parts = (id) => [id.slice(0, id.indexOf("/")), id.slice(id.indexOf("/") + 1)];
   const selected = new Set(pending);
   const collisions = [];
   const safe = [];
@@ -135,7 +145,12 @@ export async function migrateMasters(paths, { only = null, log = console.log, ma
     const [group, name] = parts(id);
     const g = KINDS[group];
     const readerName = readerFileName(g.kind, name);
-    if (readerName !== name && existsSync(join(g.dir(paths), readerName)) && !selected.has(`${group}/${readerName}`) && !records.files[`${group}/${readerName}`]) {
+    if (
+      readerName !== name &&
+      existsSync(join(g.dir(paths), readerName)) &&
+      !selected.has(`${group}/${readerName}`) &&
+      !records.files[`${group}/${readerName}`]
+    ) {
       collisions.push(`${id}: its reader copy ${readerName} would replace an unmoved picture in ${g.dir(paths)}`);
     } else safe.push(id);
   }
@@ -150,7 +165,8 @@ export async function migrateMasters(paths, { only = null, log = console.log, ma
     if (!best || mtime >= best.mtime) winners.set(readerId, { id, name, group, mtime });
   }
   const encoded = new Map();
-  for (const w of winners.values()) encoded.set(w.id, await encode(KINDS[w.group].kind, join(KINDS[w.group].dir(paths), w.name), w.name, maxBytes));
+  for (const w of winners.values())
+    encoded.set(w.id, await encode(KINDS[w.group].kind, join(KINDS[w.group].dir(paths), w.name), w.name, maxBytes));
   for (const id of safe) {
     const [group, name] = parts(id);
     const g = KINDS[group];
@@ -163,19 +179,45 @@ export async function migrateMasters(paths, { only = null, log = console.log, ma
     const [group, name] = parts(id);
     const readerId = `${group}/${readerFileName(KINDS[group].kind, name)}`;
     const w = winners.get(readerId);
-    copies[id] = await ensureCopy({ paths, records, group, master: w.name, maxBytes, log, label: w.id, encoded: encoded.get(w.id) });
+    copies[id] = await ensureCopy({
+      paths,
+      records,
+      group,
+      master: w.name,
+      maxBytes,
+      log,
+      label: w.id,
+      encoded: encoded.get(w.id),
+    });
   }
   if (collisions.length) throw new Error(`${collisions.length} picture(s) not moved:\n${collisions.join("\n")}`);
   return { moved: safe, copies };
 }
 
 /** Write the reader copies for page number -> master file name maps. Returns the reader names by page number. */
-export async function makeReaderCopies({ paths, images = {}, coloring = {}, log = console.log, maxBytes = READER_MAX_BYTES }) {
+export async function makeReaderCopies({
+  paths,
+  images = {},
+  coloring = {},
+  log = console.log,
+  maxBytes = READER_MAX_BYTES,
+}) {
   const records = loadRecords(paths);
   const result = { images: {}, coloring: {} };
-  for (const [group, map] of [["images", images], ["coloring", coloring]]) {
+  for (const [group, map] of [
+    ["images", images],
+    ["coloring", coloring],
+  ]) {
     for (const [n, master] of Object.entries(map)) {
-      result[group][n] = await ensureCopy({ paths, records, group, master, maxBytes, log, label: `page ${n} ${group}` });
+      result[group][n] = await ensureCopy({
+        paths,
+        records,
+        group,
+        master,
+        maxBytes,
+        log,
+        label: `page ${n} ${group}`,
+      });
     }
   }
   return result;

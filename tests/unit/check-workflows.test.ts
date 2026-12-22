@@ -19,26 +19,41 @@ const SHA = "0123456789abcdef0123456789abcdef01234567";
 
 /** A workflow text. `triggers` is the body of `on:`; `jobs` the body of `jobs:`; `extra` goes before jobs. */
 function wf(opts: { on?: string; perms?: boolean; extra?: string; jobs: string }): string {
-  return [
-    "name: t",
-    "on:",
-    opts.on ?? "  push:\n    branches: [main]\n  pull_request:",
-    ...(opts.perms === false ? [] : ["permissions:", "  contents: read"]),
-    opts.extra ?? "",
-    "jobs:",
-    opts.jobs,
-  ].join("\n") + "\n";
+  return (
+    [
+      "name: t",
+      "on:",
+      opts.on ?? "  push:\n    branches: [main]\n  pull_request:",
+      ...(opts.perms === false ? [] : ["permissions:", "  contents: read"]),
+      opts.extra ?? "",
+      "jobs:",
+      opts.jobs,
+    ].join("\n") + "\n"
+  );
 }
 
-const job = (name: string, body: string, head = "") => `  ${name}:\n${head}    runs-on: ubuntu-latest\n    steps:\n${body}`;
+const job = (name: string, body: string, head = "") =>
+  `  ${name}:\n${head}    runs-on: ubuntu-latest\n    steps:\n${body}`;
 const step = (line: string) => `      - ${line}\n`;
 
-interface Run { status: number | null; lines: string[]; out: string; err: string }
+interface Run {
+  status: number | null;
+  lines: string[];
+  out: string;
+  err: string;
+}
 function check(files: Record<string, string>, scopes: unknown = SCOPES): Run {
   const root = tempDir("check-wf-");
   for (const [name, text] of Object.entries(files)) put(root, `.github/workflows/${name}`, text);
-  const sc = put(tempDir("check-wf-scopes-"), "scopes.json", typeof scopes === "string" ? scopes : JSON.stringify(scopes));
-  const r = spawnSync(process.execPath, [SCRIPT, "--dir", join(root, ".github/workflows"), "--scopes", sc], { encoding: "utf8", cwd: root });
+  const sc = put(
+    tempDir("check-wf-scopes-"),
+    "scopes.json",
+    typeof scopes === "string" ? scopes : JSON.stringify(scopes),
+  );
+  const r = spawnSync(process.execPath, [SCRIPT, "--dir", join(root, ".github/workflows"), "--scopes", sc], {
+    encoding: "utf8",
+    cwd: root,
+  });
   return { status: r.status, lines: r.stdout.split("\n").filter(Boolean), out: r.stdout, err: r.stderr };
 }
 
@@ -70,7 +85,12 @@ describe("check-workflows: forbidden triggers", () => {
     expect(r.out).toContain("a.yml:*: forbidden trigger workflow_run");
   });
   it("allows pull_request, push, schedule and workflow_dispatch (TN)", () => {
-    const r = check({ "a.yml": wf({ on: "  pull_request:\n  push:\n  schedule:\n    - cron: '0 0 * * 0'\n  workflow_dispatch:", jobs: job("b", step("run: echo")) }) });
+    const r = check({
+      "a.yml": wf({
+        on: "  pull_request:\n  push:\n  schedule:\n    - cron: '0 0 * * 0'\n  workflow_dispatch:",
+        jobs: job("b", step("run: echo")),
+      }),
+    });
     expect(r.status).toBe(0);
   });
 });
@@ -79,36 +99,67 @@ describe("check-workflows: secrets and variables on pull_request", () => {
   it("flags an unguarded PR job that uses a non-GITHUB_TOKEN secret (TP)", () => {
     const r = check({ "a.yml": wf({ jobs: job("deploy", step("run: echo ${{ secrets.DEPLOY_KEY }}")) }) });
     expect(r.status).toBe(1);
-    expect(r.out).toContain("a.yml:deploy: can run on pull_request and uses secret DEPLOY_KEY without the same-repo and Dependabot guard");
+    expect(r.out).toContain(
+      "a.yml:deploy: can run on pull_request and uses secret DEPLOY_KEY without the same-repo and Dependabot guard",
+    );
   });
   it("allows GITHUB_TOKEN in a PR job (TN)", () => {
     const r = check({ "a.yml": wf({ jobs: job("b", step("run: echo ${{ secrets.GITHUB_TOKEN }}")) }) });
     expect(r.status).toBe(0);
   });
   it("allows the secret in a job guarded by the same-repo and Dependabot guards (TN)", () => {
-    const r = check({ "a.yml": wf({ jobs: job("deploy", step("run: echo ${{ secrets.DEPLOY_KEY }}"), `    if: ${GUARD}\n`) }) });
+    const r = check({
+      "a.yml": wf({ jobs: job("deploy", step("run: echo ${{ secrets.DEPLOY_KEY }}"), `    if: ${GUARD}\n`) }),
+    });
     expect(r.out).toBe("");
     expect(r.status).toBe(0);
   });
   it("allows the secret in a push-only workflow (TN)", () => {
-    const r = check({ "a.yml": wf({ on: "  push:", jobs: job("deploy", step("run: echo ${{ secrets.DEPLOY_KEY }}")) }) });
+    const r = check({
+      "a.yml": wf({ on: "  push:", jobs: job("deploy", step("run: echo ${{ secrets.DEPLOY_KEY }}")) }),
+    });
     expect(r.status).toBe(0);
   });
   it("allows a job that excludes pull_request events (TN)", () => {
-    const r = check({ "a.yml": wf({ jobs: job("deploy", step("run: echo ${{ secrets.DEPLOY_KEY }}"), "    if: github.event_name != 'pull_request'\n") }) });
+    const r = check({
+      "a.yml": wf({
+        jobs: job(
+          "deploy",
+          step("run: echo ${{ secrets.DEPLOY_KEY }}"),
+          "    if: github.event_name != 'pull_request'\n",
+        ),
+      }),
+    });
     expect(r.status).toBe(0);
   });
   it("an `||` guard that lets a pull_request through does not count (TP)", () => {
-    const r = check({ "a.yml": wf({ jobs: job("deploy", step("run: echo ${{ secrets.DEPLOY_KEY }}"), "    if: github.event.pull_request.head.repo.full_name == github.repository || github.actor != 'dependabot[bot]'\n") }) });
+    const r = check({
+      "a.yml": wf({
+        jobs: job(
+          "deploy",
+          step("run: echo ${{ secrets.DEPLOY_KEY }}"),
+          "    if: github.event.pull_request.head.repo.full_name == github.repository || github.actor != 'dependabot[bot]'\n",
+        ),
+      }),
+    });
     expect(r.status).toBe(1);
     expect(r.out).toContain("a.yml:deploy: can run on pull_request and uses secret DEPLOY_KEY");
   });
   it("only the same-repo guard (no Dependabot guard) is not enough (TP)", () => {
-    const r = check({ "a.yml": wf({ jobs: job("deploy", step("run: echo ${{ secrets.DEPLOY_KEY }}"), "    if: github.event.pull_request.head.repo.full_name == github.repository\n") }) });
+    const r = check({
+      "a.yml": wf({
+        jobs: job(
+          "deploy",
+          step("run: echo ${{ secrets.DEPLOY_KEY }}"),
+          "    if: github.event.pull_request.head.repo.full_name == github.repository\n",
+        ),
+      }),
+    });
     expect(r.status).toBe(1);
   });
   it("a job guarded by a folded multi-line `if: >-` with both guards is clean (TN)", () => {
-    const head = "    if: >-\n      github.event.pull_request.head.repo.full_name == github.repository &&\n      github.actor != 'dependabot[bot]'\n";
+    const head =
+      "    if: >-\n      github.event.pull_request.head.repo.full_name == github.repository &&\n      github.actor != 'dependabot[bot]'\n";
     const r = check({ "a.yml": wf({ jobs: job("deploy", step("run: echo ${{ secrets.DEPLOY_KEY }}"), head) }) });
     expect(r.out).toBe("");
     expect(r.status).toBe(0);
@@ -127,10 +178,14 @@ describe("check-workflows: secrets and variables on pull_request", () => {
   it("flags a deploy variable in an unguarded PR job (TP)", () => {
     const r = check({ "a.yml": wf({ jobs: job("b", step("run: echo ${{ vars.DEPLOY_VAR }}")) }) });
     expect(r.status).toBe(1);
-    expect(r.out).toContain("a.yml:b: can run on pull_request and uses variable DEPLOY_VAR without the same-repo and Dependabot guard");
+    expect(r.out).toContain(
+      "a.yml:b: can run on pull_request and uses variable DEPLOY_VAR without the same-repo and Dependabot guard",
+    );
   });
   it("allows AZURE_LOCATION and TFSTATE_* variables in a PR job (TN)", () => {
-    const r = check({ "a.yml": wf({ jobs: job("b", step("run: echo ${{ vars.AZURE_LOCATION }} ${{ vars.TFSTATE_ACCOUNT }}")) }) });
+    const r = check({
+      "a.yml": wf({ jobs: job("b", step("run: echo ${{ vars.AZURE_LOCATION }} ${{ vars.TFSTATE_ACCOUNT }}")) }),
+    });
     expect(r.out).toBe("");
     expect(r.status).toBe(0);
   });
@@ -139,7 +194,9 @@ describe("check-workflows: secrets and variables on pull_request", () => {
     expect(r.status).toBe(0);
   });
   it("flags a workflow-level env secret in a PR workflow (TP)", () => {
-    const r = check({ "a.yml": wf({ extra: "env:\n  K: ${{ secrets.DEPLOY_KEY }}", jobs: job("b", step("run: echo")) }) });
+    const r = check({
+      "a.yml": wf({ extra: "env:\n  K: ${{ secrets.DEPLOY_KEY }}", jobs: job("b", step("run: echo")) }),
+    });
     expect(r.status).toBe(1);
     expect(r.out).toContain("a.yml:*: workflow-level secret DEPLOY_KEY reaches pull_request runs");
   });
@@ -152,7 +209,9 @@ describe("check-workflows: top-level permissions", () => {
     expect(r.out).toContain("a.yml:*: no top-level permissions");
   });
   it("a job-level permissions block does not stand in for the top-level one (TP)", () => {
-    const r = check({ "a.yml": wf({ perms: false, jobs: job("b", step("run: echo"), "    permissions:\n      contents: read\n") }) });
+    const r = check({
+      "a.yml": wf({ perms: false, jobs: job("b", step("run: echo"), "    permissions:\n      contents: read\n") }),
+    });
     expect(r.status).toBe(1);
   });
   it("accepts a top-level permissions block (TN)", () => {
@@ -182,7 +241,8 @@ describe("check-workflows: action pinning", () => {
 
 describe("check-workflows: reusable workflows", () => {
   const callee = (extra = "") => wf({ on: "  workflow_call:", extra, jobs: job("inner", step("run: echo")) });
-  const caller = (body: string, head = "") => wf({ jobs: `  call:\n${head}    uses: ./.github/workflows/reuse.yml\n${body}` });
+  const caller = (body: string, head = "") =>
+    wf({ jobs: `  call:\n${head}    uses: ./.github/workflows/reuse.yml\n${body}` });
 
   it("flags a PR-capable caller with `secrets: inherit` (TP)", () => {
     const r = check({ "reuse.yml": callee(), "main.yml": caller("    secrets: inherit\n") });
@@ -195,27 +255,47 @@ describe("check-workflows: reusable workflows", () => {
     expect(r.status).toBe(0);
   });
   it("accepts `secrets: inherit` from a push-only caller (TN)", () => {
-    const r = check({ "reuse.yml": callee(), "main.yml": wf({ on: "  push:", jobs: "  call:\n    uses: ./.github/workflows/reuse.yml\n    secrets: inherit\n" }) });
+    const r = check({
+      "reuse.yml": callee(),
+      "main.yml": wf({
+        on: "  push:",
+        jobs: "  call:\n    uses: ./.github/workflows/reuse.yml\n    secrets: inherit\n",
+      }),
+    });
     expect(r.status).toBe(0);
   });
   it("flags a PR-capable caller of a reusable workflow whose workflow-level env holds secrets (TP)", () => {
     const r = check({ "reuse.yml": callee("env:\n  K: ${{ secrets.DEPLOY_KEY }}"), "main.yml": caller("") });
     expect(r.status).toBe(1);
-    expect(r.out).toContain("main.yml:call: can run on pull_request and calls reuse.yml, whose workflow-level env uses secrets (DEPLOY_KEY)");
+    expect(r.out).toContain(
+      "main.yml:call: can run on pull_request and calls reuse.yml, whose workflow-level env uses secrets (DEPLOY_KEY)",
+    );
   });
   it("accepts a guarded caller of a reusable workflow with env secrets (TN)", () => {
-    const r = check({ "reuse.yml": callee("env:\n  K: ${{ secrets.DEPLOY_KEY }}"), "main.yml": caller("", `    if: ${GUARD}\n`) });
+    const r = check({
+      "reuse.yml": callee("env:\n  K: ${{ secrets.DEPLOY_KEY }}"),
+      "main.yml": caller("", `    if: ${GUARD}\n`),
+    });
     expect(r.out).toBe("");
     expect(r.status).toBe(0);
   });
   it("flags a caller whose permissions do not cover the called workflow's jobs (TP)", () => {
-    const writer = wf({ on: "  workflow_call:", jobs: job("inner", step("run: echo"), "    permissions:\n      contents: write\n") });
+    const writer = wf({
+      on: "  workflow_call:",
+      jobs: job("inner", step("run: echo"), "    permissions:\n      contents: write\n"),
+    });
     const r = check({ "reuse.yml": writer, "main.yml": caller("") });
     expect(r.status).toBe(1);
     expect(r.out).toContain("main.yml:call: nested job inner requests contents: write but caller allows read");
   });
   it("flags an environment-scoped secret passed in a caller's secrets: block (TP)", () => {
-    const r = check({ "reuse.yml": callee(), "main.yml": wf({ on: "  push:", jobs: "  call:\n    uses: ./.github/workflows/reuse.yml\n    secrets:\n      X: ${{ secrets.ENV_SECRET }}\n" }) });
+    const r = check({
+      "reuse.yml": callee(),
+      "main.yml": wf({
+        on: "  push:",
+        jobs: "  call:\n    uses: ./.github/workflows/reuse.yml\n    secrets:\n      X: ${{ secrets.ENV_SECRET }}\n",
+      }),
+    });
     expect(r.status).toBe(1);
     expect(r.out).toContain("main.yml:call: environment-scoped secret ENV_SECRET passed in a caller's secrets:");
   });
@@ -228,7 +308,12 @@ describe("check-workflows: scopes", () => {
     expect(r.out).toContain("a.yml:b: environment-scoped secret ENV_SECRET used in a job without environment:");
   });
   it("accepts the same secret inside an environment job (TN)", () => {
-    const r = check({ "a.yml": wf({ on: "  push:", jobs: job("b", step("run: echo ${{ secrets.ENV_SECRET }}"), "    environment: dev\n") }) });
+    const r = check({
+      "a.yml": wf({
+        on: "  push:",
+        jobs: job("b", step("run: echo ${{ secrets.ENV_SECRET }}"), "    environment: dev\n"),
+      }),
+    });
     expect(r.out).toBe("");
     expect(r.status).toBe(0);
   });
@@ -243,7 +328,12 @@ describe("check-workflows: scopes", () => {
     expect(r.out).toContain("a.yml:b: variable NOT_LISTED missing from variable-scopes.json");
   });
   it("accepts names that the scopes file lists (TN)", () => {
-    const r = check({ "a.yml": wf({ on: "  push:", jobs: job("b", step("run: echo ${{ secrets.DEPLOY_KEY }} ${{ vars.DEPLOY_VAR }}")) }) });
+    const r = check({
+      "a.yml": wf({
+        on: "  push:",
+        jobs: job("b", step("run: echo ${{ secrets.DEPLOY_KEY }} ${{ vars.DEPLOY_VAR }}")),
+      }),
+    });
     expect(r.status).toBe(0);
   });
   it("a secret listed as a variable (wrong kind) counts as missing (TP)", () => {

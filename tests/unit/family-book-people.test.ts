@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("../../scripts/book-utils.mjs", async importOriginal => ({
+vi.mock("../../scripts/book-utils.mjs", async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   loadDotEnv: () => {},
 }));
@@ -18,7 +18,10 @@ const PNG_B64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPh
 const KEY_C = "claude-key-123456";
 const KEY_I = "image-key-123456";
 const PHOTO_MARK = "PHOTO-BYTES-MARKER";
-const res = (status: number, body: unknown) => ({ status, text: async () => (typeof body === "string" ? body : JSON.stringify(body)) });
+const res = (status: number, body: unknown) => ({
+  status,
+  text: async () => (typeof body === "string" ? body : JSON.stringify(body)),
+});
 const REFUSED = '{"error":{"code":"content_policy_violation","message":"rejected by the safety system"}}';
 const BOOK = { imageStyle: "WATERCOLOR-STYLE-X" };
 
@@ -30,8 +33,17 @@ let fetchCalls: { url: string; body: any }[];
 
 const config = (extra: Record<string, unknown> = {}) => ({
   claude: { apiKey: KEY_C, resource: "r", deployment: "claude-test" },
-  image: { apiKey: KEY_I, endpoint: "https://img.example.test", deployment: "img-dep", apiVersion: "2024-02-01", auth: "bearer" },
-  spendCapUsd: 100, outDir: dir, rpm: 600, ...extra,
+  image: {
+    apiKey: KEY_I,
+    endpoint: "https://img.example.test",
+    deployment: "img-dep",
+    apiVersion: "2024-02-01",
+    auth: "bearer",
+  },
+  spendCapUsd: 100,
+  outDir: dir,
+  rpm: 600,
+  ...extra,
 });
 
 const family = {
@@ -64,8 +76,21 @@ function makeClient(opts: { descriptions?: string[]; usable?: boolean } = {}) {
         const isCheck = /check one picture/i.test(String(req.system));
         const payload = isCheck
           ? { usable: opts.usable ?? true, problems: opts.usable === false ? ["blurry"] : [], ageGroupGuess: "adult" }
-          : { description: descs.length > 1 ? descs.shift() : descs[0], hair: "dark", eyes: "brown", skinTone: "olive", glasses: false, facialHair: "none", expression: "warm smile", apparentAgeGroup: "adult" };
-        return { stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify(payload) }], usage: { input_tokens: 100, output_tokens: 50 } };
+          : {
+              description: descs.length > 1 ? descs.shift() : descs[0],
+              hair: "dark",
+              eyes: "brown",
+              skinTone: "olive",
+              glasses: false,
+              facialHair: "none",
+              expression: "warm smile",
+              apparentAgeGroup: "adult",
+            };
+        return {
+          stop_reason: "end_turn",
+          content: [{ type: "text", text: JSON.stringify(payload) }],
+          usage: { input_tokens: 100, output_tokens: 50 },
+        };
       },
     },
   };
@@ -75,25 +100,38 @@ function makeFetch(responses: any[] = []) {
   const queue = [...responses];
   return async (url: string, init: any) => {
     fetchCalls.push({ url, body: init.body });
-    return queue.length > 1 ? queue.shift() : queue[0] ?? res(200, { data: [{ b64_json: PNG_B64 }] });
+    return queue.length > 1 ? queue.shift() : (queue[0] ?? res(200, { data: [{ b64_json: PNG_B64 }] }));
   };
 }
 
 function deps(extra: Record<string, unknown> = {}) {
   return {
-    config: config(), client: makeClient(), fetchImpl: makeFetch(), ledger: createLedger({ dir: join(dir, "ledger"), capUsd: 100 }),
-    pacer: { wait: async () => {} }, sleep: async () => {}, log: (m: string) => logs.push(m), ...extra,
+    config: config(),
+    client: makeClient(),
+    fetchImpl: makeFetch(),
+    ledger: createLedger({ dir: join(dir, "ledger"), capUsd: 100 }),
+    pacer: { wait: async () => {} },
+    sleep: async () => {},
+    log: (m: string) => logs.push(m),
+    ...extra,
   };
 }
 
 const checksFor = (photos: Record<string, string[]>, usable: Record<string, boolean> = {}) =>
-  Object.fromEntries(Object.entries(photos).map(([id, files]) => [id, files.map(file => ({ file, usable: usable[id] ?? true, problems: [], ageGroupGuess: "adult" }))]));
+  Object.fromEntries(
+    Object.entries(photos).map(([id, files]) => [
+      id,
+      files.map((file) => ({ file, usable: usable[id] ?? true, problems: [], ageGroupGuess: "adult" })),
+    ]),
+  );
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "book-people-"));
   const workDir = join(dir, "work");
   paths = { workDir, descriptionsFile: join(workDir, "descriptions.json"), sheetsDir: join(workDir, "sheets") };
-  logs = []; claudeCalls = []; fetchCalls = [];
+  logs = [];
+  claudeCalls = [];
+  fetchCalls = [];
 });
 
 describe("chooseMode", () => {
@@ -116,21 +154,27 @@ describe("checkPhotos", () => {
     expect(out.ima[0]).toMatchObject({ file: photos.ima![0], usable: true, ageGroupGuess: "adult" });
     expect(claudeCalls).toHaveLength(2);
     expect(claudeCalls[0].messages[0].content[0].source.media_type).toBe("image/jpeg");
-    const lines = readFileSync(join(dir, "ledger", "calls.jsonl"), "utf8").trim().split("\n").map(l => JSON.parse(l));
-    expect(lines.map(l => [l.step, l.person])).toEqual([["A", "ima"], ["A", "ava"]]);
+    const lines = readFileSync(join(dir, "ledger", "calls.jsonl"), "utf8")
+      .trim()
+      .split("\n")
+      .map((l) => JSON.parse(l));
+    expect(lines.map((l) => [l.step, l.person])).toEqual([
+      ["A", "ima"],
+      ["A", "ava"],
+    ]);
     expect(existsSync(join(paths.workDir, "photo-checks.json"))).toBe(true);
 
     await checkPhotos({ family, photos, paths, deps: d });
-    expect(claudeCalls).toHaveLength(2);             // reused
+    expect(claudeCalls).toHaveLength(2); // reused
     await checkPhotos({ family, photos, paths, deps: d, redo: true });
-    expect(claudeCalls).toHaveLength(4);             // redo asks again
+    expect(claudeCalls).toHaveLength(4); // redo asks again
   });
 
   it("reports a person with no usable photo and continues", async () => {
     const photos = makePhotos();
     const out = await checkPhotos({ family, photos, paths, deps: deps({ client: makeClient({ usable: false }) }) });
     expect(out.ima[0].usable).toBe(false);
-    expect(logs.some(l => l.includes("ima") && /no usable photo/.test(l))).toBe(true);
+    expect(logs.some((l) => l.includes("ima") && /no usable photo/.test(l))).toBe(true);
   });
 
   it("throws naming the id, before any call, when a person has no photo at all", async () => {
@@ -151,7 +195,13 @@ describe("pacing", () => {
   it("waits on the pacer once per Claude call in steps A and B", async () => {
     const photos = makePhotos();
     let waits = 0;
-    const d = deps({ pacer: { wait: async () => { waits++; } } });
+    const d = deps({
+      pacer: {
+        wait: async () => {
+          waits++;
+        },
+      },
+    });
     await checkPhotos({ family, photos, paths, deps: d });
     expect(waits).toBe(claudeCalls.length);
     expect(waits).toBe(2);
@@ -161,7 +211,13 @@ describe("pacing", () => {
   });
   it("step B asks with role and age group, not the name", async () => {
     const photos = makePhotos();
-    await describePeople({ family: { people: [family.people[0]] }, photos, checks: checksFor(photos), paths, deps: deps() });
+    await describePeople({
+      family: { people: [family.people[0]] },
+      photos,
+      checks: checksFor(photos),
+      paths,
+      deps: deps(),
+    });
     const text = claudeCalls[0].messages[0].content.at(-1).text;
     expect(text).not.toContain("Miriam");
     expect(text).toContain("ima");
@@ -183,7 +239,7 @@ describe("describePeople", () => {
     const n = claudeCalls.length;
     const again = await describePeople({ family, photos, checks, paths, deps: d });
     expect(again.ima).toBe("Tall, with a gray braid and green eyes.");
-    expect(claudeCalls).toHaveLength(n);             // no call at all
+    expect(claudeCalls).toHaveLength(n); // no call at all
 
     const redone = await describePeople({ family, photos, checks, paths, deps: d, redo: true });
     expect(redone.ima).toMatch(/dark curly hair/);
@@ -192,7 +248,9 @@ describe("describePeople", () => {
   it("re-asks once with the problem named when the description has a risky word, then throws naming the id", async () => {
     const photos = makePhotos();
     const checks = checksFor(photos);
-    const good = deps({ client: makeClient({ descriptions: ["She looks like she could attack a hill.", "A calm woman with dark hair."] }) });
+    const good = deps({
+      client: makeClient({ descriptions: ["She looks like she could attack a hill.", "A calm woman with dark hair."] }),
+    });
     const out = await describePeople({ family: { people: [family.people[0]] }, photos, checks, paths, deps: good });
     expect(out.ima).toBe("A calm woman with dark hair.");
     expect(claudeCalls).toHaveLength(2);
@@ -201,15 +259,22 @@ describe("describePeople", () => {
 
     claudeCalls = [];
     const bad = deps({ client: makeClient({ descriptions: ["He will attack."] }) });
-    await expect(describePeople({ family: { people: [family.people[1]] }, photos, checks, paths, deps: bad })).rejects.toThrow(/ava/);
+    await expect(
+      describePeople({ family: { people: [family.people[1]] }, photos, checks, paths, deps: bad }),
+    ).rejects.toThrow(/ava/);
     expect(claudeCalls).toHaveLength(2);
   });
 });
 
 describe("makeSheets", () => {
   const sheetArgs = (photos: Record<string, string[]>, extra: Record<string, unknown> = {}) => ({
-    family: { people: [family.people[0]] }, photos, checks: checksFor(photos), descriptions: { ima: "A warm woman with dark hair." },
-    book: BOOK, paths, ...extra,
+    family: { people: [family.people[0]] },
+    photos,
+    checks: checksFor(photos),
+    descriptions: { ima: "A warm woman with dark hair." },
+    book: BOOK,
+    paths,
+    ...extra,
   });
 
   it("draws a REFERENCE sheet with the edits endpoint and the photo, and records the inputs", async () => {
@@ -234,8 +299,8 @@ describe("makeSheets", () => {
       return url.endsWith("/edits") ? res(400, REFUSED) : res(200, { data: [{ b64_json: PNG_B64 }] });
     };
     const out = await makeSheets({ ...sheetArgs(photos), deps: deps({ fetchImpl }) });
-    expect(fetchCalls.filter(c => c.url.endsWith("/edits"))).toHaveLength(1);
-    expect(fetchCalls.filter(c => c.url.includes("/generations"))).toHaveLength(1);
+    expect(fetchCalls.filter((c) => c.url.endsWith("/edits"))).toHaveLength(1);
+    expect(fetchCalls.filter((c) => c.url.includes("/generations"))).toHaveLength(1);
     expect(out.ima).toMatchObject({ mode: "described", fallback: "refused" });
     expect(existsSync(join(paths.sheetsDir, "ima.png"))).toBe(true);
 
@@ -256,19 +321,25 @@ describe("makeSheets", () => {
     expect(again.ima).toMatchObject({ mode: "described", fallback: "refused" });
     const redone = await makeSheets({ ...sheetArgs(photos), deps: deps({ fetchImpl }), redo: ["ima"] });
     expect(redone.ima).toMatchObject({ mode: "described", fallback: "refused" });
-    expect(fetchCalls.filter(c => c.url.endsWith("/edits"))).toHaveLength(1);
-    expect(fetchCalls.filter(c => c.url.includes("/generations"))).toHaveLength(3);
+    expect(fetchCalls.filter((c) => c.url.endsWith("/edits"))).toHaveLength(1);
+    expect(fetchCalls.filter((c) => c.url.includes("/generations"))).toHaveLength(3);
   });
 
   it("names the person when a hand-edited description has a risky word", async () => {
     const photos = makePhotos();
-    await expect(makeSheets({ ...sheetArgs(photos, { descriptions: { ima: "She will attack." } }), deps: deps() })).rejects.toThrow(/ima.*attack/);
+    await expect(
+      makeSheets({ ...sheetArgs(photos, { descriptions: { ima: "She will attack." } }), deps: deps() }),
+    ).rejects.toThrow(/ima.*attack/);
     expect(fetchCalls).toHaveLength(0);
   });
 
   it("DESCRIBED mode sends no photo bytes to the image endpoint", async () => {
     const photos = makePhotos();
-    const args = { ...sheetArgs(photos), family: { people: [family.people[1]] }, descriptions: { ava: "A girl with a bright smile." } };
+    const args = {
+      ...sheetArgs(photos),
+      family: { people: [family.people[1]] },
+      descriptions: { ava: "A girl with a bright smile." },
+    };
     const out = await makeSheets({ ...args, deps: deps() });
     expect(out.ava.mode).toBe("described");
     expect(fetchCalls).toHaveLength(1);
@@ -288,7 +359,11 @@ describe("makeSheets", () => {
     expect(fetchCalls).toHaveLength(1);
     await makeSheets({ ...sheetArgs(photos, { descriptions: { ima: "Now with a gray braid." } }), deps: d });
     expect(fetchCalls).toHaveLength(2);
-    await makeSheets({ ...sheetArgs(photos, { descriptions: { ima: "Now with a gray braid." } }), deps: d, redo: ["ima"] });
+    await makeSheets({
+      ...sheetArgs(photos, { descriptions: { ima: "Now with a gray braid." } }),
+      deps: d,
+      redo: ["ima"],
+    });
     expect(fetchCalls).toHaveLength(3);
     writeFileSync(join(paths.sheetsDir, "ima.png"), "x");
     // present file, same inputs: kept; a deleted file is redrawn
@@ -309,17 +384,39 @@ describe("makeSheets", () => {
 
 // ---------------------------------------------------------------- resume never re-sends a refused request
 
-const claudeRefusal = { stop_reason: "refusal", stop_details: { category: "test" }, content: [], usage: { input_tokens: 100, output_tokens: 0 } };
+const claudeRefusal = {
+  stop_reason: "refusal",
+  stop_details: { category: "test" },
+  content: [],
+  usage: { input_tokens: 100, output_tokens: 0 },
+};
 /** A client that refuses requests whose system prompt matches `re`, and answers the others like makeClient. */
 function refusingClient(re: RegExp) {
   const inner = makeClient();
-  return { apiKey: KEY_C, messages: { create: async (req: any) => { if (re.test(String(req.system))) { claudeCalls.push(req); return claudeRefusal; } return inner.messages.create(req); } } };
+  return {
+    apiKey: KEY_C,
+    messages: {
+      create: async (req: any) => {
+        if (re.test(String(req.system))) {
+          claudeCalls.push(req);
+          return claudeRefusal;
+        }
+        return inner.messages.create(req);
+      },
+    },
+  };
 }
 /** A ledger that stops (spend cap) at the (n+1)th reservation, counting from creation. */
 function capAfter(n: number) {
   const real = createLedger({ dir: join(dir, "ledger"), capUsd: 100 });
   let count = 0;
-  return { ...real, reserve: (x: number) => { if (++count > n) throw new SpendCapError("spend cap reached (test)"); return real.reserve(x); } };
+  return {
+    ...real,
+    reserve: (x: number) => {
+      if (++count > n) throw new SpendCapError("spend cap reached (test)");
+      return real.reserve(x);
+    },
+  };
 }
 
 describe("resume never re-sends a refused request (steps A, B, C)", () => {
@@ -352,18 +449,36 @@ describe("resume never re-sends a refused request (steps A, B, C)", () => {
     await expect(run()).rejects.toThrow(/ima.*declin/);
     expect(claudeCalls).toHaveLength(1);
     await expect(run()).rejects.toThrow(/ima.*change the person's photos, role or age group/);
-    await expect(describePeople({ family: one, photos, checks: checksFor(photos), paths, deps: d, redo: true })).rejects.toThrow(/ima/);
+    await expect(
+      describePeople({ family: one, photos, checks: checksFor(photos), paths, deps: d, redo: true }),
+    ).rejects.toThrow(/ima/);
     expect(claudeCalls).toHaveLength(1);
     expect(existsSync(paths.descriptionsFile)).toBe(false);
     // a different age group is a different request
-    await expect(describePeople({ family: { people: [{ ...one.people[0], ageGroup: "teen" }] }, photos, checks: checksFor(photos), paths, deps: d })).rejects.toThrow(/ima/);
+    await expect(
+      describePeople({
+        family: { people: [{ ...one.people[0], ageGroup: "teen" }] },
+        photos,
+        checks: checksFor(photos),
+        paths,
+        deps: d,
+      }),
+    ).rejects.toThrow(/ima/);
     expect(claudeCalls).toHaveLength(2);
   });
 
   const sheetArgs2 = (photos: Record<string, string[]>, id: "ima" | "ava") => ({
-    family: { people: [family.people.find(p => p.id === id)] }, photos, checks: checksFor(photos), descriptions: { [id]: "A warm person with dark hair." }, book: BOOK, paths,
+    family: { people: [family.people.find((p) => p.id === id)] },
+    photos,
+    checks: checksFor(photos),
+    descriptions: { [id]: "A warm person with dark hair." },
+    book: BOOK,
+    paths,
   });
-  const allRefused = (url: string, init: any) => { fetchCalls.push({ url, body: init.body }); return Promise.resolve(res(400, REFUSED)); };
+  const allRefused = (url: string, init: any) => {
+    fetchCalls.push({ url, body: init.body });
+    return Promise.resolve(res(400, REFUSED));
+  };
 
   it("(c) a refused reference edit and a refused text-only fallback are recorded: two image calls over two runs", async () => {
     const photos = makePhotos();
@@ -379,11 +494,14 @@ describe("resume never re-sends a refused request (steps A, B, C)", () => {
 
   it("(c) a refused reference edit is recorded before the fallback even when the fallback fails otherwise", async () => {
     const photos = makePhotos();
-    const fetchImpl = async (url: string, init: any) => { fetchCalls.push({ url, body: init.body }); return url.endsWith("/edits") ? res(400, REFUSED) : res(500, "boom"); };
+    const fetchImpl = async (url: string, init: any) => {
+      fetchCalls.push({ url, body: init.body });
+      return url.endsWith("/edits") ? res(400, REFUSED) : res(500, "boom");
+    };
     await expect(makeSheets({ ...sheetArgs2(photos, "ima"), deps: deps({ fetchImpl }) })).rejects.toThrow(/ima/);
     expect(JSON.parse(readFileSync(join(paths.sheetsDir, "ima.json"), "utf8"))).toMatchObject({ fallback: "refused" });
     await expect(makeSheets({ ...sheetArgs2(photos, "ima"), deps: deps({ fetchImpl }) })).rejects.toThrow(/ima/);
-    expect(fetchCalls.filter(c => c.url.endsWith("/edits"))).toHaveLength(1);
+    expect(fetchCalls.filter((c) => c.url.endsWith("/edits"))).toHaveLength(1);
   });
 
   it("(c2) a described-mode person whose generation is refused: one image call over two runs", async () => {
@@ -394,7 +512,9 @@ describe("resume never re-sends a refused request (steps A, B, C)", () => {
     await expect(makeSheets({ ...sheetArgs2(photos, "ava"), deps: d })).rejects.toThrow(/ava.*not sent again/);
     expect(fetchCalls).toHaveLength(1);
     // a new description is a new request
-    await expect(makeSheets({ ...sheetArgs2(photos, "ava"), descriptions: { ava: "A new description." }, deps: d })).rejects.toThrow(/ava/);
+    await expect(
+      makeSheets({ ...sheetArgs2(photos, "ava"), descriptions: { ava: "A new description." }, deps: d }),
+    ).rejects.toThrow(/ava/);
     expect(fetchCalls).toHaveLength(2);
   });
 
@@ -403,12 +523,12 @@ describe("resume never re-sends a refused request (steps A, B, C)", () => {
     const d = deps({ fetchImpl: allRefused });
     const ava = family.people[1]!;
     const args = (person: any) => ({ ...sheetArgs2(photos, "ava"), family: { people: [person] } });
-    await expect(makeSheets({ ...args(ava), deps: d })).rejects.toThrow(/ava/);                       // described mode, refused
+    await expect(makeSheets({ ...args(ava), deps: d })).rejects.toThrow(/ava/); // described mode, refused
     const { mode: _mode, ...reference } = ava;
-    await expect(makeSheets({ ...args(reference), deps: d })).rejects.toThrow(/ava/);                 // reference edit refused, text-only not re-sent
+    await expect(makeSheets({ ...args(reference), deps: d })).rejects.toThrow(/ava/); // reference edit refused, text-only not re-sent
     await expect(makeSheets({ ...args(reference), deps: d })).rejects.toThrow(/ava.*not sent again/); // unchanged inputs
-    expect(fetchCalls.filter(c => c.url.includes("/generations"))).toHaveLength(1);
-    expect(fetchCalls.filter(c => c.url.endsWith("/edits"))).toHaveLength(1);
+    expect(fetchCalls.filter((c) => c.url.includes("/generations"))).toHaveLength(1);
+    expect(fetchCalls.filter((c) => c.url.endsWith("/edits"))).toHaveLength(1);
   });
 
   it("(c4) a refused described prompt stays recorded after a later reference success: one generation in total", async () => {
@@ -421,11 +541,11 @@ describe("resume never re-sends a refused request (steps A, B, C)", () => {
     const d = deps({ fetchImpl });
     const ava = family.people[1]!;
     const args = (person: any) => ({ ...sheetArgs2(photos, "ava"), family: { people: [person] } });
-    await expect(makeSheets({ ...args(ava), deps: d })).rejects.toThrow(/ava/);                       // run 1: described mode, refused
+    await expect(makeSheets({ ...args(ava), deps: d })).rejects.toThrow(/ava/); // run 1: described mode, refused
     const { mode: _mode, ...reference } = ava;
-    await makeSheets({ ...args(reference), deps: d });                                                // run 2: reference edit succeeds
-    await expect(makeSheets({ ...args(ava), deps: d })).rejects.toThrow(/ava.*not sent again/);      // run 3: described again, same description
-    expect(fetchCalls.filter(c => c.url.includes("/generations"))).toHaveLength(1);
+    await makeSheets({ ...args(reference), deps: d }); // run 2: reference edit succeeds
+    await expect(makeSheets({ ...args(ava), deps: d })).rejects.toThrow(/ava.*not sent again/); // run 3: described again, same description
+    expect(fetchCalls.filter((c) => c.url.includes("/generations"))).toHaveLength(1);
   });
 
   it("(e) a cap stop between two photos of one person keeps the first check; the resume checks only the second", async () => {
@@ -434,7 +554,9 @@ describe("resume never re-sends a refused request (steps A, B, C)", () => {
     writeFileSync(second, Buffer.concat([Buffer.from(PNG_B64, "base64"), Buffer.from("SECOND-PHOTO")]));
     const two = { ima: [photos.ima![0]!, second] };
     const one = { people: [family.people[0]] };
-    await expect(checkPhotos({ family: one, photos: two, paths, deps: deps({ ledger: capAfter(1) }) })).rejects.toBeInstanceOf(SpendCapError);
+    await expect(
+      checkPhotos({ family: one, photos: two, paths, deps: deps({ ledger: capAfter(1) }) }),
+    ).rejects.toBeInstanceOf(SpendCapError);
     expect(claudeCalls).toHaveLength(1);
     const saved = JSON.parse(readFileSync(join(paths.workDir, "photo-checks.json"), "utf8"));
     expect(saved.ima.map((e: any) => e.file)).toEqual([photos.ima![0]]);

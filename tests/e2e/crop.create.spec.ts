@@ -1,7 +1,7 @@
 // The "Crop from a family photo" tool on the Photos step of the wizard (create.html), against the Vite dev server
 // with the fake runner (see playwright.config.ts). Every test makes its own order; pictures are drawn in the page
 // with a canvas, with synthetic people only. Nothing leaves localhost.
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 
 // ---------------------------------------------------------------- helpers (copied from create.spec.ts)
 const SLOW = { timeout: 45_000 };
@@ -9,17 +9,20 @@ const h1 = (page: Page, name: string) => page.getByRole("heading", { level: 1, n
 
 /** A PNG of the given size, drawn in the page with a canvas. */
 async function makePng(page: Page, width: number, height: number): Promise<Buffer> {
-  const b64 = await page.evaluate(([w, h]) => {
-    const c = document.createElement("canvas");
-    c.width = w!;
-    c.height = h!;
-    const ctx = c.getContext("2d")!;
-    ctx.fillStyle = "#c08040";
-    ctx.fillRect(0, 0, w!, h!);
-    ctx.fillStyle = "#204080";
-    ctx.fillRect(w! / 4, h! / 4, w! / 2, h! / 2);
-    return c.toDataURL("image/png").split(",")[1]!;
-  }, [width, height] as const);
+  const b64 = await page.evaluate(
+    ([w, h]) => {
+      const c = document.createElement("canvas");
+      c.width = w!;
+      c.height = h!;
+      const ctx = c.getContext("2d")!;
+      ctx.fillStyle = "#c08040";
+      ctx.fillRect(0, 0, w!, h!);
+      ctx.fillStyle = "#204080";
+      ctx.fillRect(w! / 4, h! / 4, w! / 2, h! / 2);
+      return c.toDataURL("image/png").split(",")[1]!;
+    },
+    [width, height] as const,
+  );
   return Buffer.from(b64, "base64");
 }
 
@@ -29,7 +32,10 @@ function jpegSize(buf: Buffer): { width: number; height: number } {
   expect(buf[1]).toBe(0xd8);
   let i = 2;
   while (i < buf.length) {
-    if (buf[i] !== 0xff) { i += 1; continue; }
+    if (buf[i] !== 0xff) {
+      i += 1;
+      continue;
+    }
     const marker = buf[i + 1]!;
     if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) {
       return { height: buf.readUInt16BE(i + 5), width: buf.readUInt16BE(i + 7) };
@@ -71,7 +77,11 @@ const entry = (page: Page) => page.getByLabel("Choose a family photo");
 const dialogOf = (page: Page) => page.getByRole("dialog", { name: "Crop a photo for each person" });
 
 async function openCrop(page: Page, width: number, height: number): Promise<Locator> {
-  await entry(page).setInputFiles({ name: "family.png", mimeType: "image/png", buffer: await makePng(page, width, height) });
+  await entry(page).setInputFiles({
+    name: "family.png",
+    mimeType: "image/png",
+    buffer: await makePng(page, width, height),
+  });
   const dlg = dialogOf(page);
   await expect(dlg).toBeVisible(SLOW);
   return dlg;
@@ -143,7 +153,10 @@ test("(1) the entry opens the dialog with the title, numbered steps, rules and t
 
   // the picker, the box and the buttons are there
   await expect(dlg.getByLabel("Person", { exact: true })).toBeVisible();
-  await expect(dlg.getByLabel("Person", { exact: true }).locator("option")).toHaveText(["Dana — 0 of 3", "Noa — 0 of 3"]);
+  await expect(dlg.getByLabel("Person", { exact: true }).locator("option")).toHaveText([
+    "Dana — 0 of 3",
+    "Noa — 0 of 3",
+  ]);
   await expect(cropBox(dlg)).toBeVisible();
   await expect(dlg.getByRole("button", { name: "Save for Dana" })).toBeEnabled();
   await expect(dlg.getByRole("button", { name: "Done" })).toBeVisible();
@@ -177,7 +190,13 @@ test("(2) pointer: draw, move and resize the box; Save for the person adds the n
 
   // move: drag the box by 30 px to the right; the size is kept, the box follows the pointer
   const before = await rectOf(cropBox(dlg));
-  await drag(page, before.x + before.width / 2, before.y + before.height / 2, before.x + before.width / 2 + 30, before.y + before.height / 2);
+  await drag(
+    page,
+    before.x + before.width / 2,
+    before.y + before.height / 2,
+    before.x + before.width / 2 + 30,
+    before.y + before.height / 2,
+  );
   await expect.poll(async () => (await rectOf(cropBox(dlg))).x - before.x).toBeGreaterThan(25);
   const moved = await rectOf(cropBox(dlg));
   expect(moved.x - before.x).toBeLessThan(35);
@@ -186,7 +205,13 @@ test("(2) pointer: draw, move and resize the box; Save for the person adds the n
 
   // resize by the bottom-right corner: dragging in and up makes the box smaller; the top-left corner stays
   const handle = await rectOf(cropBox(dlg).locator('[data-handle="se"]'));
-  await drag(page, handle.x + handle.width / 2, handle.y + handle.height / 2, handle.x + handle.width / 2 - 20, handle.y + handle.height / 2 - 20);
+  await drag(
+    page,
+    handle.x + handle.width / 2,
+    handle.y + handle.height / 2,
+    handle.x + handle.width / 2 - 20,
+    handle.y + handle.height / 2 - 20,
+  );
   await expect.poll(async () => (await readSize(dlg)).width).toBeLessThan(drawn.width - 20);
   const resized = await readSize(dlg);
   expect(resized.width).toBeLessThan(drawn.width - 20);
@@ -213,10 +238,12 @@ test("(2) pointer: draw, move and resize the box; Save for the person adds the n
   await expect(thumb).toBeVisible();
   expect(await thumb.getAttribute("src")).toContain("/files/photos/");
   await expect.poll(() => thumb.evaluate((i) => (i as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
-  await expect(page.getByText("0 of 3 added")).toBeVisible();   // Noa has none
+  await expect(page.getByText("0 of 3 added")).toBeVisible(); // Noa has none
 });
 
-test("(3) keyboard only: arrows move, R then arrows resize, Save by Enter, then the next person is selected", async ({ page }) => {
+test("(3) keyboard only: arrows move, R then arrows resize, Save by Enter, then the next person is selected", async ({
+  page,
+}) => {
   await toPhotos(page);
   const dlg = await openCrop(page, 2400, 1600);
   const box = cropBox(dlg);
@@ -232,11 +259,11 @@ test("(3) keyboard only: arrows move, R then arrows resize, Save by Enter, then 
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("ArrowRight");
   await expect.poll(async () => (await rectOf(box)).x).toBeGreaterThan(start.x + 5);
-  expect(await readSize(dlg)).toEqual({ width: 800, height: 800 });   // moving does not resize
+  expect(await readSize(dlg)).toEqual({ width: 800, height: 800 }); // moving does not resize
 
   await page.keyboard.press("r");
-  await expect(dlg.locator("p.crop-mode")).toHaveText(/^Mode: resize the box/);   // text, not visibility: hidden on touch-only devices
-  await page.keyboard.press("ArrowLeft");   // one step is 1 % of the longer side = 24 px
+  await expect(dlg.locator("p.crop-mode")).toHaveText(/^Mode: resize the box/); // text, not visibility: hidden on touch-only devices
+  await page.keyboard.press("ArrowLeft"); // one step is 1 % of the longer side = 24 px
   await expect(sizeText(dlg)).toHaveText("776 × 800 pixels");
   await page.keyboard.press("ArrowUp");
   await expect(sizeText(dlg)).toHaveText("776 × 776 pixels");
@@ -256,7 +283,7 @@ test("(3) keyboard only: arrows move, R then arrows resize, Save by Enter, then 
   await dlg.getByRole("button", { name: "Save for Noa" }).focus();
   await page.keyboard.press("Space");
   await expect(picker.locator("option").nth(1)).toHaveText("Noa — 1 of 3", SLOW);
-  await expect(dlg.locator("p.crop-saved")).toHaveText("Photo added for Noa. Now draw a box around Dana.");   // Dana still has room
+  await expect(dlg.locator("p.crop-saved")).toHaveText("Photo added for Noa. Now draw a box around Dana."); // Dana still has room
   await page.keyboard.press("Escape");
   await expect(dlg).toHaveCount(0);
   await expect(page.getByText("1 of 3 added")).toHaveCount(2);
@@ -271,18 +298,18 @@ test("(4) too small cannot be saved; a small box warns but can be saved", async 
 
   await cropBox(dlg).focus();
   await page.keyboard.press("r");
-  await page.keyboard.press("Shift+ArrowLeft");   // 10 % of 2400 = 240 px
+  await page.keyboard.press("Shift+ArrowLeft"); // 10 % of 2400 = 240 px
   await expect(sizeText(dlg)).toHaveText("560 × 800 pixels");
   await expect(warning(dlg)).toHaveText("");
   await expect(save).toBeEnabled();
 
-  await page.keyboard.press("Shift+ArrowLeft");   // 320: under 512, over 256
+  await page.keyboard.press("Shift+ArrowLeft"); // 320: under 512, over 256
   await expect(sizeText(dlg)).toHaveText("320 × 800 pixels");
   await expect(warning(dlg)).toContainText("Small: the face may not be recognised");
   await expect(warning(dlg)).not.toContainText("Too small");
   await expect(save).toBeEnabled();
 
-  await page.keyboard.press("Shift+ArrowLeft");   // 80: under 256
+  await page.keyboard.press("Shift+ArrowLeft"); // 80: under 256
   await expect(sizeText(dlg)).toHaveText("80 × 800 pixels");
   await expect(warning(dlg)).toContainText("Too small: draw a bigger box around the head and shoulders.");
   await expect(save).toBeDisabled();
@@ -293,7 +320,9 @@ test("(4) too small cannot be saved; a small box warns but can be saved", async 
   await expect(page.locator('img[src*="/files/photos/"]')).toHaveCount(0);
 });
 
-test("(5) full people: a person with 3 photos is a disabled option; when everyone is full the entry is off with its reason", async ({ page }) => {
+test("(5) full people: a person with 3 photos is a disabled option; when everyone is full the entry is off with its reason", async ({
+  page,
+}) => {
   await toPhotos(page);
   const input = page.getByLabel("Add photos of Dana");
   const pics = [1, 2, 3].map((i) => ({ name: `d${i}.png`, mimeType: "image/png", buffer: Buffer.alloc(0) as Buffer }));
@@ -360,14 +389,14 @@ test("(7) the saved photo is a JPEG of at most 1600 px on its longer side", asyn
   await expect(page.getByText("1 of 3 added")).toBeVisible(SLOW);
   await dlg.getByRole("button", { name: "Done" }).click();
   const { width, height } = await jpegOfPhoto(page, "Photo 1 of Dana");
-  expect(Math.max(width, height)).toBe(1600);   // scaled down to the limit, not smaller
-  expect(Math.abs(width / height - 4 / 3)).toBeLessThan(0.02);   // the shape of the box
+  expect(Math.max(width, height)).toBe(1600); // scaled down to the limit, not smaller
+  expect(Math.abs(width / height - 4 / 3)).toBeLessThan(0.02); // the shape of the box
 });
 
 test("(8a) bounded decode: a 5000x2500 picture is decoded at 4096x2048 (default box 1024 x 1024)", async ({ page }) => {
   await toPhotos(page, ["Dana"]);
   const dlg = await openCrop(page, 5000, 2500);
-  await expect(sizeText(dlg)).toHaveText("1024 × 1024 pixels");   // not 1250 x 1250 from the full size
+  await expect(sizeText(dlg)).toHaveText("1024 × 1024 pixels"); // not 1250 x 1250 from the full size
   await dlg.getByRole("button", { name: "Save for Dana" }).click();
   await expect(page.getByText("1 of 3 added")).toBeVisible(SLOW);
   await dlg.getByRole("button", { name: "Done" }).click();
@@ -376,10 +405,12 @@ test("(8a) bounded decode: a 5000x2500 picture is decoded at 4096x2048 (default 
   expect({ width, height }).toEqual({ width: 1024, height: 1024 });
 });
 
-test("(8b) bounded decode: a 2500x5000 portrait picture is decoded at 2048x4096 (default box 1024 x 1024)", async ({ page }) => {
+test("(8b) bounded decode: a 2500x5000 portrait picture is decoded at 2048x4096 (default box 1024 x 1024)", async ({
+  page,
+}) => {
   await toPhotos(page, ["Dana"]);
   const dlg = await openCrop(page, 2500, 5000);
-  await expect(sizeText(dlg)).toHaveText("1024 × 1024 pixels");   // not 1250 x 1250 from the full size
+  await expect(sizeText(dlg)).toHaveText("1024 × 1024 pixels"); // not 1250 x 1250 from the full size
   await dlg.getByRole("button", { name: "Save for Dana" }).click();
   await expect(page.getByText("1 of 3 added")).toBeVisible(SLOW);
   await dlg.getByRole("button", { name: "Done" }).click();
@@ -391,11 +422,21 @@ test("(8b) bounded decode: a 2500x5000 portrait picture is decoded at 2048x4096 
 /** Holds the first photo upload (PUT .../photos/...) for `ms`; `sent` resolves when the request has been sent. */
 async function holdPhotoPut(page: Page, ms: number): Promise<{ sent: Promise<void>; finished: Promise<void> }> {
   let hitNow!: () => void;
-  const hit = new Promise<void>((resolve) => { hitNow = resolve; });
-  const finished = page.waitForResponse((r) => r.request().method() === "PUT" && /\/photos\//.test(r.url())).then(() => undefined, () => undefined);
+  const hit = new Promise<void>((resolve) => {
+    hitNow = resolve;
+  });
+  const finished = page
+    .waitForResponse((r) => r.request().method() === "PUT" && /\/photos\//.test(r.url()))
+    .then(
+      () => undefined,
+      () => undefined,
+    );
   let held = false;
   await page.route(/\/api\/orders\/[^/]+\/photos\/.+/, async (route) => {
-    if (route.request().method() !== "PUT" || held) { await route.continue(); return; }
+    if (route.request().method() !== "PUT" || held) {
+      await route.continue();
+      return;
+    }
     held = true;
     hitNow();
     await new Promise((r) => setTimeout(r, ms));
@@ -409,10 +450,10 @@ test("(9) a save that finishes after Done still adds the photo to the Photos ste
   const { sent } = await holdPhotoPut(page, 800);
   const dlg = await openCrop(page, 2400, 1600);
   await dlg.getByRole("button", { name: "Save for Dana" }).click();
-  await sent;                                          // the upload is on its way and held
+  await sent; // the upload is on its way and held
   await dlg.getByRole("button", { name: "Done" }).click();
   await expect(dlg).toHaveCount(0);
-  await expect(page.getByText("0 of 3 added")).toBeVisible();   // not saved yet
+  await expect(page.getByText("0 of 3 added")).toBeVisible(); // not saved yet
   // the upload finishes with the dialog gone: the card and the thumbnail still appear
   await expect(page.getByText("1 of 3 added")).toBeVisible(SLOW);
   const thumb = page.getByRole("img", { name: "Photo 1 of Dana" });
@@ -421,16 +462,18 @@ test("(9) a save that finishes after Done still adds the photo to the Photos ste
   await expect(dialogOf(page)).toHaveCount(0);
 });
 
-test("(10) leaving the Photos step while a save is held: the photo is there when the step is shown again", async ({ page }) => {
+test("(10) leaving the Photos step while a save is held: the photo is there when the step is shown again", async ({
+  page,
+}) => {
   await toPhotos(page, ["Dana"]);
   const { sent, finished } = await holdPhotoPut(page, 800);
   const dlg = await openCrop(page, 2400, 1600);
   await dlg.getByRole("button", { name: "Save for Dana" }).click();
   await sent;
-  await page.goBack();                                  // the family step; the dialog is closed with the step
+  await page.goBack(); // the family step; the dialog is closed with the step
   await expect(h1(page, "Your family")).toBeVisible();
   await expect(dialogOf(page)).toHaveCount(0);
-  await finished;                                       // the upload has gone through to the server
+  await finished; // the upload has gone through to the server
   await page.goForward();
   await expect(h1(page, "Photos")).toBeVisible();
   await expect(page.getByText("1 of 3 added")).toBeVisible(SLOW);

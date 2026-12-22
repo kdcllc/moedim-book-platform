@@ -2,11 +2,11 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { needsResave } from "../../src/data";
 // @ts-expect-error plain .mjs scripts, no type declarations
 import { syncBookVersion, withVersion } from "../../scripts/sync-book-version.mjs";
 // @ts-expect-error plain .mjs scripts, no type declarations
 import { compareVersions } from "../../scripts/version-is-newer.mjs";
+import { needsResave } from "../../src/data";
 
 describe("withVersion", () => {
   it("puts version right after subtitle and keeps the other keys in order", () => {

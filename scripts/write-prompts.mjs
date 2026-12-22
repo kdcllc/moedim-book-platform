@@ -34,17 +34,24 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import AnthropicFoundry from "@anthropic-ai/foundry-sdk";
-import { RISKY_WORDS, freshFileName, headerComment, loadDotEnv, textHash } from "./book-utils.mjs";
+import { freshFileName, headerComment, loadDotEnv, RISKY_WORDS, textHash } from "./book-utils.mjs";
 
 const PLACEHOLDER = /…$/;
 
 /** Runs the prompt writer. Returns { changed, failed, skippedReason }. */
-export async function writePrompts({ book: bookPath = "public/book/book.json", data = null, pages: only = null, review = false, dryRun = false, log = console.log } = {}) {
+export async function writePrompts({
+  book: bookPath = "public/book/book.json",
+  data = null,
+  pages: only = null,
+  review = false,
+  dryRun = false,
+  log = console.log,
+} = {}) {
   loadDotEnv();
   // data: the book already in memory (build-book passes it, so a dry run checks the rebuilt pages).
   const book = data ?? JSON.parse(readFileSync(bookPath, "utf8"));
   const publicDir = resolve(bookPath, "..", "..");
-  const story = book.pages.filter(p => p.number !== 0);
+  const story = book.pages.filter((p) => p.number !== 0);
 
   // Decide what each page needs.
   const jobs = [];
@@ -57,7 +64,10 @@ export async function writePrompts({ book: bookPath = "public/book/book.json", d
     else if (!hasScene || PLACEHOLDER.test(p.title ?? "")) jobs.push({ p, mode: "write", why: "new page" });
     else if (p.image.forText && p.image.forText !== hash) jobs.push({ p, mode: "check", why: "words changed" });
     else if (review) jobs.push({ p, mode: "check", why: "review" });
-    else if (!p.image.forText) { p.image.forText = hash; stamped++; }   // a scene written by hand: trust it
+    else if (!p.image.forText) {
+      p.image.forText = hash;
+      stamped++;
+    } // a scene written by hand: trust it
   }
 
   if (!jobs.length) {
@@ -65,19 +75,31 @@ export async function writePrompts({ book: bookPath = "public/book/book.json", d
     log("Picture scenes: every page is up to date.");
     return { changed: 0, failed: 0 };
   }
-  log(`Picture scenes to ${review ? "check" : "write or check"}: ${jobs.map(j => `${j.p.number} (${j.why})`).join(", ")}`);
-  if (dryRun) { log("Dry run: no model called."); return { changed: 0, failed: 0 }; }
+  log(
+    `Picture scenes to ${review ? "check" : "write or check"}: ${jobs.map((j) => `${j.p.number} (${j.why})`).join(", ")}`,
+  );
+  if (dryRun) {
+    log("Dry run: no model called.");
+    return { changed: 0, failed: 0 };
+  }
 
   const apiKey = process.env.ANTHROPIC_FOUNDRY_API_KEY || process.env.AZURE_IMAGE_API_KEY;
   if (!apiKey) {
-    log("\nNot writing scenes: ANTHROPIC_FOUNDRY_API_KEY (or AZURE_IMAGE_API_KEY) is not set (AZURE_API_KEY is no longer read: rename that line in .env to AZURE_IMAGE_API_KEY).");
+    log(
+      "\nNot writing scenes: ANTHROPIC_FOUNDRY_API_KEY (or AZURE_IMAGE_API_KEY) is not set (AZURE_API_KEY is no longer read: rename that line in .env to AZURE_IMAGE_API_KEY).",
+    );
     log("Put it in a .env file in the project folder (see .env.example), then run: npm run prompts");
     return { changed: 0, failed: 0, skippedReason: "not configured" };
   }
   const rawBaseURL = process.env.ANTHROPIC_FOUNDRY_BASE_URL;
   const baseURL = rawBaseURL && !rawBaseURL.includes("<your-") ? rawBaseURL : undefined;
-  if (!baseURL && (!process.env.ANTHROPIC_FOUNDRY_RESOURCE || process.env.ANTHROPIC_FOUNDRY_RESOURCE.includes("<your-"))) {
-    log("\nNot writing scenes: ANTHROPIC_FOUNDRY_RESOURCE (the Foundry resource name) or ANTHROPIC_FOUNDRY_BASE_URL is not set.");
+  if (
+    !baseURL &&
+    (!process.env.ANTHROPIC_FOUNDRY_RESOURCE || process.env.ANTHROPIC_FOUNDRY_RESOURCE.includes("<your-"))
+  ) {
+    log(
+      "\nNot writing scenes: ANTHROPIC_FOUNDRY_RESOURCE (the Foundry resource name) or ANTHROPIC_FOUNDRY_BASE_URL is not set.",
+    );
     log("Put it in a .env file in the project folder (see .env.example), then run: npm run prompts");
     return { changed: 0, failed: 0, skippedReason: "not configured" };
   }
@@ -86,7 +108,7 @@ export async function writePrompts({ book: bookPath = "public/book/book.json", d
     client: new AnthropicFoundry({
       apiKey,
       ...(baseURL ? { baseURL } : { resource: process.env.ANTHROPIC_FOUNDRY_RESOURCE }),
-      maxRetries: 4,          // the SDK retries 429, 5xx and connection errors with backoff
+      maxRetries: 4, // the SDK retries 429, 5xx and connection errors with backoff
       timeout: 180_000,
     }),
     deployment: process.env.AZURE_CHAT_DEPLOYMENT || "claude-opus-5-5-fast",
@@ -96,21 +118,29 @@ export async function writePrompts({ book: bookPath = "public/book/book.json", d
   log(`Scene writer: ${cfg.deployment}${cfg.fallback ? ` (falls back to ${cfg.fallback})` : ""}, key from ${keyFrom}`);
 
   // Files already in use, so new names never collide.
-  const taken = new Set(book.pages.flatMap(p => [p.image?.file, p.coloring?.file]).filter(Boolean));
+  const taken = new Set(book.pages.flatMap((p) => [p.image?.file, p.coloring?.file]).filter(Boolean));
   const castIds = Object.keys(book.cast ?? {});
-  let changed = 0, failed = 0;
+  let changed = 0,
+    failed = 0;
   const newScenes = [];
 
   for (const job of jobs) {
     const { p } = job;
-    process.stdout.write(`  page ${String(p.number).padStart(2)}  ${job.mode === "check" ? "checking" : "writing "} ... `);
+    process.stdout.write(
+      `  page ${String(p.number).padStart(2)}  ${job.mode === "check" ? "checking" : "writing "} ... `,
+    );
     let answer;
     try {
       answer = await askModel(cfg, book, p, job.mode, castIds);
     } catch (e) {
       failed++;
       log(`FAILED: ${e.message}`);
-      if (e.fatal) { log("Stopping: check the key (it must belong to the Foundry resource), ANTHROPIC_FOUNDRY_RESOURCE and AZURE_CHAT_DEPLOYMENT."); break; }
+      if (e.fatal) {
+        log(
+          "Stopping: check the key (it must belong to the Foundry resource), ANTHROPIC_FOUNDRY_RESOURCE and AZURE_CHAT_DEPLOYMENT.",
+        );
+        break;
+      }
       continue;
     }
 
@@ -122,16 +152,19 @@ export async function writePrompts({ book: bookPath = "public/book/book.json", d
       continue;
     }
     const hadPicture = Boolean(p.image?.prompt?.trim());
-    const tag = `${hash}-${Date.now()}`;   // one tag, so the picture and coloring page share a name
+    const tag = `${hash}-${Date.now()}`; // one tag, so the picture and coloring page share a name
     p.title = answer.title;
     p.image = {
-      file: hadPicture ? freshFileName("images", p.number, tag, "jpg", taken, publicDir) : p.image?.file || freshFileName("images", p.number, tag, "jpg", taken, publicDir),
+      file: hadPicture
+        ? freshFileName("images", p.number, tag, "jpg", taken, publicDir)
+        : p.image?.file || freshFileName("images", p.number, tag, "jpg", taken, publicDir),
       alt: answer.alt,
       cast: answer.cast,
       prompt: answer.prompt,
       forText: hash,
     };
-    if (hadPicture || !p.coloring?.file) p.coloring = { file: freshFileName("coloring", p.number, tag, "png", taken, publicDir) };
+    if (hadPicture || !p.coloring?.file)
+      p.coloring = { file: freshFileName("coloring", p.number, tag, "png", taken, publicDir) };
     changed++;
     newScenes.push(p.number);
     log(`${job.mode === "check" ? "did not fit, " : ""}new scene "${answer.title}"`);
@@ -153,10 +186,20 @@ async function askModel(cfg, book, page, mode, castIds) {
   const { system, messages } = buildMessages(book, page, mode, castIds);
   let problems = null;
   for (let attempt = 1; attempt <= 2; attempt++) {
-    if (problems) messages.push({ role: "user", content: `Your answer had these problems: ${problems.join("; ")}. Answer again, fixing them.` });
+    if (problems)
+      messages.push({
+        role: "user",
+        content: `Your answer had these problems: ${problems.join("; ")}. Answer again, fixing them.`,
+      });
     const raw = await chat(cfg, system, messages, castIds);
     let ans;
-    try { ans = JSON.parse(raw); } catch { problems = ["the answer was not valid JSON"]; messages.push({ role: "assistant", content: raw }); continue; }
+    try {
+      ans = JSON.parse(raw);
+    } catch {
+      problems = ["the answer was not valid JSON"];
+      messages.push({ role: "assistant", content: raw });
+      continue;
+    }
     ans = normalize(ans, castIds);
     problems = check(ans, mode);
     if (!problems.length) return ans;
@@ -170,7 +213,7 @@ function normalize(a, castIds) {
     fits: a.fits === true,
     title: String(a.title ?? "").trim(),
     alt: String(a.alt ?? "").trim(),
-    cast: [...new Set((Array.isArray(a.cast) ? a.cast : []).filter(id => castIds.includes(id)))],
+    cast: [...new Set((Array.isArray(a.cast) ? a.cast : []).filter((id) => castIds.includes(id)))],
     prompt: String(a.prompt ?? "").trim(),
     reason: String(a.reason ?? "").trim(),
   };
@@ -183,21 +226,27 @@ function check(a, mode) {
   if (!a.alt || a.alt.length > 200) out.push("alt must be one short sentence");
   if (a.prompt.length < 150) out.push("the scene is too short; describe it in 60 to 140 words");
   if (a.prompt.length > 1600) out.push("the scene is too long; use at most 140 words");
-  const risky = RISKY_WORDS.filter(r => r.test(a.prompt) || r.test(a.alt)).map(r => r.source.replace(/\\b/g, ""));
+  const risky = RISKY_WORDS.filter((r) => r.test(a.prompt) || r.test(a.alt)).map((r) => r.source.replace(/\\b/g, ""));
   if (risky.length) out.push(`do not use the words: ${risky.join(", ")}`);
   if (/\b(STYLE:|watercolor)\b/i.test(a.prompt)) out.push("do not describe the art style; it is added automatically");
   return out;
 }
 
 function buildMessages(book, page, mode, castIds) {
-  const rules = (book.promptRules ?? []).map(r => `- ${r}`).join("\n");
-  const cast = castIds.map(id => `- ${id}: ${book.cast[id]}`).join("\n");
-  const pages = book.pages.filter(p => p.number !== 0);
-  const storyText = pages.map(p => `[Page ${p.number}] ${[...(p.text ?? []), ...(p.questions ?? [])].join(" ")}`).join("\n");
-  const near = pages.filter(p => p.number !== page.number && Math.abs(p.number - page.number) <= 2 && p.image?.prompt)
-    .map(p => `[Page ${p.number}] ${p.title}: ${p.image.prompt}`).join("\n") || "(none yet)";
+  const rules = (book.promptRules ?? []).map((r) => `- ${r}`).join("\n");
+  const cast = castIds.map((id) => `- ${id}: ${book.cast[id]}`).join("\n");
+  const pages = book.pages.filter((p) => p.number !== 0);
+  const storyText = pages
+    .map((p) => `[Page ${p.number}] ${[...(p.text ?? []), ...(p.questions ?? [])].join(" ")}`)
+    .join("\n");
+  const near =
+    pages
+      .filter((p) => p.number !== page.number && Math.abs(p.number - page.number) <= 2 && p.image?.prompt)
+      .map((p) => `[Page ${p.number}] ${p.title}: ${p.image.prompt}`)
+      .join("\n") || "(none yet)";
 
-  const system = `You write picture scenes for "${book.title}", an illustrated children's book. ` +
+  const system =
+    `You write picture scenes for "${book.title}", an illustrated children's book. ` +
     `Each page has one watercolor picture. You describe what the picture shows; the art style and the full descriptions ` +
     `of recurring characters and places are added to your scene automatically, so do not repeat them.\n\n` +
     `RULES\n${rules}\n\nRECURRING CHARACTERS AND PLACES (cast ids you may use)\n${cast}\n\n` +
@@ -211,12 +260,14 @@ function buildMessages(book, page, mode, castIds) {
     `- reason: one short sentence explaining your choice\n` +
     (mode === "check" ? `If fits is true, copy the current title, alt, cast and scene unchanged.` : "");
 
-  const current = mode === "check"
-    ? `\n\nCURRENT SCENE FOR THIS PAGE\ntitle: ${page.title}\nalt: ${page.image?.alt ?? ""}\ncast: ${(page.image?.cast ?? []).join(", ")}\nscene: ${page.image?.prompt ?? ""}\n\n` +
-      `Does the current scene still show what this page's words are about? Small wording changes usually do not matter.`
-    : "";
+  const current =
+    mode === "check"
+      ? `\n\nCURRENT SCENE FOR THIS PAGE\ntitle: ${page.title}\nalt: ${page.image?.alt ?? ""}\ncast: ${(page.image?.cast ?? []).join(", ")}\nscene: ${page.image?.prompt ?? ""}\n\n` +
+        `Does the current scene still show what this page's words are about? Small wording changes usually do not matter.`
+      : "";
 
-  const user = `THE WHOLE STORY (for context)\n${storyText}\n\nSCENES ON NEARBY PAGES (avoid repeating their composition)\n${near}\n\n` +
+  const user =
+    `THE WHOLE STORY (for context)\n${storyText}\n\nSCENES ON NEARBY PAGES (avoid repeating their composition)\n${near}\n\n` +
     `THIS PAGE: page ${page.number}\n${[...(page.text ?? []), ...(page.questions ?? [])].join("\n")}${current}\n\n` +
     (mode === "check" ? "Check the scene." : "Write the scene for this page.");
   return { system, messages: [{ role: "user", content: user }] };
@@ -225,22 +276,27 @@ function buildMessages(book, page, mode, castIds) {
 /** One Messages API call to the Claude deployment; returns the JSON text of the answer. */
 async function chat(cfg, system, messages, castIds) {
   const schema = {
-    type: "object", additionalProperties: false,
+    type: "object",
+    additionalProperties: false,
     required: ["fits", "title", "alt", "cast", "prompt", "reason"],
     properties: {
-      fits: { type: "boolean" }, title: { type: "string" }, alt: { type: "string" },
+      fits: { type: "boolean" },
+      title: { type: "string" },
+      alt: { type: "string" },
       cast: { type: "array", items: castIds.length ? { type: "string", enum: castIds } : { type: "string" } },
-      prompt: { type: "string" }, reason: { type: "string" },
+      prompt: { type: "string" },
+      reason: { type: "string" },
     },
   };
-  const send = model => cfg.client.messages.create({
-    model,                               // the Foundry deployment name; a "-fast" deployment is fast mode (no speed field)
-    max_tokens: 16000,
-    system,
-    messages,
-    // Claude Opus 5.5 always thinks; effort sets how much. Structured outputs guarantee the JSON shape.
-    output_config: { effort: "medium", format: { type: "json_schema", schema } },
-  });
+  const send = (model) =>
+    cfg.client.messages.create({
+      model, // the Foundry deployment name; a "-fast" deployment is fast mode (no speed field)
+      max_tokens: 16000,
+      system,
+      messages,
+      // Claude Opus 5.5 always thinks; effort sets how much. Structured outputs guarantee the JSON shape.
+      output_config: { effort: "medium", format: { type: "json_schema", schema } },
+    });
 
   let res;
   try {
@@ -251,10 +307,15 @@ async function chat(cfg, system, messages, castIds) {
     else apiError(e);
   }
   if (res.stop_reason === "refusal") {
-    throw new Error(`the model declined this page (${res.stop_details?.category ?? "no category"}); edit the page or set AZURE_CHAT_FALLBACK_DEPLOYMENT`);
+    throw new Error(
+      `the model declined this page (${res.stop_details?.category ?? "no category"}); edit the page or set AZURE_CHAT_FALLBACK_DEPLOYMENT`,
+    );
   }
   if (res.stop_reason === "max_tokens") throw new Error("the answer was cut off (max_tokens)");
-  const text = res.content.filter(b => b.type === "text").map(b => b.text).join("");
+  const text = res.content
+    .filter((b) => b.type === "text")
+    .map((b) => b.text)
+    .join("");
   if (!text) throw new Error(`empty answer (stop_reason: ${res.stop_reason})`);
   return text;
 }
@@ -264,9 +325,10 @@ function apiError(e) {
   if (e instanceof AnthropicFoundry.APIConnectionError) throw new Error(`could not reach Foundry (${e.message})`);
   if (e instanceof AnthropicFoundry.APIError) {
     const err = new Error(`HTTP ${e.status}: ${e.message}`);
-    err.fatal = e instanceof AnthropicFoundry.AuthenticationError
-      || e instanceof AnthropicFoundry.PermissionDeniedError
-      || e instanceof AnthropicFoundry.NotFoundError;
+    err.fatal =
+      e instanceof AnthropicFoundry.AuthenticationError ||
+      e instanceof AnthropicFoundry.PermissionDeniedError ||
+      e instanceof AnthropicFoundry.NotFoundError;
     throw err;
   }
   throw e;
@@ -281,11 +343,24 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     if (a === "--dry-run") opts.dryRun = true;
     else if (a === "--review") opts.review = true;
     else if (a === "--book") opts.book = args[++i];
-    else if (a === "--pages") opts.pages = String(args[++i] ?? "").split(",").map(Number).filter(Number.isFinite);
+    else if (a === "--pages")
+      opts.pages = String(args[++i] ?? "")
+        .split(",")
+        .map(Number)
+        .filter(Number.isFinite);
     else if (a === "-h" || a === "--help") {
       console.log(headerComment(readFileSync(fileURLToPath(import.meta.url), "utf8")));
       process.exit(0);
-    } else { console.error(`Unknown option ${a}. Try --help.`); process.exit(2); }
+    } else {
+      console.error(`Unknown option ${a}. Try --help.`);
+      process.exit(2);
+    }
   }
-  writePrompts(opts).then(r => process.exit(r.failed ? 1 : 0), e => { console.error(e.message); process.exit(1); });
+  writePrompts(opts).then(
+    (r) => process.exit(r.failed ? 1 : 0),
+    (e) => {
+      console.error(e.message);
+      process.exit(1);
+    },
+  );
 }

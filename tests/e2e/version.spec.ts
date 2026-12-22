@@ -36,20 +36,24 @@ test("a book saved offline for an older version is saved again for the new one",
 
   await page.goto("/");
   await expect(page.locator("#page-indicator")).toHaveText("Cover");
-  await expect.poll(() => page.evaluate(() => localStorage.getItem("maccabees.offlineSaved")), { timeout: 30_000 }).toBe(version);
+  await expect
+    .poll(() => page.evaluate(() => localStorage.getItem("maccabees.offlineSaved")), { timeout: 30_000 })
+    .toBe(version);
 
   const cached = await page.evaluate(async (name: string) => {
     const cache = await caches.open(name);
-    return (await cache.keys()).map(r => new URL(r.url).pathname);
+    return (await cache.keys()).map((r) => new URL(r.url).pathname);
   }, `maccabees-content-${version}`);
   expect(cached).toContain("/book/book.json");
-  const first = book.pages.find(p => p.number === 1);
+  const first = book.pages.find((p) => p.number === 1);
   expect(first).toBeDefined();
   expect(cached).toContain("/" + first!.image.file);
   if (first!.coloring) expect(cached).toContain("/" + first!.coloring.file);
 
   await page.locator("#btn-toc").click();
-  await expect(page.locator("#offline-status")).toHaveText(`The saved book was updated to version ${version}. You can read it without internet.`);
+  await expect(page.locator("#offline-status")).toHaveText(
+    `The saved book was updated to version ${version}. You can read it without internet.`,
+  );
 });
 
 test("a device that never saved the book offline downloads nothing extra", async ({ page }) => {

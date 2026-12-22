@@ -9,7 +9,7 @@ const book = JSON.parse(readFileSync(join(__dirname, "../../public/book/book.jso
 
 describe("book.json", () => {
   it("has a cover and story pages numbered in order without gaps", () => {
-    expect(book.pages.map(p => p.number)).toEqual(book.pages.map((_, i) => i));
+    expect(book.pages.map((p) => p.number)).toEqual(book.pages.map((_, i) => i));
   });
 
   it("gives every page a picture and every story page some text or questions", () => {
@@ -21,7 +21,8 @@ describe("book.json", () => {
 
   it("turns every reference in the book into a link", () => {
     for (const p of book.pages) {
-      for (const ref of p.references ?? []) expect(referenceUrl(ref, book.links), `page ${p.number}: ${ref}`).not.toBeNull();
+      for (const ref of p.references ?? [])
+        expect(referenceUrl(ref, book.links), `page ${p.number}: ${ref}`).not.toBeNull();
     }
   });
 });
@@ -37,7 +38,9 @@ describe("referenceUrl", () => {
   it("links Bible verses to the chosen version", () => {
     expect(referenceUrl("John 10:22-23")).toBe("https://www.bible.com/bible/314/JHN.10.22-23.TLV");
     expect(referenceUrl("Psalm 122")).toBe("https://www.bible.com/bible/314/PSA.122.TLV");
-    expect(referenceUrl("Daniel 8:9", { bible: { id: 1, abbr: "KJV" } })).toBe("https://www.bible.com/bible/1/DAN.8.9.KJV");
+    expect(referenceUrl("Daniel 8:9", { bible: { id: 1, abbr: "KJV" } })).toBe(
+      "https://www.bible.com/bible/1/DAN.8.9.KJV",
+    );
   });
 
   it("links Maccabees to a version with the Apocrypha, en dash ranges included", () => {

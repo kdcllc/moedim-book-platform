@@ -1,18 +1,25 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { CROP_DECODE_MAX_SIDE, JPEG_QUALITY, PhotoPrepError, cropPhoto, decodePhoto, fitSize } from "../../src/create/image-prep";
 import {
-  GOOD_CROP_SIDE,
-  MIN_CROP_SIDE,
+  type CropRect,
   clampRect,
   cropStatus,
   defaultRect,
   dragHandle,
   fromDisplay,
+  GOOD_CROP_SIDE,
   keyStep,
+  MIN_CROP_SIDE,
   rectFromDrag,
   toDisplay,
-  type CropRect,
 } from "../../src/create/crop";
+import {
+  CROP_DECODE_MAX_SIDE,
+  cropPhoto,
+  decodePhoto,
+  fitSize,
+  JPEG_QUALITY,
+  PhotoPrepError,
+} from "../../src/create/image-prep";
 
 const W = 1000;
 const H = 800;
@@ -20,9 +27,24 @@ const R: CropRect = { x: 300, y: 200, width: 400, height: 300 };
 
 describe("clampRect", () => {
   it("rounds, keeps inside the image, min 1 px", () => {
-    expect(clampRect({ x: 10.4, y: 9.6, width: 20.5, height: 0 }, W, H)).toEqual({ x: 10, y: 10, width: 21, height: 1 });
-    expect(clampRect({ x: -50, y: -5, width: 100, height: 100 }, W, H)).toEqual({ x: 0, y: 0, width: 100, height: 100 });
-    expect(clampRect({ x: 950, y: 790, width: 100, height: 100 }, W, H)).toEqual({ x: 900, y: 700, width: 100, height: 100 });
+    expect(clampRect({ x: 10.4, y: 9.6, width: 20.5, height: 0 }, W, H)).toEqual({
+      x: 10,
+      y: 10,
+      width: 21,
+      height: 1,
+    });
+    expect(clampRect({ x: -50, y: -5, width: 100, height: 100 }, W, H)).toEqual({
+      x: 0,
+      y: 0,
+      width: 100,
+      height: 100,
+    });
+    expect(clampRect({ x: 950, y: 790, width: 100, height: 100 }, W, H)).toEqual({
+      x: 900,
+      y: 700,
+      width: 100,
+      height: 100,
+    });
     expect(clampRect({ x: 0, y: 0, width: 5000, height: 5000 }, W, H)).toEqual({ x: 0, y: 0, width: W, height: H });
   });
 });
@@ -36,11 +58,26 @@ describe("rectFromDrag", () => {
     expect(rectFromDrag({ x: 300, y: 250 }, { x: 400, y: 200 }, W, H)).toEqual(out);
   });
   it("clamps at every edge", () => {
-    expect(rectFromDrag({ x: 500, y: 400 }, { x: -100, y: -100 }, W, H)).toEqual({ x: 0, y: 0, width: 500, height: 400 });
-    expect(rectFromDrag({ x: 500, y: 400 }, { x: 5000, y: 5000 }, W, H)).toEqual({ x: 500, y: 400, width: 500, height: 400 });
+    expect(rectFromDrag({ x: 500, y: 400 }, { x: -100, y: -100 }, W, H)).toEqual({
+      x: 0,
+      y: 0,
+      width: 500,
+      height: 400,
+    });
+    expect(rectFromDrag({ x: 500, y: 400 }, { x: 5000, y: 5000 }, W, H)).toEqual({
+      x: 500,
+      y: 400,
+      width: 500,
+      height: 400,
+    });
   });
   it("a click without movement is 1 px, inside the image", () => {
-    expect(rectFromDrag({ x: 1000, y: 800 }, { x: 1000, y: 800 }, W, H)).toEqual({ x: 999, y: 799, width: 1, height: 1 });
+    expect(rectFromDrag({ x: 1000, y: 800 }, { x: 1000, y: 800 }, W, H)).toEqual({
+      x: 999,
+      y: 799,
+      width: 1,
+      height: 1,
+    });
   });
 });
 
@@ -81,7 +118,12 @@ describe("keyStep", () => {
     expect(keyStep(R, "ArrowUp", true, W, H, "move")).toEqual({ ...R, y: 100 });
   });
   it("at least 1 px on tiny images", () => {
-    expect(keyStep({ x: 1, y: 1, width: 5, height: 5 }, "ArrowRight", false, 20, 20, "move")).toEqual({ x: 2, y: 1, width: 5, height: 5 });
+    expect(keyStep({ x: 1, y: 1, width: 5, height: 5 }, "ArrowRight", false, 20, 20, "move")).toEqual({
+      x: 2,
+      y: 1,
+      width: 5,
+      height: 5,
+    });
   });
   it("resize grows and shrinks the right/bottom edges", () => {
     expect(keyStep(R, "ArrowRight", false, W, H, "resize")).toEqual({ ...R, width: 410 });
@@ -92,7 +134,12 @@ describe("keyStep", () => {
   it("move and resize stop at the image edges; resize keeps 1 px", () => {
     expect(keyStep({ ...R, x: 0 }, "ArrowLeft", true, W, H, "move")).toEqual({ ...R, x: 0 });
     expect(keyStep({ ...R, x: 600 }, "ArrowRight", true, W, H, "resize")).toEqual({ ...R, x: 600, width: 400 });
-    expect(keyStep({ x: 0, y: 0, width: 5, height: 5 }, "ArrowLeft", true, W, H, "resize")).toEqual({ x: 0, y: 0, width: 1, height: 5 });
+    expect(keyStep({ x: 0, y: 0, width: 5, height: 5 }, "ArrowLeft", true, W, H, "resize")).toEqual({
+      x: 0,
+      y: 0,
+      width: 1,
+      height: 5,
+    });
   });
   it("other keys give null", () => {
     expect(keyStep(R, "a", false, W, H, "move")).toBeNull();
@@ -115,7 +162,10 @@ describe("cropStatus", () => {
   it("thresholds at 255/256/511/512", () => {
     expect(MIN_CROP_SIDE).toBe(256);
     expect(GOOD_CROP_SIDE).toBe(512);
-    expect(cropStatus(sq(255))).toEqual({ canSave: false, warning: "Too small: draw a bigger box around the head and shoulders." });
+    expect(cropStatus(sq(255))).toEqual({
+      canSave: false,
+      warning: "Too small: draw a bigger box around the head and shoulders.",
+    });
     expect(cropStatus(sq(256))).toMatchObject({ canSave: true });
     expect(cropStatus(sq(256)).warning).toMatch(/^Small: the face may not be recognised/);
     expect(cropStatus(sq(511)).warning).toMatch(/^Small:/);
@@ -193,7 +243,9 @@ describe("cropPhoto (stubbed canvas)", () => {
 
   it("a null blob is a PhotoPrepError", async () => {
     stub(null);
-    await expect(cropPhoto({} as CanvasImageSource, { x: 0, y: 0, width: 300, height: 300 })).rejects.toBeInstanceOf(PhotoPrepError);
+    await expect(cropPhoto({} as CanvasImageSource, { x: 0, y: 0, width: 300, height: 300 })).rejects.toBeInstanceOf(
+      PhotoPrepError,
+    );
   });
 });
 

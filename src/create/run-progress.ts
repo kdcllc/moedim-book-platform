@@ -53,7 +53,12 @@ export interface ProgressInfo {
 
 /** Typical time of one item per pipeline step in ms, used when the run has no average yet. */
 export const TYPICAL_ITEM_MS: Readonly<Record<string, number>> = {
-  photos: 15000, descriptions: 30000, sheets: 60000, scenes: 20000, pages: 90000, coloring: 45000,
+  photos: 15000,
+  descriptions: 30000,
+  sheets: 60000,
+  scenes: 20000,
+  pages: 90000,
+  coloring: 45000,
 };
 
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
@@ -64,7 +69,10 @@ function clamp(done: number, total: number): number {
 
 /** Pictures of the book drawn so far out of the pages this run draws; null when the total is unknown. */
 function pictureCounts(order: OrderView): { done: number; total: number } | null {
-  const redo = order.run.until === "book" && order.run.redoPages && order.run.redoPages.length ? new Set(order.run.redoPages) : null;
+  const redo =
+    order.run.until === "book" && order.run.redoPages && order.run.redoPages.length
+      ? new Set(order.run.redoPages)
+      : null;
   if (redo) {
     const start = order.run.startedAt ? Date.parse(order.run.startedAt) : NaN;
     const done = (order.pages ?? []).filter((p) => {
@@ -85,13 +93,20 @@ function nowLineOf(cur: RunCurrent): string {
   const at = `(${cur.index} of ${cur.total})`;
   const l = cur.label;
   switch (cur.step) {
-    case "photos": return `Now: Checking ${l}'s photos ${at}`;
-    case "descriptions": return `Now: Describing ${l} ${at}`;
-    case "sheets": return `Now: Drawing ${l} ${at}`;
-    case "scenes": return `Now: Writing the scene for ${lowerFirst(l)} ${at}`;
-    case "pages": return `Now: Drawing ${lowerFirst(l)} ${at}`;
-    case "coloring": return `Now: Making the coloring page for ${lowerFirst(l)} ${at}`;
-    default: return `Now: Working on ${lowerFirst(l)} ${at}`;
+    case "photos":
+      return `Now: Checking ${l}'s photos ${at}`;
+    case "descriptions":
+      return `Now: Describing ${l} ${at}`;
+    case "sheets":
+      return `Now: Drawing ${l} ${at}`;
+    case "scenes":
+      return `Now: Writing the scene for ${lowerFirst(l)} ${at}`;
+    case "pages":
+      return `Now: Drawing ${lowerFirst(l)} ${at}`;
+    case "coloring":
+      return `Now: Making the coloring page for ${lowerFirst(l)} ${at}`;
+    default:
+      return `Now: Working on ${lowerFirst(l)} ${at}`;
   }
 }
 
@@ -145,7 +160,10 @@ export function runProgress(order: OrderView, stage: ProgressStage, now: number 
     const isDescribe = stage === "describe";
     const key = isDescribe ? "descriptions" : "sheets";
     const total = people.length;
-    const have = clamp(people.filter((p) => (isDescribe ? order.descriptions?.[p.id] : order.sheets?.[p.id])).length, total);
+    const have = clamp(
+      people.filter((p) => (isDescribe ? order.descriptions?.[p.id] : order.sheets?.[p.id])).length,
+      total,
+    );
     const done = smooth(have, total, [key]);
     const whole = Math.floor(done);
     const noun = isDescribe ? plural(total, "person", "people") : plural(total, "character", "characters");
@@ -168,7 +186,10 @@ export function runProgress(order: OrderView, stage: ProgressStage, now: number 
     const done = smooth(pics.done, pics.total, redo ? ["pages", "coloring"] : ["pages"]);
     const whole = Math.floor(done);
     return {
-      done, total: pics.total, stageLabel, nowLine,
+      done,
+      total: pics.total,
+      stageLabel,
+      nowLine,
       label: `${whole} of ${pics.total} ${plural(pics.total, "picture", "pictures")} drawn${redo ? " again" : ""}`,
       etaText: cur ? eta((pics.total - done) * itemMs) : null,
     };

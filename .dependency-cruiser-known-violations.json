@@ -1,0 +1,72 @@
+[
+  {
+    "type": "dependency",
+    "from": "api/src/core/admin.ts",
+    "to": "api/src/auth/routes.ts",
+    "unresolvedTo": "../auth/routes.js",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "core-not-to-adapters"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "api/src/core/auth.ts",
+    "to": "api/src/auth/sessions.ts",
+    "unresolvedTo": "../auth/sessions.js",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "core-not-to-adapters"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "api/src/core/handler.ts",
+    "to": "api/src/auth/routes.ts",
+    "unresolvedTo": "../auth/routes.js",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "core-not-to-adapters"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "api/src/core/handler.ts",
+    "to": "api/src/email/support.ts",
+    "unresolvedTo": "../email/support.js",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "core-not-to-adapters"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "api/src/core/support.ts",
+    "to": "api/src/email/support.ts",
+    "unresolvedTo": "../email/support.js",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "core-not-to-adapters"
+    }
+  }
+]
