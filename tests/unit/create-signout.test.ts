@@ -32,7 +32,9 @@ describe("loadAccount", () => {
       async () => json({ email: "" }),
       async () => json({ email: 42 }),
       async () => json(null),
-      async () => { throw new TypeError("offline"); },
+      async () => {
+        throw new TypeError("offline");
+      },
     ];
     for (const c of cases) expect(await loadAccount(c as unknown as typeof fetch)).toBeNull();
   });
@@ -60,11 +62,16 @@ describe("signOut", () => {
 
   it("resolves when the call fails or the network is down", async () => {
     await expect(signOut((async () => json({ error: "x" }, 500)) as unknown as typeof fetch)).resolves.toBeUndefined();
-    await expect(signOut((async () => { throw new TypeError("offline"); }) as unknown as typeof fetch)).resolves.toBeUndefined();
+    await expect(
+      signOut((async () => {
+        throw new TypeError("offline");
+      }) as unknown as typeof fetch),
+    ).resolves.toBeUndefined();
   });
 
   it("the /.auth pieces are gone", () => {
-    for (const name of ["SIGN_OUT_HREF", "accountName", "providerSignOutUrl"]) expect(name in account, name).toBe(false);
+    for (const name of ["SIGN_OUT_HREF", "accountName", "providerSignOutUrl"])
+      expect(name in account, name).toBe(false);
   });
 });
 

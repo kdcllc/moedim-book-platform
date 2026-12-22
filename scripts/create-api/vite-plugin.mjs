@@ -21,7 +21,7 @@ export function createApiPlugin() {
       const repo = resolve(here, "..", "..");
       const fake = process.env.FAMILY_UX_FAKE === "1";
       const root = fake && process.env.FAMILY_UX_ROOT ? resolve(process.env.FAMILY_UX_ROOT) : repo;
-      const load = specifier => import(new URL(specifier, import.meta.url).href);
+      const load = (specifier) => import(new URL(specifier, import.meta.url).href);
 
       const ready = (async () => {
         const server_ = await load("./server.mjs");
@@ -30,15 +30,20 @@ export function createApiPlugin() {
           : (await load("./runner.mjs")).createProcessRunner({ repoRoot: repo });
         return { api: server_.createApiHandler({ repoRoot: root, runner }), lib: server_ };
       })();
-      ready.catch(() => { /* reported on the first request */ });
+      ready.catch(() => {
+        /* reported on the first request */
+      });
 
       server.middlewares.use(async (req, res, next) => {
         const url = req.url ?? "";
         const isApi = url.startsWith("/api/");
-        const isOrder = fake && Boolean(process.env.FAMILY_UX_ROOT) && req.method === "GET" && url.startsWith("/orders/");
+        const isOrder =
+          fake && Boolean(process.env.FAMILY_UX_ROOT) && req.method === "GET" && url.startsWith("/orders/");
         if (!isApi && !isOrder) return next();
         let loaded;
-        try { loaded = await ready; } catch (e) {
+        try {
+          loaded = await ready;
+        } catch (e) {
           res.statusCode = 500;
           res.setHeader("Content-Type", "application/json");
           res.end(JSON.stringify({ error: `the wizard API could not start: ${e?.message ?? e}` }));
@@ -49,11 +54,21 @@ export function createApiPlugin() {
         const { isLocalRequest, serveFile, imageType, inside } = loaded.lib;
         const parts = new URL(url, "http://localhost").pathname.split("/").slice(2).map(decodeURIComponent);
         const [id, ...rest] = parts;
-        const ok = id && ORDER_ID.test(id) && rest.length >= 1 && rest.length <= 2 && rest.every(p => FILE_NAME.test(p) && !p.includes(".."));
+        const ok =
+          id &&
+          ORDER_ID.test(id) &&
+          rest.length >= 1 &&
+          rest.length <= 2 &&
+          rest.every((p) => FILE_NAME.test(p) && !p.includes(".."));
         if (!ok || !isLocalRequest(req)) return next();
         const base = join(root, "public", "orders", id);
         const file = resolve(base, ...rest);
-        const type = rest.length === 1 && rest[0] === "book.json" ? "application/json" : rest.length === 2 && ["images", "coloring"].includes(rest[0]) ? imageType(rest[1]) : null;
+        const type =
+          rest.length === 1 && rest[0] === "book.json"
+            ? "application/json"
+            : rest.length === 2 && ["images", "coloring"].includes(rest[0])
+              ? imageType(rest[1])
+              : null;
         if (!type || !inside(base, file) || !serveFile(res, file, type)) return next();
       });
     },

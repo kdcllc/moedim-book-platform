@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+
 // Family book: makes one family's order book. Reads <folder>/family.json and <folder>/photos/<id>/,
 // runs steps A-G (check photos, describe people, draw character sheets, plan members, write scenes,
 // draw pages with a quality check, draw coloring pages), then the reader copies (step H, no AI cost),
@@ -39,23 +40,41 @@
 // npm run book-pdf -- --order <orderId>. Settings (keys, deployments) are read by scripts/family/lib.mjs
 // (.env or environment); keys are never printed.
 
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { headerComment } from "../book-utils.mjs";
-import {
-  SpendCapError, configKeys, createClaude, createLedger, createPacer, estimateClaudeCost, estimateImageCost,
-  expectsLampstand, loadConfig, readJson, redactKeys, writeJson,
-  missingClaudeSetting, missingImageSetting,
-} from "./lib.mjs";
-import { checkPhotos, describePeople, makeSheets } from "./book-people.mjs";
 import { drawColoring, drawPages, planMembers, writeScenes } from "./book-pages.mjs";
-import * as realReaderCopies from "./reader-copies.mjs";
-import { clearProgress, writeProgress } from "./progress-file.mjs";
+import { checkPhotos, describePeople, makeSheets } from "./book-people.mjs";
 import {
-  buildOrderBook, defaultOrderId, makePersonalization, orderFileUrl, orderPaths, pageBudgets, personalizedPages, readFamilyFolder,
+  configKeys,
+  createClaude,
+  createLedger,
+  createPacer,
+  estimateClaudeCost,
+  estimateImageCost,
+  expectsLampstand,
+  loadConfig,
+  missingClaudeSetting,
+  missingImageSetting,
+  readJson,
+  redactKeys,
+  SpendCapError,
+  writeJson,
+} from "./lib.mjs";
+import {
+  buildOrderBook,
+  defaultOrderId,
+  makePersonalization,
+  orderFileUrl,
+  orderPaths,
+  pageBudgets,
+  personalizedPages,
+  readFamilyFolder,
 } from "./order.mjs";
+import { clearProgress, writeProgress } from "./progress-file.mjs";
+import * as realReaderCopies from "./reader-copies.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(HERE, "..", "..");
@@ -67,7 +86,8 @@ const QUALITIES = ["low", "medium", "high"];
 const DEFAULT_CAP = 20;
 const READER = "http://localhost:5173/";
 
-export const USAGE = "Usage: npm run family-book -- <folder> [--dry-run] [--order-id <id>] [--cap <usd>] [--stop-after descriptions|sheets] [--redo <steps>] [--quality low|medium|high]";
+export const USAGE =
+  "Usage: npm run family-book -- <folder> [--dry-run] [--order-id <id>] [--cap <usd>] [--stop-after descriptions|sheets] [--redo <steps>] [--quality low|medium|high]";
 
 class UsageError extends Error {}
 
@@ -87,16 +107,23 @@ export function parseRedo(text, people = null) {
   const out = {};
   if (text === undefined || text === null || text === "") return out;
   let current = null;
-  for (const raw of String(text).split(",").map(s => s.trim()).filter(Boolean)) {
+  for (const raw of String(text)
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean)) {
     const m = raw.match(/^([a-z]+)(?:=(.+))?$/);
     if (m && REDO_STEPS.includes(m[1])) {
       current = m[1];
       if (m[2] === undefined) out[current] = true;
-      else { out[current] = new Set([m[2]]); }
+      else {
+        out[current] = new Set([m[2]]);
+      }
     } else if (current && out[current] instanceof Set) {
       out[current].add(raw);
     } else {
-      throw new UsageError(`--redo: unknown step "${raw}" (use ${REDO_STEPS.join(", ")}; for example pages=4,14 or sheets=ava)`);
+      throw new UsageError(
+        `--redo: unknown step "${raw}" (use ${REDO_STEPS.join(", ")}; for example pages=4,14 or sheets=ava)`,
+      );
     }
   }
   for (const [step, v] of Object.entries(out)) {
@@ -106,7 +133,9 @@ export function parseRedo(text, people = null) {
       for (const x of v) if (!/^\d+$/.test(x)) throw new UsageError(`--redo ${step}=...: "${x}" is not a page number`);
       out[step] = new Set([...v].map(Number));
     } else if (people) {
-      for (const x of v) if (!people.includes(x)) throw new UsageError(`--redo ${step}=...: "${x}" is not a person id (${people.join(", ")})`);
+      for (const x of v)
+        if (!people.includes(x))
+          throw new UsageError(`--redo ${step}=...: "${x}" is not a person id (${people.join(", ")})`);
     }
   }
   return out;
@@ -114,10 +143,14 @@ export function parseRedo(text, people = null) {
 
 function checkOptions(options, env) {
   if (!options.folder) throw new UsageError("a folder is required");
-  if (options.orderId !== undefined) orderPaths("", options.orderId);   // throws with the reason
-  if (options.stopAfter !== undefined && !STOPS.includes(options.stopAfter)) throw new UsageError(`--stop-after: "${options.stopAfter}" is not descriptions or sheets`);
-  if (options.quality !== undefined && !QUALITIES.includes(options.quality)) throw new UsageError("--quality is low, medium or high");
-  const rawCap = options.cap ?? (env.FAMILY_ORDER_CAP !== undefined && env.FAMILY_ORDER_CAP !== "" ? env.FAMILY_ORDER_CAP : DEFAULT_CAP);
+  if (options.orderId !== undefined) orderPaths("", options.orderId); // throws with the reason
+  if (options.stopAfter !== undefined && !STOPS.includes(options.stopAfter))
+    throw new UsageError(`--stop-after: "${options.stopAfter}" is not descriptions or sheets`);
+  if (options.quality !== undefined && !QUALITIES.includes(options.quality))
+    throw new UsageError("--quality is low, medium or high");
+  const rawCap =
+    options.cap ??
+    (env.FAMILY_ORDER_CAP !== undefined && env.FAMILY_ORDER_CAP !== "" ? env.FAMILY_ORDER_CAP : DEFAULT_CAP);
   const cap = Number(rawCap);
   if (!Number.isFinite(cap) || cap <= 0) throw new UsageError(`--cap: "${rawCap}" is not a positive number of dollars`);
   return cap;
@@ -137,17 +170,30 @@ export function estimateRun({ family, photos, foundation, quality, model }) {
   const claudeB = people.length * CLAUDE_CALL(5000, 600, model);
   const claudePlan = CLAUDE_CALL(4000, 1000, model);
   const claudeD = pages.length * CLAUDE_CALL(3500, 600, model);
-  const sheets = people.reduce((n, p) => n + estimateImageCost({ quality: "medium", n: 1, inputImages: photos[p.id]?.length ?? 0 }), 0);
-  let pictures = 0, picturesWorst = 0, checks = 0, coloring = 0, lampPages = 0, lampChecks = 0, lampWorstOnly = 0;
+  const sheets = people.reduce(
+    (n, p) => n + estimateImageCost({ quality: "medium", n: 1, inputImages: photos[p.id]?.length ?? 0 }),
+    0,
+  );
+  let pictures = 0,
+    picturesWorst = 0,
+    checks = 0,
+    coloring = 0,
+    lampPages = 0,
+    lampChecks = 0,
+    lampWorstOnly = 0;
   for (const p of pages) {
     const members = Math.min(budgets[p.number] ?? 4, people.length);
     pictures += estimateImageCost({ quality, n: 1, inputImages: members });
-    picturesWorst += estimateImageCost({ quality, n: 1, inputImages: members }) + 2 * estimateImageCost({ quality: "medium", n: 1, inputImages: members });
+    picturesWorst +=
+      estimateImageCost({ quality, n: 1, inputImages: members }) +
+      2 * estimateImageCost({ quality: "medium", n: 1, inputImages: members });
     checks += CLAUDE_CALL(1500 * (1 + members) + 1500, 400, model);
     if (p.coloring) {
       coloring += estimateImageCost({ quality: "medium", n: 1, inputImages: 1 });
-      lampWorstOnly += CLAUDE_CALL(2000, 100, model) * 2 + estimateImageCost({ quality: "medium", n: 1, inputImages: 1 });   // worst case: any picture may show a lampstand
-      if (expectsLampstand(p)) {   // G-check: one Claude call per lampstand page; the worst case adds one redraw and one re-check
+      lampWorstOnly +=
+        CLAUDE_CALL(2000, 100, model) * 2 + estimateImageCost({ quality: "medium", n: 1, inputImages: 1 }); // worst case: any picture may show a lampstand
+      if (expectsLampstand(p)) {
+        // G-check: one Claude call per lampstand page; the worst case adds one redraw and one re-check
         lampPages++;
         lampChecks += CLAUDE_CALL(2000, 100, model);
       }
@@ -155,14 +201,15 @@ export function estimateRun({ family, photos, foundation, quality, model }) {
   }
   const claude = claudeA + claudeB + claudePlan + claudeD + checks + lampChecks;
   const expected = claude + sheets + pictures + coloring;
-  const worst = (claudeA + claudeB + claudePlan + claudeD) * 2 + checks * 3 + sheets * 2 + picturesWorst + coloring + lampWorstOnly;
+  const worst =
+    (claudeA + claudeB + claudePlan + claudeD) * 2 + checks * 3 + sheets * 2 + picturesWorst + coloring + lampWorstOnly;
   const lines = [
     `A  check ${nPhotos} photo(s): ${nPhotos} Claude call(s)`,
     `B  describe ${people.length} person(s): ${people.length} Claude call(s)`,
     `C  ${people.length} character sheet(s): ${people.length} image call(s) (medium)`,
     `D  member plan and ${pages.length} scene(s): ${1 + pages.length} Claude call(s)`,
     `E/F ${pages.length} page picture(s) (${quality}) with a Claude quality check each; up to 2 redraws (medium) per page`,
-    `G  ${pages.filter(p => p.coloring).length} coloring page(s): image calls (medium)`,
+    `G  ${pages.filter((p) => p.coloring).length} coloring page(s): image calls (medium)`,
     `G  ${lampPages} lampstand check(s) of coloring pages: ${lampPages} Claude call(s); a wrong lampstand is drawn once more and checked again`,
     "H  reader copies and print PDF, no AI cost",
   ];
@@ -171,27 +218,31 @@ export function estimateRun({ family, photos, foundation, quality, model }) {
 
 // ---------------------------------------------------------------- state helpers
 
-const exists = file => existsSync(file);
+const exists = (file) => existsSync(file);
 const readOr = (file, empty) => (exists(file) ? readJson(file) : empty);
 
 /** Removes the named entries of a { <key>: entry } map saved at file[mapKey] (or the top level when mapKey is null). */
 function dropEntries(file, mapKey, keys, mutate) {
   if (!exists(file)) return;
   const data = readJson(file);
-  const map = mapKey ? data[mapKey] ?? {} : data;
+  const map = mapKey ? (data[mapKey] ?? {}) : data;
   for (const k of keys) {
     if (!(k in map)) continue;
     const next = mutate ? mutate(map[k]) : undefined;
-    if (next === undefined) delete map[k]; else map[k] = next;
+    if (next === undefined) delete map[k];
+    else map[k] = next;
   }
   writeJson(file, data);
 }
 
-const ids = v => (v === true ? null : [...v]);
+const ids = (v) => (v === true ? null : [...v]);
 
 /** A stable text for a parsed --redo, to tell "the same redo, continued" from a new one. */
 export function redoKey(spec) {
-  return Object.keys(spec).sort().map(k => (spec[k] === true ? k : `${k}=${[...spec[k]].map(String).sort().join("+")}`)).join(",");
+  return Object.keys(spec)
+    .sort()
+    .map((k) => (spec[k] === true ? k : `${k}=${[...spec[k]].map(String).sort().join("+")}`))
+    .join(",");
 }
 
 /** A path the user can paste into a shell: left as it is when it has only safe characters, else single-quoted. */
@@ -211,13 +262,30 @@ export function shellQuote(text) {
 export function createProgressTracker({ workDir, onProgress, err = () => {}, now = Date.now }) {
   let warned = false;
   const steps = {};
-  const guard = fn => {
-    try { fn(); } catch (e) {
-      if (!warned) { warned = true; try { err(`The run's progress cannot be shown: ${e?.message ?? e}`); } catch { /* ignore */ } }
+  const guard = (fn) => {
+    try {
+      fn();
+    } catch (e) {
+      if (!warned) {
+        warned = true;
+        try {
+          err(`The run's progress cannot be shown: ${e?.message ?? e}`);
+        } catch {
+          /* ignore */
+        }
+      }
     }
   };
-  const finish = s => { if (s.startedMs !== null) { s.durations.push(Math.max(0, now() - s.startedMs)); s.startedMs = null; } };
-  const clear = () => { guard(() => clearProgress(workDir)); guard(() => onProgress?.(null)); };
+  const finish = (s) => {
+    if (s.startedMs !== null) {
+      s.durations.push(Math.max(0, now() - s.startedMs));
+      s.startedMs = null;
+    }
+  };
+  const clear = () => {
+    guard(() => clearProgress(workDir));
+    guard(() => onProgress?.(null));
+  };
   return {
     clear,
     plan(step, total) {
@@ -231,7 +299,14 @@ export function createProgressTracker({ workDir, onProgress, err = () => {}, now
       s.total = Math.max(s.total, s.index);
       s.startedMs = now();
       const avgItemMs = s.durations.length ? s.durations.reduce((a, b) => a + b, 0) / s.durations.length : null;
-      const current = { step, index: s.index, total: s.total, label, itemStartedAt: new Date(s.startedMs).toISOString(), avgItemMs };
+      const current = {
+        step,
+        index: s.index,
+        total: s.total,
+        label,
+        itemStartedAt: new Date(s.startedMs).toISOString(),
+        avgItemMs,
+      };
       guard(() => writeProgress(workDir, current));
       guard(() => onProgress?.(current));
     },
@@ -255,7 +330,8 @@ function lazyClaude(cfg) {
 function fixInterimReferences(paths, orderId, migration) {
   const renamed = {};
   for (const [id, reader] of Object.entries(migration?.copies ?? {})) {
-    const group = id.slice(0, id.indexOf("/")), name = id.slice(id.indexOf("/") + 1);
+    const group = id.slice(0, id.indexOf("/")),
+      name = id.slice(id.indexOf("/") + 1);
     const kind = group === "images" ? "image" : "coloring";
     if (reader !== name) renamed[orderFileUrl(orderId, kind, name)] = orderFileUrl(orderId, kind, reader);
   }
@@ -264,7 +340,10 @@ function fixInterimReferences(paths, orderId, migration) {
   let changed = false;
   for (const page of book.pages ?? []) {
     for (const part of [page.image, page.coloring]) {
-      if (part && typeof part.file === "string" && renamed[part.file]) { part.file = renamed[part.file]; changed = true; }
+      if (part && typeof part.file === "string" && renamed[part.file]) {
+        part.file = renamed[part.file];
+        changed = true;
+      }
     }
   }
   if (!changed) return;
@@ -280,21 +359,21 @@ function fixInterimReferences(paths, orderId, migration) {
  * Returns { exitCode, orderId, summary }.
  */
 export async function runFamilyBook(options = {}, deps = {}) {
-  const log = deps.log ?? (m => console.log(m));
-  const err = deps.err ?? (m => console.error(m));
+  const log = deps.log ?? ((m) => console.log(m));
+  const err = deps.err ?? ((m) => console.error(m));
   const env = deps.env ?? process.env;
   const repoRoot = deps.repoRoot ?? REPO_ROOT;
   const now = deps.now ?? Date.now;
   const started = now();
   const config = deps.config ?? loadConfig();
   const secrets = configKeys(config);
-  const safe = e => redactKeys(String(e?.message ?? e), secrets);
+  const safe = (e) => redactKeys(String(e?.message ?? e), secrets);
   const readerCopies = deps.readerCopies ?? realReaderCopies;
-  const buildPdf = deps.buildPdf ?? (async args => (await import("../pdf/book-pdf.mjs")).buildBookPdf(args));   // loaded only when a PDF is built
+  const buildPdf = deps.buildPdf ?? (async (args) => (await import("../pdf/book-pdf.mjs")).buildBookPdf(args)); // loaded only when a PDF is built
 
   let cap, redoSpec;
   try {
-    cap = checkOptions(options, env);   // env is read after loadConfig, which loads .env
+    cap = checkOptions(options, env); // env is read after loadConfig, which loads .env
   } catch (e) {
     err(`${e.message}\n${USAGE}`);
     return { exitCode: 2, orderId: null, summary: "" };
@@ -306,7 +385,12 @@ export async function runFamilyBook(options = {}, deps = {}) {
     for (const p of problems) log(`  PROBLEM: ${p}`);
     return { exitCode: 1, orderId: null, summary: "" };
   }
-  try { redoSpec = parseRedo(options.redo, family.people.map(p => p.id)); } catch (e) {
+  try {
+    redoSpec = parseRedo(
+      options.redo,
+      family.people.map((p) => p.id),
+    );
+  } catch (e) {
     err(`${e.message}\n${USAGE}`);
     return { exitCode: 2, orderId: null, summary: "" };
   }
@@ -314,25 +398,43 @@ export async function runFamilyBook(options = {}, deps = {}) {
   const orderId = options.orderId ?? defaultOrderId(family, new Date(now()));
   const paths = orderPaths(repoRoot, orderId);
   let foundation;
-  try { foundation = readJson(join(repoRoot, "public", "book", "book.json")); } catch (e) {
+  try {
+    foundation = readJson(join(repoRoot, "public", "book", "book.json"));
+  } catch (e) {
     log(`PROBLEM: cannot read the foundation book public/book/book.json (${e.message})`);
     return { exitCode: 1, orderId, summary: "" };
   }
   const quality = options.quality ?? "high";
 
   const keyProblems = [];
-  if (!deps.client && !config.claude.apiKey) keyProblems.push("No Claude key: ANTHROPIC_FOUNDRY_API_KEY (or AZURE_IMAGE_API_KEY) is not set (AZURE_API_KEY is no longer read: rename that line in .env to AZURE_IMAGE_API_KEY; see .env.example).");
-  if (!deps.fetchImpl && !config.image.apiKey) keyProblems.push("No image key: AZURE_IMAGE_API_KEY is not set (AZURE_API_KEY is no longer read: rename that line in .env; see .env.example).");
+  if (!deps.client && !config.claude.apiKey)
+    keyProblems.push(
+      "No Claude key: ANTHROPIC_FOUNDRY_API_KEY (or AZURE_IMAGE_API_KEY) is not set (AZURE_API_KEY is no longer read: rename that line in .env to AZURE_IMAGE_API_KEY; see .env.example).",
+    );
+  if (!deps.fetchImpl && !config.image.apiKey)
+    keyProblems.push(
+      "No image key: AZURE_IMAGE_API_KEY is not set (AZURE_API_KEY is no longer read: rename that line in .env; see .env.example).",
+    );
 
-  if (!deps.client) { const m = missingClaudeSetting(config); if (m) keyProblems.push(m); }
-  if (!deps.fetchImpl) { const m = missingImageSetting(config); if (m) keyProblems.push(m); }
+  if (!deps.client) {
+    const m = missingClaudeSetting(config);
+    if (m) keyProblems.push(m);
+  }
+  if (!deps.fetchImpl) {
+    const m = missingImageSetting(config);
+    if (m) keyProblems.push(m);
+  }
 
   const estimate = estimateRun({ family, photos, foundation, quality, model: config.claude.deployment });
   const printPlan = () => {
-    log(`Order ${orderId}: ${family.people.length} person(s), ${personalizedPages(foundation).length} personalized page(s).`);
+    log(
+      `Order ${orderId}: ${family.people.length} person(s), ${personalizedPages(foundation).length} personalized page(s).`,
+    );
     log("Plan of calls:");
     for (const l of estimate.lines) log(`  ${l}`);
-    log(`Estimated cost from scratch: $${estimate.expected.toFixed(2)} (worst case with redraws $${estimate.worst.toFixed(2)}); cap $${cap} (FAMILY_ORDER_CAP or --cap).`);
+    log(
+      `Estimated cost from scratch: $${estimate.expected.toFixed(2)} (worst case with redraws $${estimate.worst.toFixed(2)}); cap $${cap} (FAMILY_ORDER_CAP or --cap).`,
+    );
   };
 
   if (options.dryRun) {
@@ -349,40 +451,69 @@ export async function runFamilyBook(options = {}, deps = {}) {
   mkdirSync(paths.workDir, { recursive: true });
   const realLedger = createLedger({ dir: paths.workDir, capUsd: cap, capSetting: "FAMILY_ORDER_CAP or --cap" });
   const ledger = keyProblems.length
-    ? { ...realLedger, reserve() { throw new MissingKeyError(keyProblems.join("\n")); } }   // before the real reserve and before any SDK or fetch call
+    ? {
+        ...realLedger,
+        reserve() {
+          throw new MissingKeyError(keyProblems.join("\n"));
+        },
+      } // before the real reserve and before any SDK or fetch call
     : realLedger;
   const spentBefore = realLedger.spent();
   const old = readOr(paths.stateFile, {});
-  const state = { version: 1, orderId, createdAt: old.createdAt ?? new Date(now()).toISOString(), steps: { ...(old.steps ?? {}) }, status: "running", ...(old.redo ? { redo: old.redo } : {}) };
+  const state = {
+    version: 1,
+    orderId,
+    createdAt: old.createdAt ?? new Date(now()).toISOString(),
+    steps: { ...(old.steps ?? {}) },
+    status: "running",
+    ...(old.redo ? { redo: old.redo } : {}),
+  };
   const save = () => writeJson(paths.stateFile, { ...state, updatedAt: new Date(now()).toISOString() });
-  const mark = (step, value = "done") => { state.steps[step] = value; save(); };
+  const mark = (step, value = "done") => {
+    state.steps[step] = value;
+    save();
+  };
   save();
 
   const tracker = createProgressTracker({ workDir: paths.workDir, onProgress: deps.onProgress, err, now });
   const common = {
-    config, client: deps.client ?? lazyClaude(config.claude), fetchImpl: deps.fetchImpl, ledger,
-    pacer: deps.pacer ?? createPacer(config.rpm), sleep: deps.sleep, log, tracker,
+    config,
+    client: deps.client ?? lazyClaude(config.claude),
+    fetchImpl: deps.fetchImpl,
+    ledger,
+    pacer: deps.pacer ?? createPacer(config.rpm),
+    sleep: deps.sleep,
+    log,
+    tracker,
   };
 
   // The exact command that continues this run; the same --redo is kept so a partly done redo is continued, not repeated.
-  const command = extra => ["npm run family-book --", shellQuote(options.folder), `--order-id ${orderId}`,
-    ...(options.redo ? [`--redo ${options.redo}`] : []), ...(options.quality ? [`--quality ${options.quality}`] : []), ...extra].join(" ");
+  const command = (extra) =>
+    [
+      "npm run family-book --",
+      shellQuote(options.folder),
+      `--order-id ${orderId}`,
+      ...(options.redo ? [`--redo ${options.redo}`] : []),
+      ...(options.quality ? [`--quality ${options.quality}`] : []),
+      ...extra,
+    ].join(" ");
   const capArg = options.cap !== undefined ? [`--cap ${options.cap}`] : [];
 
   const finishStop = (after) => {
     state.status = `stopped after ${after}`;
     save();
     const where = after === "descriptions" ? paths.descriptionsFile : paths.sheetsDir;
-    const next = after === "descriptions"
-      ? "Edit the descriptions in that file if anything is wrong, then continue with:"
-      : "Look at the sheets (delete one to have it drawn again), then continue with:";
+    const next =
+      after === "descriptions"
+        ? "Edit the descriptions in that file if anything is wrong, then continue with:"
+        : "Look at the sheets (delete one to have it drawn again), then continue with:";
     const summary = `Stopped after ${after}. Files: ${where}\n${next}\n  ${command(capArg)}`;
     log(summary);
     return { exitCode: 0, orderId, summary };
   };
 
   try {
-    tracker.clear();   // no leftover item of an earlier run
+    tracker.clear(); // no leftover item of an earlier run
     // Full-size pictures of an older order move to the masters folders once (no AI call).
     const migration = await readerCopies.migrateMasters(paths, { log });
     const movedCount = migration?.moved?.length ?? 0;
@@ -390,7 +521,7 @@ export async function runFamilyBook(options = {}, deps = {}) {
 
     // Redo: drop what must be done again (once per redo: a re-run with the same --redo continues it). Step
     // modules reuse everything else. Refusal records (pages, coloring, scenes, a sheet's meta) are kept.
-    const peopleIds = family.people.map(p => p.id);
+    const peopleIds = family.people.map((p) => p.id);
     const forcedSheets = new Set();
     const key = redoKey(redoSpec);
     const resuming = Boolean(key) && state.redo?.key === key;
@@ -402,18 +533,24 @@ export async function runFamilyBook(options = {}, deps = {}) {
       if (redoSpec.descriptions) {
         const who = pick(redoSpec.descriptions, peopleIds);
         dropEntries(paths.descriptionsFile, null, who);
-        who.forEach(id => forcedSheets.add(id));
+        who.forEach((id) => forcedSheets.add(id));
       }
-      if (redoSpec.sheets) pick(redoSpec.sheets, peopleIds).forEach(id => forcedSheets.add(id));
-      for (const id of forcedSheets) rmSync(join(paths.sheetsDir, `${id}.png`), { force: true });   // the meta stays: a refused edit is not re-sent
+      if (redoSpec.sheets) pick(redoSpec.sheets, peopleIds).forEach((id) => forcedSheets.add(id));
+      for (const id of forcedSheets) rmSync(join(paths.sheetsDir, `${id}.png`), { force: true }); // the meta stays: a refused edit is not re-sent
       if (redoSpec.plan) rmSync(join(wd, "plan.json"), { force: true });
       if (redoSpec.plan || redoSpec.scenes) {
         const sf = join(wd, "scenes.json");
-        dropEntries(sf, "pages", redoSpec.plan || redoSpec.scenes === true ? allOf(sf, "pages") : pick(redoSpec.scenes, []));
+        dropEntries(
+          sf,
+          "pages",
+          redoSpec.plan || redoSpec.scenes === true ? allOf(sf, "pages") : pick(redoSpec.scenes, []),
+        );
       }
       if (redoSpec.pages) {
         const pf = join(wd, "pages.json");
-        dropEntries(pf, "pages", pick(redoSpec.pages, allOf(pf, "pages")), rec => ({ refusedShas: rec?.refusedShas ?? [] }));
+        dropEntries(pf, "pages", pick(redoSpec.pages, allOf(pf, "pages")), (rec) => ({
+          refusedShas: rec?.refusedShas ?? [],
+        }));
       }
       if (redoSpec.coloring) {
         const cf = join(wd, "coloring.json");
@@ -431,13 +568,22 @@ export async function runFamilyBook(options = {}, deps = {}) {
     if (options.stopAfter === "descriptions") return finishStop("descriptions");
 
     // C
-    const sheetFile = id => join(paths.sheetsDir, `${id}.png`);
-    const sheetKey = id => (exists(sheetFile(id)) ? readFileSync(sheetFile(id)).toString("base64") : null);
-    const sheetsBefore = Object.fromEntries(peopleIds.map(id => [id, sheetKey(id)]));
+    const sheetFile = (id) => join(paths.sheetsDir, `${id}.png`);
+    const sheetKey = (id) => (exists(sheetFile(id)) ? readFileSync(sheetFile(id)).toString("base64") : null);
+    const sheetsBefore = Object.fromEntries(peopleIds.map((id) => [id, sheetKey(id)]));
     const sheets = await makeSheets({
-      family, photos, checks, descriptions, book: foundation, paths, deps: common, quality: "medium",
+      family,
+      photos,
+      checks,
+      descriptions,
+      book: foundation,
+      paths,
+      deps: common,
+      quality: "medium",
     });
-    const changedSheets = new Set(peopleIds.filter(id => sheetsBefore[id] === null || sheetsBefore[id] !== sheetKey(id)));
+    const changedSheets = new Set(
+      peopleIds.filter((id) => sheetsBefore[id] === null || sheetsBefore[id] !== sheetKey(id)),
+    );
     mark("sheets");
     if (options.stopAfter === "sheets") return finishStop("sheets");
 
@@ -446,22 +592,39 @@ export async function runFamilyBook(options = {}, deps = {}) {
     const { plan, source: planSource } = await planMembers({ family, book: foundation, paths, deps: common });
     const scenesBefore = readOr(sceneFile, { pages: {} }).pages ?? {};
     const scenes = await writeScenes({ family, book: foundation, plan, descriptions, paths, deps: common });
-    mark("plan"); mark("scenes");
-    const sceneChanged = new Set(Object.keys(scenes).map(Number).filter(n => {
-      const b = scenesBefore[n];
-      return !b || b.prompt !== scenes[n].prompt || JSON.stringify(b.members) !== JSON.stringify(scenes[n].members);
-    }));
+    mark("plan");
+    mark("scenes");
+    const sceneChanged = new Set(
+      Object.keys(scenes)
+        .map(Number)
+        .filter((n) => {
+          const b = scenesBefore[n];
+          return !b || b.prompt !== scenes[n].prompt || JSON.stringify(b.members) !== JSON.stringify(scenes[n].members);
+        }),
+    );
 
     // E, F
     const pagesFile = join(paths.workDir, "pages.json");
     const pageNumbers = Object.keys(scenes).map(Number);
     const forcedPages = new Set();
     for (const n of sceneChanged) forcedPages.add(n);
-    for (const n of pageNumbers) if (scenes[n].members.some(id => changedSheets.has(id))) forcedPages.add(n);
-    dropEntries(pagesFile, "pages", [...forcedPages].map(String), rec => ({ refusedShas: rec?.refusedShas ?? [] }));
-    const pagesBefore = Object.fromEntries(Object.entries(readOr(pagesFile, { pages: {} }).pages ?? {}).map(([n, r]) => [n, JSON.stringify(r)]));
+    for (const n of pageNumbers) if (scenes[n].members.some((id) => changedSheets.has(id))) forcedPages.add(n);
+    dropEntries(pagesFile, "pages", [...forcedPages].map(String), (rec) => ({ refusedShas: rec?.refusedShas ?? [] }));
+    const pagesBefore = Object.fromEntries(
+      Object.entries(readOr(pagesFile, { pages: {} }).pages ?? {}).map(([n, r]) => [n, JSON.stringify(r)]),
+    );
     const masterPaths = { ...paths, imagesDir: paths.masterImagesDir, coloringDir: paths.masterColoringDir };
-    const pictures = await drawPages({ family, book: foundation, scenes, sheets, descriptions, paths: masterPaths, deps: common, quality, retryQuality: "medium" });
+    const pictures = await drawPages({
+      family,
+      book: foundation,
+      scenes,
+      sheets,
+      descriptions,
+      paths: masterPaths,
+      deps: common,
+      quality,
+      retryQuality: "medium",
+    });
     mark("pages");
 
     // G
@@ -470,12 +633,28 @@ export async function runFamilyBook(options = {}, deps = {}) {
     for (const n of forcedPages) forcedColoring.add(n);
     for (const n of pageNumbers) if (pagesBefore[n] !== JSON.stringify(pictures[n])) forcedColoring.add(n);
     dropEntries(coloringFile, "pages", [...forcedColoring].map(String), ({ file, format, ...rest }) => rest);
-    const coloring = await drawColoring({ book: foundation, pages: pictures, paths: masterPaths, deps: common, quality: "medium" });
+    const coloring = await drawColoring({
+      book: foundation,
+      pages: pictures,
+      paths: masterPaths,
+      deps: common,
+      quality: "medium",
+    });
     mark("coloring");
 
     // H, part 1: reader copies of every picture drawn
-    const masterOf = map => Object.fromEntries(Object.entries(map).filter(([, r]) => r?.file).map(([n, r]) => [n, r.file]));
-    const copies = await readerCopies.makeReaderCopies({ paths, images: masterOf(pictures), coloring: masterOf(coloring), log });
+    const masterOf = (map) =>
+      Object.fromEntries(
+        Object.entries(map)
+          .filter(([, r]) => r?.file)
+          .map(([n, r]) => [n, r.file]),
+      );
+    const copies = await readerCopies.makeReaderCopies({
+      paths,
+      images: masterOf(pictures),
+      coloring: masterOf(coloring),
+      log,
+    });
     mark("reader-copies");
 
     // Assemble
@@ -483,27 +662,47 @@ export async function runFamilyBook(options = {}, deps = {}) {
     const notPersonalized = [];
     for (const n of pageNumbers) {
       const pic = pictures[n];
-      if (!pic?.file) { notPersonalized.push(n); continue; }
-      replaced[n] = { image: { file: orderFileUrl(orderId, "image", copies.images[n] ?? pic.file), alt: scenes[n].alt, prompt: scenes[n].prompt } };
-      if (coloring[n]?.file) replaced[n].coloring = { file: orderFileUrl(orderId, "coloring", copies.coloring[n] ?? coloring[n].file) };
+      if (!pic?.file) {
+        notPersonalized.push(n);
+        continue;
+      }
+      replaced[n] = {
+        image: {
+          file: orderFileUrl(orderId, "image", copies.images[n] ?? pic.file),
+          alt: scenes[n].alt,
+          prompt: scenes[n].prompt,
+        },
+      };
+      if (coloring[n]?.file)
+        replaced[n].coloring = { file: orderFileUrl(orderId, "coloring", copies.coloring[n] ?? coloring[n].file) };
       if (pic.mouseSpot) replaced[n].hiddenMouse = { hint: pic.mouseSpot };
     }
-    const modes = Object.fromEntries(peopleIds.map(id => [id, sheets[id]?.mode ?? "described"]));
-    const personalization = makePersonalization({ orderId, foundation, family, plan, modes, createdAt: state.createdAt });
+    const modes = Object.fromEntries(peopleIds.map((id) => [id, sheets[id]?.mode ?? "described"]));
+    const personalization = makePersonalization({
+      orderId,
+      foundation,
+      family,
+      plan,
+      modes,
+      createdAt: state.createdAt,
+    });
     writeJson(paths.bookFile, buildOrderBook(foundation, personalization, replaced));
     mark("assemble");
 
     // Validate
     const validator = deps.validatorScript ?? join(HERE, "..", "validate-book.mjs");
-    const v = spawnSync(process.execPath, [validator, join(repoRoot, "public"), "--order", orderId], { encoding: "utf8" });
+    const v = spawnSync(process.execPath, [validator, join(repoRoot, "public"), "--order", orderId], {
+      encoding: "utf8",
+    });
     const validation = `${v.stdout ?? ""}${v.stderr ?? ""}`.trim();
     const valid = v.status === 0;
     state.status = valid ? "done" : "validation failed";
-    delete state.redo;   // the redo is finished
+    delete state.redo; // the redo is finished
     save();
 
     // H, part 2: the print PDF, only for a valid book; a PDF failure leaves the book as it is
-    let pdf = null, pdfError = null;
+    let pdf = null,
+      pdfError = null;
     if (valid) {
       try {
         pdf = await buildPdf({ repoRoot, orderId });
@@ -516,32 +715,53 @@ export async function runFamilyBook(options = {}, deps = {}) {
       save();
     }
 
-    const needsHuman = pageNumbers.filter(n => pictures[n]?.needsHuman);
-    const coloringHuman = pageNumbers.filter(n => coloring[n]?.needsHuman);
+    const needsHuman = pageNumbers.filter((n) => pictures[n]?.needsHuman);
+    const coloringHuman = pageNumbers.filter((n) => coloring[n]?.needsHuman);
     const spentRun = realLedger.spent() - spentBefore;
     const seconds = Math.round((now() - started) / 1000);
     const personalized = Object.keys(replaced).map(Number);
     const lines = [
       ...(movedCount ? [`Moved to full-size masters: ${movedCount} picture(s)`] : []),
-      `Needs a person to look at: ${needsHuman.length + coloringHuman.length} page(s)${needsHuman.length + coloringHuman.length ? ` (${[...needsHuman.map(n => `${n}: ${(pictures[n].problems ?? []).join("; ").slice(0, 120) || "check it"}`), ...coloringHuman.map(n => `page ${n} coloring: ${(coloring[n].problems ?? []).join("; ").slice(0, 120) || "check it"}`)].join(" | ")})` : ""}`,
+      `Needs a person to look at: ${needsHuman.length + coloringHuman.length} page(s)${needsHuman.length + coloringHuman.length ? ` (${[...needsHuman.map((n) => `${n}: ${(pictures[n].problems ?? []).join("; ").slice(0, 120) || "check it"}`), ...coloringHuman.map((n) => `page ${n} coloring: ${(coloring[n].problems ?? []).join("; ").slice(0, 120) || "check it"}`)].join(" | ")})` : ""}`,
       `Order: ${orderId}`,
-      `People: ${family.people.map(p => `${p.name} (${modes[p.id]}${sheets[p.id]?.fallback ? `, reference ${sheets[p.id].fallback}` : ""})`).join(", ")}`,
+      `People: ${family.people.map((p) => `${p.name} (${modes[p.id]}${sheets[p.id]?.fallback ? `, reference ${sheets[p.id].fallback}` : ""})`).join(", ")}`,
       `Member plan: ${planSource}`,
       `Pages personalized: ${personalized.length} of ${pageNumbers.length} (${personalized.join(", ")})`,
-      ...(notPersonalized.length ? [`Not personalized (kept the book's own picture): ${notPersonalized.join(", ")}`] : []),
+      ...(notPersonalized.length
+        ? [`Not personalized (kept the book's own picture): ${notPersonalized.join(", ")}`]
+        : []),
       `Estimated cost: $${spentRun.toFixed(2)} this run, $${realLedger.spent().toFixed(2)} for the order (cap $${cap}); wall time ${seconds}s`,
       `Validation: ${valid ? "OK" : "FAILED"}`,
       ...(valid ? [] : [validation]),
-      ...(pdf ? [`PDF: orders-work/${orderId}/book.pdf (${pdf.pages} pages, ${(pdf.bytes / 1048576).toFixed(1)} MB)`, ...(pdf.warnings ?? []).map(w => `PDF warning: ${w}`)] : []),
-      ...(pdfError ? [`PDF failed: ${pdfError}`, `The book is complete and valid. Build the PDF again with: npm run book-pdf -- --order ${orderId}`] : []),
+      ...(pdf
+        ? [
+            `PDF: orders-work/${orderId}/book.pdf (${pdf.pages} pages, ${(pdf.bytes / 1048576).toFixed(1)} MB)`,
+            ...(pdf.warnings ?? []).map((w) => `PDF warning: ${w}`),
+          ]
+        : []),
+      ...(pdfError
+        ? [
+            `PDF failed: ${pdfError}`,
+            `The book is complete and valid. Build the PDF again with: npm run book-pdf -- --order ${orderId}`,
+          ]
+        : []),
       `Open the book: ${READER}?order=${orderId}`,
     ];
     const summary = lines.join("\n");
     log(summary);
     return { exitCode: valid && !pdfError ? 0 : 1, orderId, summary };
   } catch (e) {
-    state.status = e instanceof MissingKeyError ? "stopped: missing key" : e instanceof SpendCapError ? "stopped: spend cap" : "failed";
-    try { save(); } catch { /* the work folder is unwritable: report the original error */ }
+    state.status =
+      e instanceof MissingKeyError
+        ? "stopped: missing key"
+        : e instanceof SpendCapError
+          ? "stopped: spend cap"
+          : "failed";
+    try {
+      save();
+    } catch {
+      /* the work folder is unwritable: report the original error */
+    }
     if (e instanceof MissingKeyError) {
       log(e.message);
       return { exitCode: 1, orderId, summary: e.message };
@@ -555,7 +775,7 @@ export async function runFamilyBook(options = {}, deps = {}) {
     log(msg);
     return { exitCode: 1, orderId, summary: msg };
   } finally {
-    tracker.clear();   // done, stopped, spend cap or failure: nothing is "current" any more
+    tracker.clear(); // done, stopped, spend cap or failure: nothing is "current" any more
   }
 }
 
@@ -589,11 +809,23 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     process.exit(0);
   }
   let opts;
-  try { opts = parseArgs(args); } catch (e) { console.error(`${e.message}\n${USAGE}`); process.exit(2); }
-  runFamilyBook(opts).then(r => process.exit(r.exitCode), e => {
-    let keys = [];
-    try { keys = configKeys(loadConfig()); } catch { /* no config */ }
-    console.error(redactKeys(e.message, keys));
-    process.exit(1);
-  });
+  try {
+    opts = parseArgs(args);
+  } catch (e) {
+    console.error(`${e.message}\n${USAGE}`);
+    process.exit(2);
+  }
+  runFamilyBook(opts).then(
+    (r) => process.exit(r.exitCode),
+    (e) => {
+      let keys = [];
+      try {
+        keys = configKeys(loadConfig());
+      } catch {
+        /* no config */
+      }
+      console.error(redactKeys(e.message, keys));
+      process.exit(1);
+    },
+  );
 }

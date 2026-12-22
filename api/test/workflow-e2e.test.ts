@@ -6,21 +6,31 @@ import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { chromium } from "@playwright/test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+// @ts-expect-error plain .mjs mock server, no type declarations
+import * as mock from "../mock-foundry/server.mjs";
 import { createFsStores } from "../src/adapters/fs.js";
 import { runFamilyBook } from "../src/pipeline.js";
 import type { Stores } from "../src/ports.js";
-import { finishRun, runStage, type ActivityDeps } from "../src/workflow/activities.js";
+import { type ActivityDeps, finishRun, runStage } from "../src/workflow/activities.js";
 import { syncCosts } from "../src/workflow/costs.js";
 import { cleanTempRoots, dec, seedOrder, tempRoot } from "./helpers.js";
-// @ts-expect-error plain .mjs mock server, no type declarations
-import * as mock from "../mock-foundry/server.mjs";
 
-const { createMockServer, makePng } = mock as { createMockServer: (o?: { log?: (l: string) => void }) => import("node:http").Server; makePng: (w: number, h: number, seed?: number) => Buffer };
+const { createMockServer, makePng } = mock as {
+  createMockServer: (o?: { log?: (l: string) => void }) => import("node:http").Server;
+  makePng: (w: number, h: number, seed?: number) => Buffer;
+};
 
 let chromiumPath = "";
-try { chromiumPath = chromium.executablePath(); } catch { /* not installed */ }
+try {
+  chromiumPath = chromium.executablePath();
+} catch {
+  /* not installed */
+}
 const hasChromium = chromiumPath !== "" && existsSync(chromiumPath);
-if (!hasChromium) console.warn("workflow-e2e: SKIPPED because Playwright Chromium is not installed (run: npx playwright install chromium); the PDF step needs it");
+if (!hasChromium)
+  console.warn(
+    "workflow-e2e: SKIPPED because Playwright Chromium is not installed (run: npx playwright install chromium); the PDF step needs it",
+  );
 
 const ID = "fam-e2e00001";
 const SETTINGS = (port: number): Record<string, string> => ({
@@ -44,16 +54,24 @@ describe.skipIf(!hasChromium)("a whole order through runStage on the Foundry moc
 
   const readCalls = async (): Promise<Array<Record<string, any>>> => {
     const f = await stores.files.get("work", ID, "calls.jsonl");
-    return f ? dec(f.bytes).split("\n").filter(l => l.trim()).map(l => JSON.parse(l)) : [];
+    return f
+      ? dec(f.bytes)
+          .split("\n")
+          .filter((l) => l.trim())
+          .map((l) => JSON.parse(l))
+      : [];
   };
-  const stepA = async () => (await readCalls()).filter(c => c.step === "A").length;
+  const stepA = async () => (await readCalls()).filter((c) => c.step === "A").length;
 
   beforeAll(async () => {
     server = createMockServer({ log: () => undefined });
-    await new Promise<void>(r => server.listen(0, "127.0.0.1", r));
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
     const port = (server.address() as AddressInfo).port;
     const settings = SETTINGS(port);
-    for (const [k, v] of Object.entries(settings)) { saved[k] = process.env[k]; process.env[k] = v; }
+    for (const [k, v] of Object.entries(settings)) {
+      saved[k] = process.env[k];
+      process.env[k] = v;
+    }
 
     const root = tempRoot("fbe2e-");
     wsRoot = path.join(root, "ws");
@@ -79,10 +97,22 @@ describe.skipIf(!hasChromium)("a whole order through runStage on the Foundry moc
           { id: "ava", name: "Ava", role: "child", ageGroup: "child-6-9", mode: "described" },
         ],
       },
-      run: { state: "running", status: null, until: null, startedAt: now, finishedAt: null, redoPages: null, capUsd: 20, spentUsd: 0, error: null, instanceId: "inst-1" },
+      run: {
+        state: "running",
+        status: null,
+        until: null,
+        startedAt: now,
+        finishedAt: null,
+        redoPages: null,
+        capUsd: 20,
+        spentUsd: 0,
+        error: null,
+        instanceId: "inst-1",
+      },
     });
     let seed = 1;
-    for (const p of ["ima", "abba", "ava"]) await stores.files.put("photos", ID, `${p}/1.png`, makePng(256, 256, seed++), "image/png");
+    for (const p of ["ima", "abba", "ava"])
+      await stores.files.put("photos", ID, `${p}/1.png`, makePng(256, 256, seed++), "image/png");
     deps = {
       stores,
       env: settings,
@@ -91,21 +121,37 @@ describe.skipIf(!hasChromium)("a whole order through runStage on the Foundry moc
       // the real pipeline, with a flag so that saves made while it runs can be told from the final one
       run: (async (...a: Parameters<typeof runFamilyBook>) => {
         pipelineRunning = true;
-        try { return await runFamilyBook(...a); } finally { pipelineRunning = false; }
+        try {
+          return await runFamilyBook(...a);
+        } finally {
+          pipelineRunning = false;
+        }
       }) as typeof runFamilyBook,
     };
   }, 30_000);
 
   afterAll(async () => {
-    for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
-    await new Promise<void>(r => server.close(() => r()));
+    for (const [k, v] of Object.entries(saved)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+    await new Promise<void>((r) => server.close(() => r()));
     cleanTempRoots();
   });
 
   /** What the API does before every workflow.start: the record is running again for this instance. */
   const startRun = async (until: string): Promise<void> => {
     const o = (await stores.orders.get(ID))!;
-    o.run = { ...o.run, state: "running", status: null, until, startedAt: "2026-12-01T12:00:00.000Z", finishedAt: null, error: null, instanceId: "inst-1" };
+    o.run = {
+      ...o.run,
+      state: "running",
+      status: null,
+      until,
+      startedAt: "2026-12-01T12:00:00.000Z",
+      finishedAt: null,
+      error: null,
+      instanceId: "inst-1",
+    };
     await stores.orders.put(o);
   };
 
@@ -120,7 +166,7 @@ describe.skipIf(!hasChromium)("a whole order through runStage on the Foundry moc
     const o = (await stores.orders.get(ID))!;
     expect(o.run).toMatchObject({ state: "stopped", status: "stopped after descriptions", error: null });
     expect(JSON.parse(dec((await stores.files.get("work", ID, "descriptions.json"))!.bytes))).toHaveProperty("ava");
-    expect(existsSync(path.join(wsRoot, ID))).toBe(false);   // temp folder removed
+    expect(existsSync(path.join(wsRoot, ID))).toBe(false); // temp folder removed
   }, 120_000);
 
   it("sheets: reuses the photo checks (no new step A line) and stores a sheet per person", async () => {
@@ -130,8 +176,12 @@ describe.skipIf(!hasChromium)("a whole order through runStage on the Foundry moc
     expect(r.status).toBe("stopped after sheets");
     expect(r.ok).toBe(false);
     expect(await stepA()).toBe(before);
-    const sheets = (await stores.files.list("work", ID, "sheets/")).map(f => f.path);
-    for (const p of ["ima", "abba", "ava"]) expect(sheets.some(s => s.startsWith(`sheets/${p}.`) && /\.(png|jpg)$/.test(s)), p).toBe(true);
+    const sheets = (await stores.files.list("work", ID, "sheets/")).map((f) => f.path);
+    for (const p of ["ima", "abba", "ava"])
+      expect(
+        sheets.some((s) => s.startsWith(`sheets/${p}.`) && /\.(png|jpg)$/.test(s)),
+        p,
+      ).toBe(true);
     expect((await readCalls()).length).toBeGreaterThan(linesAfterDescriptions);
   }, 180_000);
 
@@ -143,7 +193,7 @@ describe.skipIf(!hasChromium)("a whole order through runStage on the Foundry moc
     expect(r).toEqual({ ok: true, status: "done", error: null });
     expect(await stepA()).toBe(before);
     expect(await stores.files.get("orders", ID, "book.json")).not.toBeNull();
-    const images = (await stores.files.list("orders", ID, "images/")).filter(f => /\.(jpg|png)$/.test(f.path));
+    const images = (await stores.files.list("orders", ID, "images/")).filter((f) => /\.(jpg|png)$/.test(f.path));
     expect(images.length).toBeGreaterThan(0);
     const pdf = await stores.files.get("pdf", ID, "book.pdf");
     expect(pdf).not.toBeNull();
@@ -156,13 +206,18 @@ describe.skipIf(!hasChromium)("a whole order through runStage on the Foundry moc
     const lines = await readCalls();
     const costs = await stores.costs.listByOrder(ID);
     expect(costs).toHaveLength(lines.length);
-    expect(costs.every(c => c.orderId === ID && (c.kind === "claude" || c.kind === "image") && typeof c.usd === "number")).toBe(true);
-    expect(costs.some(c => c.kind === "image")).toBe(true);
-    expect(costs.some(c => c.kind === "claude")).toBe(true);
+    expect(
+      costs.every((c) => c.orderId === ID && (c.kind === "claude" || c.kind === "image") && typeof c.usd === "number"),
+    ).toBe(true);
+    expect(costs.some((c) => c.kind === "image")).toBe(true);
+    expect(costs.some((c) => c.kind === "claude")).toBe(true);
     // a fresh workspace folder holding the same calls.jsonl: the stored mark keeps it from being copied again
     const dir = path.join(tempRoot("fbsync-"), "ws");
     mkdirSync(path.join(dir, "orders-work", ID), { recursive: true });
-    writeFileSync(path.join(dir, "orders-work", ID, "calls.jsonl"), (await stores.files.get("work", ID, "calls.jsonl"))!.bytes);
+    writeFileSync(
+      path.join(dir, "orders-work", ID, "calls.jsonl"),
+      (await stores.files.get("work", ID, "calls.jsonl"))!.bytes,
+    );
     expect(await syncCosts(stores, ID, dir)).toBe(0);
     expect(await stores.costs.listByOrder(ID)).toHaveLength(lines.length);
   });
@@ -170,7 +225,10 @@ describe.skipIf(!hasChromium)("a whole order through runStage on the Foundry moc
   it("finishRun marks the run done with spentUsd equal to the cost sum", async () => {
     const sum = (await stores.costs.listByOrder(ID)).reduce((n, e) => n + e.usd, 0);
     expect(sum).toBeGreaterThan(0);
-    await finishRun({ orderId: ID, ok: true, status: "done", error: null, at: "2026-12-01T20:00:00.000Z", instanceId: "inst-1" }, deps);
+    await finishRun(
+      { orderId: ID, ok: true, status: "done", error: null, at: "2026-12-01T20:00:00.000Z", instanceId: "inst-1" },
+      deps,
+    );
     const run = (await stores.orders.get(ID))!.run;
     expect(run.state).toBe("done");
     expect(run.status).toBe("done");
@@ -178,14 +236,20 @@ describe.skipIf(!hasChromium)("a whole order through runStage on the Foundry moc
   });
 
   it("a spend cap that is too small stops the run: returned as a stopped status, not thrown", async () => {
-    const pages = JSON.parse(dec((await stores.files.get("work", ID, "pages.json"))!.bytes)).pages as Record<string, unknown>;
+    const pages = JSON.parse(dec((await stores.files.get("work", ID, "pages.json"))!.bytes)).pages as Record<
+      string,
+      unknown
+    >;
     const page = Number(Object.keys(pages)[0]);
     const costsBefore = (await stores.costs.listByOrder(ID)).length;
     await startRun("book");
-    const r = await runStage({ orderId: ID, req: { until: "book", redo: { pages: [page] }, capUsd: 0.0001 }, instanceId: "inst-1" }, deps);
+    const r = await runStage(
+      { orderId: ID, req: { until: "book", redo: { pages: [page] }, capUsd: 0.0001 }, instanceId: "inst-1" },
+      deps,
+    );
     expect(r.ok).toBe(false);
     expect(r.status).toBe("stopped: spend cap");
     expect(r.error).toBe("The spending limit for this book was reached.");
-    expect((await stores.costs.listByOrder(ID)).length).toBe(costsBefore);   // nothing was bought
+    expect((await stores.costs.listByOrder(ID)).length).toBe(costsBefore); // nothing was bought
   }, 120_000);
 });

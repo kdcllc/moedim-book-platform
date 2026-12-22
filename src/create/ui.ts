@@ -1,10 +1,11 @@
 // Shared wizard types and small DOM helpers. All text goes in through textContent.
-import { friendlyError, HOSTED } from "./hosted";
-import { ApiRequestError, type createApiClient } from "./api";
-import type { OrderView, WizardStep } from "./api-types";
-import type { ProgressInfo } from "./run-progress";
+
 import { ACCOUNT_HEADING, accountHelp } from "../account-help";
 import { signInPageHref } from "./account";
+import { ApiRequestError, type createApiClient } from "./api";
+import type { OrderView, WizardStep } from "./api-types";
+import { friendlyError, HOSTED } from "./hosted";
+import type { ProgressInfo } from "./run-progress";
 
 export interface StepContext {
   api: ReturnType<typeof createApiClient>;
@@ -53,13 +54,17 @@ export function button(
   onClick: (ev: Event) => void,
   opts: { primary?: boolean; type?: "button" | "submit"; disabled?: boolean; ariaLabel?: string; nav?: boolean } = {},
 ): HTMLButtonElement {
-  const b = h("button", {
-    type: opts.type ?? "button",
-    class: opts.primary ? "btn primary" : "btn",
-    "aria-label": opts.ariaLabel,
-    "data-nav": opts.nav ? "" : null,
-    onclick: onClick,
-  }, label);
+  const b = h(
+    "button",
+    {
+      type: opts.type ?? "button",
+      class: opts.primary ? "btn primary" : "btn",
+      "aria-label": opts.ariaLabel,
+      "data-nav": opts.nav ? "" : null,
+      onclick: onClick,
+    },
+    label,
+  );
   b.disabled = !!opts.disabled;
   return b;
 }
@@ -87,10 +92,19 @@ export function picture(src: string, alt: string, attrs: Record<string, Attr> = 
   const holder = h("span", { class: "pic" });
   const show = (url: string) => {
     const img = h("img", { ...attrs, src: url, alt });
-    img.addEventListener("error", () => {
-      const again = button("Reload", () => show(reloadUrl(src)), { ariaLabel: `Reload the picture: ${alt}`, nav: true });
-      holder.replaceChildren(h("span", { class: "pic-failed", role: "note" }, [h("span", {}, PICTURE_FAILED), again]));
-    }, { once: true });
+    img.addEventListener(
+      "error",
+      () => {
+        const again = button("Reload", () => show(reloadUrl(src)), {
+          ariaLabel: `Reload the picture: ${alt}`,
+          nav: true,
+        });
+        holder.replaceChildren(
+          h("span", { class: "pic-failed", role: "note" }, [h("span", {}, PICTURE_FAILED), again]),
+        );
+      },
+      { once: true },
+    );
     holder.replaceChildren(img);
   };
   show(src);
@@ -159,10 +173,7 @@ export function signInHref(): string {
 /** The one panel shown for any 401: focus moves to its heading once it is on the page. */
 export function signInPanel(level: 1 | 2 = 2): HTMLElement {
   const heading = h(level === 1 ? "h1" : "h2", { tabindex: "-1" }, ACCOUNT_HEADING);
-  const panel = h("div", { class: "error-box signin-panel", role: "alert" }, [
-    heading,
-    accountHelp(signInHref()),
-  ]);
+  const panel = h("div", { class: "error-box signin-panel", role: "alert" }, [heading, accountHelp(signInHref())]);
   queueMicrotask(() => heading.focus());
   return panel;
 }
@@ -181,7 +192,10 @@ export function announcePct(p: ProgressInfo): number {
  * True when a progress change should be spoken: the stage changed, or the bar crossed a 25% step. Polls that
  * change nothing (or only a few percent) stay silent.
  */
-export function shouldAnnounce(prev: { pct: number; stage: string } | null, next: { pct: number; stage: string }): boolean {
+export function shouldAnnounce(
+  prev: { pct: number; stage: string } | null,
+  next: { pct: number; stage: string },
+): boolean {
   if (!prev) return true;
   return prev.stage !== next.stage || Math.floor(next.pct / 25) !== Math.floor(prev.pct / 25);
 }
@@ -191,11 +205,22 @@ export function shouldAnnounce(prev: { pct: number; stage: string } | null, next
  * when the total is unknown, an indeterminate look with no aria-valuenow. The width is set through the CSSOM (the
  * hosted CSP blocks a style attribute). A polite live region speaks only stage changes and every 25%.
  */
-export function progressBar(name: string): { root: HTMLElement; update(p: ProgressInfo): void; showText(show: boolean): void } {
+export function progressBar(name: string): {
+  root: HTMLElement;
+  update(p: ProgressInfo): void;
+  showText(show: boolean): void;
+} {
   const fill = h("div", { class: "pbar-fill" });
-  const track = h("div", {
-    class: "pbar-track", role: "progressbar", "aria-label": name, "aria-valuemin": 0,
-  }, [fill]);
+  const track = h(
+    "div",
+    {
+      class: "pbar-track",
+      role: "progressbar",
+      "aria-label": name,
+      "aria-valuemin": 0,
+    },
+    [fill],
+  );
   const text = h("p", { class: "pbar-text", "aria-hidden": "true" });
   const live = h("p", { class: "sr-only", role: "status", "aria-live": "polite", "aria-atomic": "true" });
   const root = h("div", { class: "pbar" }, [track, text, live]);
@@ -203,7 +228,9 @@ export function progressBar(name: string): { root: HTMLElement; update(p: Progre
   return {
     root,
     /** Hides the visible label when another line already shows the count (aria-valuetext stays). */
-    showText(show) { text.hidden = !show; },
+    showText(show) {
+      text.hidden = !show;
+    },
     update(p) {
       const known = p.total > 0;
       const pct = announcePct(p);
@@ -247,7 +274,14 @@ export function errorBox(err: unknown): HTMLElement {
   const f = friendlyError(err, HOSTED);
   if (err instanceof ApiRequestError) {
     box.append(h("p", {}, f.message));
-    if (f.problems.length) box.append(h("ul", {}, f.problems.map((p) => h("li", {}, p))));
+    if (f.problems.length)
+      box.append(
+        h(
+          "ul",
+          {},
+          f.problems.map((p) => h("li", {}, p)),
+        ),
+      );
   } else {
     box.append(h("p", {}, f.message));
   }

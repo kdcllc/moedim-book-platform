@@ -1,4 +1,14 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import sharp from "sharp";
@@ -18,11 +28,17 @@ const quiet = () => {};
 async function noise(w: number, h: number, format: "png" | "jpeg", seed = 1) {
   const data = Buffer.alloc(w * h * 3);
   let s = seed;
-  for (let i = 0; i < data.length; i++) { s = (s * 1664525 + 1013904223) >>> 0; data[i] = s >>> 24; }
+  for (let i = 0; i < data.length; i++) {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    data[i] = s >>> 24;
+  }
   const img = sharp(data, { raw: { width: w, height: h, channels: 3 } });
   return format === "png" ? img.png({ compressionLevel: 1 }).toBuffer() : img.jpeg({ quality: 95 }).toBuffer();
 }
-const put = (dir: string, name: string, data: Buffer) => { mkdirSync(dir, { recursive: true }); writeFileSync(join(dir, name), data); };
+const put = (dir: string, name: string, data: Buffer) => {
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, name), data);
+};
 
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), "reader-copies-"));
@@ -76,7 +92,8 @@ describe("migrateMasters", () => {
   it("pendingMigration lists what migrate moves and writes nothing", async () => {
     put(paths.imagesDir, "a.jpg", await noise(64, 64, "jpeg"));
     put(paths.coloringDir, "b.png", await noise(64, 64, "png"));
-    const snap = () => [paths.imagesDir, paths.coloringDir, paths.workDir].map(d => (existsSync(d) ? readdirSync(d) : null));
+    const snap = () =>
+      [paths.imagesDir, paths.coloringDir, paths.workDir].map((d) => (existsSync(d) ? readdirSync(d) : null));
     const before = JSON.stringify(snap());
     const pending = pendingMigration(paths);
     expect(JSON.stringify(snap())).toBe(before);
@@ -152,7 +169,11 @@ describe("migrateMasters refuse-and-report, newest master, floor, malformed reco
     put(paths.imagesDir, "b.png", pubB);
     put(paths.imagesDir, "z.jpg", safe);
     let err: Error | undefined;
-    try { await migrateMasters(paths, { log: quiet }); } catch (e) { err = e as Error; }
+    try {
+      await migrateMasters(paths, { log: quiet });
+    } catch (e) {
+      err = e as Error;
+    }
     expect(err).toBeDefined();
     expect(err!.message).toMatch(/images\/a\.png: its reader copy a\.jpg would replace an unmoved picture/);
     expect(err!.message).toMatch(/images\/b\.png: its reader copy b\.jpg would replace an unmoved picture/);
@@ -183,15 +204,24 @@ describe("migrateMasters refuse-and-report, newest master, floor, malformed reco
   it("tries exactly 512 px when the 0.85 steps skip it", async () => {
     const big = await noise(600, 600, "png", 5);
     put(paths.masterImagesDir, "w.png", big);
-    const full = (await sharp(big).flatten({ background: "#ffffff" }).jpeg({ quality: 40, mozjpeg: true }).toBuffer()).length;
-    const at512 = (await sharp(big).resize({ width: 512 }).flatten({ background: "#ffffff" }).jpeg({ quality: 40, mozjpeg: true }).toBuffer()).length;
+    const full = (await sharp(big).flatten({ background: "#ffffff" }).jpeg({ quality: 40, mozjpeg: true }).toBuffer())
+      .length;
+    const at512 = (
+      await sharp(big)
+        .resize({ width: 512 })
+        .flatten({ background: "#ffffff" })
+        .jpeg({ quality: 40, mozjpeg: true })
+        .toBuffer()
+    ).length;
     expect(at512).toBeLessThan(full);
     await makeReaderCopies({ paths, images: { 1: "w.png" }, coloring: {}, log: quiet, maxBytes: at512 });
     expect((await sharp(join(paths.imagesDir, "w.jpg")).metadata()).width).toBe(512);
   });
 
   it("validates the master name before looking for the file", async () => {
-    await expect(makeReaderCopies({ paths, images: { 1: "../evil.png" }, coloring: {}, log: quiet })).rejects.toThrow(/invalid master file name/);
+    await expect(makeReaderCopies({ paths, images: { 1: "../evil.png" }, coloring: {}, log: quiet })).rejects.toThrow(
+      /invalid master file name/,
+    );
   });
 
   it("a malformed records file: dry run lists, migrate and makeReaderCopies throw naming it", async () => {
@@ -202,7 +232,9 @@ describe("migrateMasters refuse-and-report, newest master, floor, malformed reco
       writeFileSync(paths.readerCopiesFile, bad);
       expect(pendingMigration(paths)).toEqual(["images/a.jpg"]);
       await expect(migrateMasters(paths, { log: quiet })).rejects.toThrow(/reader-copies\.json.*fix or delete/);
-      await expect(makeReaderCopies({ paths, images: { 1: "m.jpg" }, coloring: {}, log: quiet })).rejects.toThrow(/reader-copies\.json.*fix or delete/);
+      await expect(makeReaderCopies({ paths, images: { 1: "m.jpg" }, coloring: {}, log: quiet })).rejects.toThrow(
+        /reader-copies\.json.*fix or delete/,
+      );
       expect(existsSync(join(paths.imagesDir, "a.jpg"))).toBe(true);
     }
   });
@@ -228,9 +260,18 @@ describe("makeReaderCopies", () => {
     put(paths.masterImagesDir, "p1.png", await noise(1024, 1536, "png"));
     put(paths.masterImagesDir, "p2.jpg", await noise(100, 100, "jpeg"));
     put(paths.masterColoringDir, "p1.png", await noise(1024, 1536, "png"));
-    const r = await makeReaderCopies({ paths, images: { 1: "p1.png", 2: "p2.jpg" }, coloring: { 1: "p1.png" }, log: quiet });
+    const r = await makeReaderCopies({
+      paths,
+      images: { 1: "p1.png", 2: "p2.jpg" },
+      coloring: { 1: "p1.png" },
+      log: quiet,
+    });
     expect(r).toEqual({ images: { 1: "p1.jpg", 2: "p2.jpg" }, coloring: { 1: "p1.png" } });
-    for (const f of [join(paths.imagesDir, "p1.jpg"), join(paths.imagesDir, "p2.jpg"), join(paths.coloringDir, "p1.png")]) {
+    for (const f of [
+      join(paths.imagesDir, "p1.jpg"),
+      join(paths.imagesDir, "p2.jpg"),
+      join(paths.coloringDir, "p1.png"),
+    ]) {
       expect(statSync(f).size).toBeLessThanOrEqual(409600);
     }
     expect((await sharp(join(paths.imagesDir, "p1.jpg")).metadata()).format).toBe("jpeg");
@@ -257,12 +298,16 @@ describe("makeReaderCopies", () => {
   });
 
   it("throws naming the page and file for a missing master", async () => {
-    await expect(makeReaderCopies({ paths, images: { 3: "gone.png" }, coloring: {}, log: quiet })).rejects.toThrow(/page 3.*gone\.png/);
+    await expect(makeReaderCopies({ paths, images: { 3: "gone.png" }, coloring: {}, log: quiet })).rejects.toThrow(
+      /page 3.*gone\.png/,
+    );
   });
 
   it("throws and writes nothing when no encoding fits the budget", async () => {
     put(paths.masterImagesDir, "p1.jpg", await noise(600, 600, "jpeg"));
-    await expect(makeReaderCopies({ paths, images: { 1: "p1.jpg" }, coloring: {}, log: quiet, maxBytes: 100 })).rejects.toThrow(/p1\.jpg.*smallest \d+ bytes/);
+    await expect(
+      makeReaderCopies({ paths, images: { 1: "p1.jpg" }, coloring: {}, log: quiet, maxBytes: 100 }),
+    ).rejects.toThrow(/p1\.jpg.*smallest \d+ bytes/);
     expect(existsSync(paths.imagesDir) ? readdirSync(paths.imagesDir) : []).toEqual([]);
     expect(existsSync(paths.readerCopiesFile)).toBe(false);
   }, 60000);

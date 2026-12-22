@@ -1,0 +1,49 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "vcs": {
+    "enabled": true,
+    "clientKind": "git",
+    "useIgnoreFile": true
+  },
+  "files": {
+    "ignoreUnknown": true,
+    "includes": [
+      "src/**",
+      "api/src/**",
+      "api/test/**",
+      "api/mock-foundry/**",
+      "scripts/**",
+      "tests/**",
+      "*.ts",
+      "!**/dist",
+      "!**/node_modules",
+      "!tests/fixtures",
+      "!!**/.agents",
+      "!!**/.claude",
+      "!!**/_kit",
+      "!!**/_loop"
+    ]
+  },
+  "formatter": {
+    "enabled": true,
+    "indentStyle": "space",
+    "indentWidth": 2,
+    "lineWidth": 120
+  },
+  "javascript": {
+    "formatter": {
+      "quoteStyle": "double"
+    }
+  },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "style": {
+        "useNamingConvention": {
+          "level": "error",
+          "fix": "none"
+        }
+      }
+    }
+  }
+}

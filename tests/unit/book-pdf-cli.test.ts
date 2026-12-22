@@ -4,8 +4,8 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { chromium } from "@playwright/test";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 const REPO = process.cwd();
 const CLI = join(REPO, "scripts", "pdf", "book-pdf.mjs");
@@ -15,9 +15,14 @@ const T = 300_000;
 let chromiumOk = false;
 let skipReason = "";
 const tmp: string[] = [];
-const mk = () => { const d = mkdtempSync(join(tmpdir(), "book-pdf-cli-")); tmp.push(d); return d; };
+const mk = () => {
+  const d = mkdtempSync(join(tmpdir(), "book-pdf-cli-"));
+  tmp.push(d);
+  return d;
+};
 
-const cli = (args: string[], timeout = 60_000) => spawnSync(process.execPath, [CLI, ...args], { cwd: REPO, encoding: "utf8", timeout });
+const cli = (args: string[], timeout = 60_000) =>
+  spawnSync(process.execPath, [CLI, ...args], { cwd: REPO, encoding: "utf8", timeout });
 
 /** Every file under the repo's pdf/ folder with its size and hash (empty when the folder is absent). */
 function snapshot(dir: string, base = dir): Record<string, string> {
@@ -26,15 +31,24 @@ function snapshot(dir: string, base = dir): Record<string, string> {
   for (const e of readdirSync(dir, { withFileTypes: true })) {
     const f = join(dir, e.name);
     if (e.isDirectory()) Object.assign(out, snapshot(f, base));
-    else out[f.slice(base.length)] = `${statSync(f).size}:${createHash("sha256").update(readFileSync(f)).digest("hex")}`;
+    else
+      out[f.slice(base.length)] = `${statSync(f).size}:${createHash("sha256").update(readFileSync(f)).digest("hex")}`;
   }
   return out;
 }
 
 beforeAll(async () => {
-  try { const b = await chromium.launch(); await b.close(); chromiumOk = true; } catch (e: any) { skipReason = `Chromium cannot launch: ${e.message}`; }
+  try {
+    const b = await chromium.launch();
+    await b.close();
+    chromiumOk = true;
+  } catch (e: any) {
+    skipReason = `Chromium cannot launch: ${e.message}`;
+  }
 });
-afterAll(() => { for (const d of tmp) rmSync(d, { recursive: true, force: true }); });
+afterAll(() => {
+  for (const d of tmp) rmSync(d, { recursive: true, force: true });
+});
 
 describe("book-pdf command line", () => {
   it("--help prints the usage and exits 0", () => {
@@ -79,21 +93,25 @@ describe("book-pdf command line", () => {
     expect(existsSync(join(REPO, "orders-work", id))).toBe(false);
   });
 
-  it("--out and --print-dir write only there, and the repo's pdf/ folder is not created or changed", ctx => {
-    if (!chromiumOk) return ctx.skip(skipReason);
-    const dir = mk();
-    const out = join(dir, "f.pdf");
-    const print = join(dir, "print");
-    const before = snapshot(REPO_PDF);
-    const hadPdfDir = existsSync(REPO_PDF);
-    const r = cli(["--out", out, "--print-dir", print], 280_000);
-    expect(r.status, r.stderr).toBe(0);
-    expect(r.stdout).toContain(`file: ${out}`);
-    expect(r.stdout).toMatch(/pages: \d+/);
-    expect(readFileSync(out).subarray(0, 5).toString()).toBe("%PDF-");
-    expect(existsSync(join(print, "pictures"))).toBe(true);
-    expect(readdirSync(dir).sort()).toEqual(["f.pdf", "print"]);
-    expect(existsSync(REPO_PDF)).toBe(hadPdfDir);
-    expect(snapshot(REPO_PDF)).toEqual(before);
-  }, T);
+  it(
+    "--out and --print-dir write only there, and the repo's pdf/ folder is not created or changed",
+    (ctx) => {
+      if (!chromiumOk) return ctx.skip(skipReason);
+      const dir = mk();
+      const out = join(dir, "f.pdf");
+      const print = join(dir, "print");
+      const before = snapshot(REPO_PDF);
+      const hadPdfDir = existsSync(REPO_PDF);
+      const r = cli(["--out", out, "--print-dir", print], 280_000);
+      expect(r.status, r.stderr).toBe(0);
+      expect(r.stdout).toContain(`file: ${out}`);
+      expect(r.stdout).toMatch(/pages: \d+/);
+      expect(readFileSync(out).subarray(0, 5).toString()).toBe("%PDF-");
+      expect(existsSync(join(print, "pictures"))).toBe(true);
+      expect(readdirSync(dir).sort()).toEqual(["f.pdf", "print"]);
+      expect(existsSync(REPO_PDF)).toBe(hadPdfDir);
+      expect(snapshot(REPO_PDF)).toEqual(before);
+    },
+    T,
+  );
 });

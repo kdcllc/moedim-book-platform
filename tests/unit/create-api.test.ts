@@ -1,9 +1,19 @@
 // The local wizard API (scripts/create-api): the handler driven over a real http server on port 0, with the
 // fake runner and a temp repo root. Nothing here touches the repo's family-test/, orders-work/ or public/orders/,
 // calls the network or starts the real pipeline.
-import { spawn as realSpawn, type ChildProcess } from "node:child_process";
+import { type ChildProcess, spawn as realSpawn } from "node:child_process";
 import { EventEmitter } from "node:events";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import http from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -20,14 +30,22 @@ const { createProcessRunner } = runnerMod;
 const { createFakeRunner } = fakeMod;
 
 const REPO = join(__dirname, "..", "..");
-const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64");
+const PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+  "base64",
+);
 const JPG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(32, 1)]);
 const PEOPLE = [
   { id: "abba", name: "David", role: "abba", ageGroup: "adult", mode: "reference" },
   { id: "kid", name: "Ava", role: "child", ageGroup: "child-6-9", mode: "reference" },
 ];
 
-interface Res { status: number; headers: http.IncomingHttpHeaders; body: Buffer; json: any }
+interface Res {
+  status: number;
+  headers: http.IncomingHttpHeaders;
+  body: Buffer;
+  json: any;
+}
 
 function makeRoot(): string {
   const root = mkdtempSync(join(tmpdir(), "create-api-"));
@@ -36,26 +54,50 @@ function makeRoot(): string {
   return root;
 }
 
-function listen(handler: (req: http.IncomingMessage, res: http.ServerResponse, next: () => void) => void): Promise<{ server: http.Server; port: number }> {
-  const server = http.createServer((req, res) => handler(req, res, () => { res.statusCode = 404; res.end("next"); }));
-  return new Promise(done => server.listen(0, "127.0.0.1", () => done({ server, port: (server.address() as { port: number }).port })));
+function listen(
+  handler: (req: http.IncomingMessage, res: http.ServerResponse, next: () => void) => void,
+): Promise<{ server: http.Server; port: number }> {
+  const server = http.createServer((req, res) =>
+    handler(req, res, () => {
+      res.statusCode = 404;
+      res.end("next");
+    }),
+  );
+  return new Promise((done) =>
+    server.listen(0, "127.0.0.1", () => done({ server, port: (server.address() as { port: number }).port })),
+  );
 }
 
-function call(port: number, method: string, path: string, opts: { json?: unknown; raw?: Buffer; type?: string; headers?: Record<string, string> } = {}): Promise<Res> {
+function call(
+  port: number,
+  method: string,
+  path: string,
+  opts: { json?: unknown; raw?: Buffer; type?: string; headers?: Record<string, string> } = {},
+): Promise<Res> {
   return new Promise((resolve, reject) => {
     const headers: Record<string, string> = { connection: "close", ...(opts.headers ?? {}) };
     let payload: Buffer | undefined;
-    if (opts.json !== undefined) { payload = Buffer.from(JSON.stringify(opts.json)); headers["content-type"] ??= "application/json"; }
-    if (opts.raw) { payload = opts.raw; headers["content-type"] ??= opts.type ?? "application/octet-stream"; }
+    if (opts.json !== undefined) {
+      payload = Buffer.from(JSON.stringify(opts.json));
+      headers["content-type"] ??= "application/json";
+    }
+    if (opts.raw) {
+      payload = opts.raw;
+      headers["content-type"] ??= opts.type ?? "application/octet-stream";
+    }
     if (opts.type) headers["content-type"] = opts.type;
     if (payload) headers["content-length"] = String(payload.length);
-    const req = http.request({ host: "127.0.0.1", port, method, path, headers, agent: false }, res => {
+    const req = http.request({ host: "127.0.0.1", port, method, path, headers, agent: false }, (res) => {
       const chunks: Buffer[] = [];
-      res.on("data", c => chunks.push(c));
+      res.on("data", (c) => chunks.push(c));
       res.on("end", () => {
         const body = Buffer.concat(chunks);
         let json: any = null;
-        try { json = JSON.parse(body.toString("utf8")); } catch { /* not JSON */ }
+        try {
+          json = JSON.parse(body.toString("utf8"));
+        } catch {
+          /* not JSON */
+        }
         resolve({ status: res.statusCode ?? 0, headers: res.headers, body, json });
       });
     });
@@ -68,12 +110,13 @@ async function waitIdle(port: number, id: string): Promise<any> {
   for (let i = 0; i < 400; i++) {
     const r = await call(port, "GET", `/api/orders/${id}`);
     if (r.json.run.state !== "running") return r.json;
-    await new Promise(r2 => setTimeout(r2, 15));
+    await new Promise((r2) => setTimeout(r2, 15));
   }
   throw new Error("the run did not finish");
 }
 
-const sheetBytes = (root: string, id: string, pid: string) => readFileSync(join(root, "orders-work", id, "sheets", `${pid}.png`));
+const sheetBytes = (root: string, id: string, pid: string) =>
+  readFileSync(join(root, "orders-work", id, "sheets", `${pid}.png`));
 
 describe("wizard API with the fake runner", () => {
   let root: string;
@@ -84,14 +127,23 @@ describe("wizard API with the fake runner", () => {
 
   beforeAll(async () => {
     root = makeRoot();
-    const handler = createApiHandler({ repoRoot: root, runner: createFakeRunner({ repoRoot: root, delayMs: 40 }), env: {} });
+    const handler = createApiHandler({
+      repoRoot: root,
+      runner: createFakeRunner({ repoRoot: root, delayMs: 40 }),
+      env: {},
+    });
     ({ server, port } = await listen(handler));
   });
-  afterAll(() => { server.close(); rmSync(root, { recursive: true, force: true }); });
+  afterAll(() => {
+    server.close();
+    rmSync(root, { recursive: true, force: true });
+  });
 
   it("creates an order with a random id, a marker and no family yet", async () => {
     expect((await call(port, "POST", "/api/orders", { json: { consent: true, adult: false } })).status).toBe(400);
-    expect((await call(port, "POST", "/api/orders", { json: { consent: true, adult: true }, type: "text/plain" })).status).toBe(415);
+    expect(
+      (await call(port, "POST", "/api/orders", { json: { consent: true, adult: true }, type: "text/plain" })).status,
+    ).toBe(415);
     const r = await call(port, "POST", "/api/orders", { json: { consent: true, adult: true } });
     expect(r.status).toBe(201);
     id = r.json.orderId;
@@ -107,11 +159,17 @@ describe("wizard API with the fake runner", () => {
   });
 
   it("saves the family: invalid gives 400 with problems, valid keeps consent and orderId, null text is dropped", async () => {
-    const bad = await call(port, "PUT", `/api/orders/${id}/family`, { json: { people: [{ id: "Bad Id", name: "", role: "x", ageGroup: "y" }] } });
+    const bad = await call(port, "PUT", `/api/orders/${id}/family`, {
+      json: { people: [{ id: "Bad Id", name: "", role: "x", ageGroup: "y" }] },
+    });
     expect(bad.status).toBe(400);
     expect(bad.json.problems.length).toBeGreaterThan(0);
-    expect((await call(port, "PUT", `/api/orders/${id}/family`, { raw: Buffer.from("{}"), type: "text/plain" })).status).toBe(415);
-    const ok = await call(port, "PUT", `/api/orders/${id}/family`, { json: { people: PEOPLE, titleLine: null, dedication: "" } });
+    expect(
+      (await call(port, "PUT", `/api/orders/${id}/family`, { raw: Buffer.from("{}"), type: "text/plain" })).status,
+    ).toBe(415);
+    const ok = await call(port, "PUT", `/api/orders/${id}/family`, {
+      json: { people: PEOPLE, titleLine: null, dedication: "" },
+    });
     expect(ok.status).toBe(200);
     expect(ok.json.family.people).toHaveLength(2);
     expect(ok.json.family.titleLine).toBeNull();
@@ -122,7 +180,8 @@ describe("wizard API with the fake runner", () => {
   });
 
   it("takes photos: jpeg and png ok; gif, wrong magic, 6 MB, bad n and traversal ids are refused", async () => {
-    const up = (pid: string, n: string, raw: Buffer, type: string) => call(port, "PUT", `/api/orders/${id}/photos/${pid}/${n}`, { raw, type });
+    const up = (pid: string, n: string, raw: Buffer, type: string) =>
+      call(port, "PUT", `/api/orders/${id}/photos/${pid}/${n}`, { raw, type });
     const a = await up("abba", "1", JPG, "image/jpeg");
     expect(a.status).toBe(200);
     expect(a.json.photos.abba).toHaveLength(1);
@@ -136,9 +195,11 @@ describe("wizard API with the fake runner", () => {
     expect((await up("abba", "4", PNG, "image/png")).status).toBe(400);
     expect((await up("abba", "0", PNG, "image/png")).status).toBe(400);
     expect((await up("ghost", "1", PNG, "image/png")).status).toBe(404);
-    expect((await up("..", "1", PNG, "image/png")).status).toBe(404);   // the URL parser folds the dot segment away: no route
-    expect((await up("%2e%2e", "1", PNG, "image/png")).status).toBe(404);   // the URL parser folds the dot segment away: no route
-    expect((await call(port, "PUT", `/api/orders/..%2F..%2Fx/photos/abba/1`, { raw: PNG, type: "image/png" })).status).toBe(400);
+    expect((await up("..", "1", PNG, "image/png")).status).toBe(404); // the URL parser folds the dot segment away: no route
+    expect((await up("%2e%2e", "1", PNG, "image/png")).status).toBe(404); // the URL parser folds the dot segment away: no route
+    expect(
+      (await call(port, "PUT", `/api/orders/..%2F..%2Fx/photos/abba/1`, { raw: PNG, type: "image/png" })).status,
+    ).toBe(400);
     expect((await up("a%2Fb", "1", PNG, "image/png")).status).toBe(400);
     expect(existsSync(join(root, "family-test", id, "photos", "abba", "3.png"))).toBe(false);
     expect(readdirSync(join(root, "family-test", id, "photos")).sort()).toEqual(["abba", "kid"]);
@@ -163,13 +224,19 @@ describe("wizard API with the fake runner", () => {
 
   it("runs until descriptions, then an edited description is stored with edited: true", async () => {
     expect((await call(port, "POST", `/api/orders/${id}/run`, { json: { until: "later" } })).status).toBe(400);
-    expect((await call(port, "POST", `/api/orders/${id}/run`, { json: { until: "descriptions", capUsd: 501 } })).status).toBe(400);
-    expect((await call(port, "POST", `/api/orders/${id}/run`, { json: { until: "descriptions", capUsd: -1 } })).status).toBe(400);
+    expect(
+      (await call(port, "POST", `/api/orders/${id}/run`, { json: { until: "descriptions", capUsd: 501 } })).status,
+    ).toBe(400);
+    expect(
+      (await call(port, "POST", `/api/orders/${id}/run`, { json: { until: "descriptions", capUsd: -1 } })).status,
+    ).toBe(400);
     const started = await call(port, "POST", `/api/orders/${id}/run`, { json: { until: "descriptions", capUsd: 12 } });
     expect(started.status).toBe(202);
     expect(started.json.state).toBe("running");
     expect((await call(port, "POST", `/api/orders/${id}/run`, { json: { until: "sheets" } })).status).toBe(409);
-    expect((await call(port, "PUT", `/api/orders/${id}/photos/abba/2`, { raw: PNG, type: "image/png" })).status).toBe(409);
+    expect((await call(port, "PUT", `/api/orders/${id}/photos/abba/2`, { raw: PNG, type: "image/png" })).status).toBe(
+      409,
+    );
     expect((await call(port, "PUT", `/api/orders/${id}/family`, { json: { people: PEOPLE } })).status).toBe(409);
     const view = await waitIdle(port, id);
     expect(view.run.state).toBe("stopped");
@@ -179,13 +246,21 @@ describe("wizard API with the fake runner", () => {
     expect(view.checks.abba[0]).toMatchObject({ n: 1, usable: true });
     expect(JSON.stringify(view)).not.toContain(root);
 
-    const bad = await call(port, "PUT", `/api/orders/${id}/descriptions/abba`, { json: { description: "x".repeat(601) } });
+    const bad = await call(port, "PUT", `/api/orders/${id}/descriptions/abba`, {
+      json: { description: "x".repeat(601) },
+    });
     expect(bad.status).toBe(400);
-    expect((await call(port, "PUT", `/api/orders/${id}/descriptions/abba`, { json: { description: "" } })).status).toBe(400);
-    const edited = await call(port, "PUT", `/api/orders/${id}/descriptions/abba`, { json: { description: "Tall, with a grey beard." } });
+    expect((await call(port, "PUT", `/api/orders/${id}/descriptions/abba`, { json: { description: "" } })).status).toBe(
+      400,
+    );
+    const edited = await call(port, "PUT", `/api/orders/${id}/descriptions/abba`, {
+      json: { description: "Tall, with a grey beard." },
+    });
     expect(edited.status).toBe(200);
     expect(edited.json.descriptions.abba).toEqual({ description: "Tall, with a grey beard.", edited: true });
-    expect((await call(port, "PUT", `/api/orders/${id}/descriptions/ghost`, { json: { description: "x" } })).status).toBe(404);
+    expect(
+      (await call(port, "PUT", `/api/orders/${id}/descriptions/ghost`, { json: { description: "x" } })).status,
+    ).toBe(404);
   });
 
   it("runs until sheets; every redraw of the same sheet changes its bytes; the fourth is 422", async () => {
@@ -196,30 +271,56 @@ describe("wizard API with the fake runner", () => {
     expect((await call(port, "GET", view.sheets.abba.url)).status).toBe(200);
     const seen = [sheetBytes(root, id, "abba")];
     for (let i = 1; i <= 3; i++) {
-      const r = await call(port, "POST", `/api/orders/${id}/run`, { json: { until: "sheets", redo: { sheets: ["abba"] } } });
+      const r = await call(port, "POST", `/api/orders/${id}/run`, {
+        json: { until: "sheets", redo: { sheets: ["abba"] } },
+      });
       expect(r.status).toBe(202);
       const v = await waitIdle(port, id);
       expect(v.sheets.abba.redos).toBe(i);
       const now = sheetBytes(root, id, "abba");
-      expect(seen.some(b => b.equals(now))).toBe(false);
+      expect(seen.some((b) => b.equals(now))).toBe(false);
       seen.push(now);
     }
     expect(sheetBytes(root, id, "kid").length).toBeGreaterThan(0);
-    const fourth = await call(port, "POST", `/api/orders/${id}/run`, { json: { until: "sheets", redo: { sheets: ["abba"] } } });
+    const fourth = await call(port, "POST", `/api/orders/${id}/run`, {
+      json: { until: "sheets", redo: { sheets: ["abba"] } },
+    });
     expect(fourth.status).toBe(422);
-    expect(sheetBytes(root, id, "abba").equals(seen[3]!)).toBe(true);   // a refused redo draws nothing
-    expect((await call(port, "POST", `/api/orders/${id}/run`, { json: { until: "sheets", redo: { sheets: ["nobody"] } } })).status).toBe(400);
-    expect((await call(port, "POST", `/api/orders/${id}/run`, { json: { until: "sheets", redo: { pages: [3] } } })).status).toBe(400);   // no pages yet
+    expect(sheetBytes(root, id, "abba").equals(seen[3]!)).toBe(true); // a refused redo draws nothing
+    expect(
+      (await call(port, "POST", `/api/orders/${id}/run`, { json: { until: "sheets", redo: { sheets: ["nobody"] } } }))
+        .status,
+    ).toBe(400);
+    expect(
+      (await call(port, "POST", `/api/orders/${id}/run`, { json: { until: "sheets", redo: { pages: [3] } } })).status,
+    ).toBe(400); // no pages yet
   });
 
   it("refuses a foreign Host or Origin before doing anything", async () => {
     const evil = await call(port, "GET", `/api/orders/${id}`, { headers: { host: "evil.example" } });
     expect(evil.status).toBe(403);
     expect(evil.json.error).toBeTruthy();
-    expect((await call(port, "GET", `/api/orders/${id}`, { headers: { host: "localhost.evil.example" } })).status).toBe(403);
-    expect((await call(port, "GET", `/api/orders/${id}`, { headers: { origin: "http://evil.example" } })).status).toBe(403);
-    expect((await call(port, "POST", "/api/orders", { json: { consent: true, adult: true }, headers: { origin: "https://localhost:5173", host: "localhost:5173" } })).status).toBe(403);
-    expect((await call(port, "GET", `/api/orders/${id}`, { headers: { host: `localhost:${port}`, origin: `http://localhost:${port}` } })).status).toBe(200);
+    expect((await call(port, "GET", `/api/orders/${id}`, { headers: { host: "localhost.evil.example" } })).status).toBe(
+      403,
+    );
+    expect((await call(port, "GET", `/api/orders/${id}`, { headers: { origin: "http://evil.example" } })).status).toBe(
+      403,
+    );
+    expect(
+      (
+        await call(port, "POST", "/api/orders", {
+          json: { consent: true, adult: true },
+          headers: { origin: "https://localhost:5173", host: "localhost:5173" },
+        })
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await call(port, "GET", `/api/orders/${id}`, {
+          headers: { host: `localhost:${port}`, origin: `http://localhost:${port}` },
+        })
+      ).status,
+    ).toBe(200);
     expect((await call(port, "GET", `/api/orders/${id}`, { headers: { host: "[::1]:5173" } })).status).toBe(200);
   });
 
@@ -230,9 +331,9 @@ describe("wizard API with the fake runner", () => {
     const replaced = await call(port, "PUT", `/api/orders/${id}/photos/kid/1`, { raw: JPG, type: "image/jpeg" });
     expect(replaced.status).toBe(200);
     view = replaced.json;
-    expect(view.checks.kid.map((c: { n: number }) => c.n)).toEqual([2]);   // slot 1 must be checked again
-    expect(view.descriptions.kid).toBeUndefined();                           // an unedited description is written again
-    expect(view.descriptions.abba.edited).toBe(true);                        // an edited one stays
+    expect(view.checks.kid.map((c: { n: number }) => c.n)).toEqual([2]); // slot 1 must be checked again
+    expect(view.descriptions.kid).toBeUndefined(); // an unedited description is written again
+    expect(view.descriptions.abba.edited).toBe(true); // an edited one stays
     expect(existsSync(join(root, "family-test", id, "photos", "kid", "1.png"))).toBe(false);
     expect(existsSync(join(root, "family-test", id, "photos", "kid", "1.jpg"))).toBe(true);
     const removed = await call(port, "DELETE", `/api/orders/${id}/photos/kid/2`);
@@ -240,7 +341,9 @@ describe("wizard API with the fake runner", () => {
     expect(removed.json.photos.kid.map((p: { n: number }) => p.n)).toEqual([1]);
     expect(removed.json.checks.kid).toEqual([]);
     // put it back for the full run
-    expect((await call(port, "PUT", `/api/orders/${id}/photos/kid/2`, { raw: PNG, type: "image/png" })).status).toBe(200);
+    expect((await call(port, "PUT", `/api/orders/${id}/photos/kid/2`, { raw: PNG, type: "image/png" })).status).toBe(
+      200,
+    );
   });
 
   it("runs the whole book: pages, reader url, pdf, files; a page redo is limited to 2", async () => {
@@ -267,16 +370,28 @@ describe("wizard API with the fake runner", () => {
     const n = view.pages[0].number as number;
     const before = readFileSync(join(root, "public", "orders", id, "images", `page-${String(n).padStart(2, "0")}.jpg`));
     const otherPage = view.pages[1].number as number;
-    const otherBefore = readFileSync(join(root, "orders-work", id, "images", `page-${String(otherPage).padStart(2, "0")}.jpg`));
+    const otherBefore = readFileSync(
+      join(root, "orders-work", id, "images", `page-${String(otherPage).padStart(2, "0")}.jpg`),
+    );
     for (let i = 1; i <= 2; i++) {
-      expect((await call(port, "POST", `/api/orders/${id}/run`, { json: { until: "book", redo: { pages: [n] } } })).status).toBe(202);
+      expect(
+        (await call(port, "POST", `/api/orders/${id}/run`, { json: { until: "book", redo: { pages: [n] } } })).status,
+      ).toBe(202);
       expect((await waitIdle(port, id)).pages[0].redos).toBe(i);
     }
     const after = readFileSync(join(root, "public", "orders", id, "images", `page-${String(n).padStart(2, "0")}.jpg`));
     expect(after.equals(before)).toBe(false);
-    expect(readFileSync(join(root, "orders-work", id, "images", `page-${String(otherPage).padStart(2, "0")}.jpg`)).equals(otherBefore)).toBe(true);
-    expect((await call(port, "POST", `/api/orders/${id}/run`, { json: { until: "book", redo: { pages: [n] } } })).status).toBe(422);
-    expect((await call(port, "POST", `/api/orders/${id}/run`, { json: { until: "book", redo: { pages: [9999] } } })).status).toBe(400);
+    expect(
+      readFileSync(join(root, "orders-work", id, "images", `page-${String(otherPage).padStart(2, "0")}.jpg`)).equals(
+        otherBefore,
+      ),
+    ).toBe(true);
+    expect(
+      (await call(port, "POST", `/api/orders/${id}/run`, { json: { until: "book", redo: { pages: [n] } } })).status,
+    ).toBe(422);
+    expect(
+      (await call(port, "POST", `/api/orders/${id}/run`, { json: { until: "book", redo: { pages: [9999] } } })).status,
+    ).toBe(400);
   });
 
   it("never touches an order folder made by the CLI (no marker): 404 on GET, PUT and run, 403 on delete", async () => {
@@ -302,7 +417,12 @@ describe("wizard API with the fake runner", () => {
     expect(existsSync(join(root, "public", "orders", id))).toBe(true);
     const r = await call(port, "DELETE", `/api/orders/${id}`);
     expect(r.status).toBe(204);
-    for (const dir of [join(root, "family-test", id), join(root, "orders-work", id), join(root, "public", "orders", id)]) expect(existsSync(dir)).toBe(false);
+    for (const dir of [
+      join(root, "family-test", id),
+      join(root, "orders-work", id),
+      join(root, "public", "orders", id),
+    ])
+      expect(existsSync(dir)).toBe(false);
     expect(existsSync(siblingFam)).toBe(true);
     expect(existsSync(join(root, "family-test", "my-family", "family.json"))).toBe(true);
     expect((await call(port, "GET", `/api/orders/${id}`)).status).toBe(404);
@@ -320,16 +440,21 @@ describe("path safety", () => {
     expect(safeJoin(base, "a", "b.png")).toBe(join(base, "a", "b.png"));
     expect(() => safeJoin(base, "..", "x")).toThrow();
     expect(() => safeJoin(base, "a", "..", "..", "x")).toThrow();
-    expect(() => safeJoin(base, "/etc/passwd")).not.toThrow();   // joined under base, never absolute
+    expect(() => safeJoin(base, "/etc/passwd")).not.toThrow(); // joined under base, never absolute
     expect(safeJoin(base, "/etc/passwd")).toBe(join(base, "etc", "passwd"));
   });
 });
 
 describe("estimate and cap", () => {
-  const LINE = "Estimated cost from scratch: $3.47 (worst case with redraws $8.91); cap $7.5 (FAMILY_ORDER_CAP or --cap).";
+  const LINE =
+    "Estimated cost from scratch: $3.47 (worst case with redraws $8.91); cap $7.5 (FAMILY_ORDER_CAP or --cap).";
 
   it("parses the dry run's cost line and rejects anything else", () => {
-    expect(parseEstimate(`Order x: 2 person(s)\nPlan of calls:\n${LINE}\n`)).toEqual({ expectedUsd: 3.47, worstUsd: 8.91, capUsd: 7.5 });
+    expect(parseEstimate(`Order x: 2 person(s)\nPlan of calls:\n${LINE}\n`)).toEqual({
+      expectedUsd: 3.47,
+      worstUsd: 8.91,
+      capUsd: 7.5,
+    });
     expect(parseEstimate("The family folder has 1 problem(s)")).toBeNull();
     expect(parseEstimate("Estimated cost from scratch: lots")).toBeNull();
     expect(parseEstimate(undefined)).toBeNull();
@@ -342,53 +467,83 @@ describe("estimate and cap", () => {
     const runner = {
       isRunning: () => false,
       logTail: () => [],
-      estimate: async (id: string, opts: any) => { calls.push({ kind: "estimate", id, opts }); return text; },
-      start: async (id: string, opts: any) => { calls.push({ kind: "start", id, opts }); },
+      estimate: async (id: string, opts: any) => {
+        calls.push({ kind: "estimate", id, opts });
+        return text;
+      },
+      start: async (id: string, opts: any) => {
+        calls.push({ kind: "start", id, opts });
+      },
     };
-    const { server, port } = await listen(createApiHandler({ repoRoot: root, runner, env: { FAMILY_ORDER_CAP: "99" } }));
+    const { server, port } = await listen(
+      createApiHandler({ repoRoot: root, runner, env: { FAMILY_ORDER_CAP: "99" } }),
+    );
     try {
-      const id = (await call(port, "POST", "/api/orders", { json: { consent: true, adult: true } })).json.orderId as string;
+      const id = (await call(port, "POST", "/api/orders", { json: { consent: true, adult: true } })).json
+        .orderId as string;
       await call(port, "PUT", `/api/orders/${id}/family`, { json: { people: PEOPLE } });
       const bad = await call(port, "GET", `/api/orders/${id}/estimate`);
       expect(bad.status).toBe(502);
       expect(bad.json).toEqual({ error: "could not read the estimate" });
       expect((await call(port, "POST", `/api/orders/${id}/run`, { json: { until: "book" } })).status).toBe(502);
-      expect(calls.some(c => c.kind === "start")).toBe(false);
+      expect(calls.some((c) => c.kind === "start")).toBe(false);
       text = LINE;
       const good = await call(port, "GET", `/api/orders/${id}/estimate`);
       expect(good.json).toEqual({ expectedUsd: 3.47, worstUsd: 8.91, capUsd: 7.5 });
-      expect(calls.at(-1)!.opts.capUsd).toBeUndefined();   // the first dry run is asked without a cap
+      expect(calls.at(-1)!.opts.capUsd).toBeUndefined(); // the first dry run is asked without a cap
       expect((await call(port, "GET", `/api/orders/${id}`)).json.cost.capUsd).toBe(7.5);
       expect((await call(port, "POST", `/api/orders/${id}/run`, { json: { until: "descriptions" } })).status).toBe(202);
       expect(calls.at(-1)).toMatchObject({ kind: "start", opts: { until: "descriptions", capUsd: 7.5 } });
-      expect((await call(port, "POST", `/api/orders/${id}/run`, { json: { until: "book", capUsd: 30 } })).status).toBe(202);
+      expect((await call(port, "POST", `/api/orders/${id}/run`, { json: { until: "book", capUsd: 30 } })).status).toBe(
+        202,
+      );
       expect(calls.at(-1)!.opts.capUsd).toBe(30);
       expect((await call(port, "GET", `/api/orders/${id}`)).json.cost.capUsd).toBe(30);
       await call(port, "GET", `/api/orders/${id}/estimate`);
-      expect(calls.at(-1)!.opts.capUsd).toBe(30);   // later dry runs pass the stored cap
-    } finally { server.close(); rmSync(root, { recursive: true, force: true }); }
+      expect(calls.at(-1)!.opts.capUsd).toBe(30); // later dry runs pass the stored cap
+    } finally {
+      server.close();
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it("re-sends a stored page redo only while the pipeline's state still has it", async () => {
     const root = makeRoot();
     const starts: any[] = [];
-    const runner = { isRunning: () => false, logTail: () => [], estimate: async () => LINE, start: async (_id: string, o: any) => { starts.push(o); } };
+    const runner = {
+      isRunning: () => false,
+      logTail: () => [],
+      estimate: async () => LINE,
+      start: async (_id: string, o: any) => {
+        starts.push(o);
+      },
+    };
     const { server, port } = await listen(createApiHandler({ repoRoot: root, runner, env: {} }));
     try {
-      const id = (await call(port, "POST", "/api/orders", { json: { consent: true, adult: true } })).json.orderId as string;
+      const id = (await call(port, "POST", "/api/orders", { json: { consent: true, adult: true } })).json
+        .orderId as string;
       await call(port, "PUT", `/api/orders/${id}/family`, { json: { people: PEOPLE } });
       const work = join(root, "orders-work", id);
       mkdirSync(work, { recursive: true });
-      writeFileSync(join(work, "pages.json"), JSON.stringify({ version: 1, pages: { 3: { file: "page-03.jpg" }, 4: { file: "page-04.jpg" } } }));
+      writeFileSync(
+        join(work, "pages.json"),
+        JSON.stringify({ version: 1, pages: { 3: { file: "page-03.jpg" }, 4: { file: "page-04.jpg" } } }),
+      );
       await call(port, "POST", `/api/orders/${id}/run`, { json: { until: "sheets", redo: { pages: [3, 4] } } });
       expect(starts.at(-1).redo).toEqual({ pages: [3, 4] });
-      writeFileSync(join(work, "state.json"), JSON.stringify({ status: "stopped: spend cap", redo: { key: "pages=3+4" } }));
+      writeFileSync(
+        join(work, "state.json"),
+        JSON.stringify({ status: "stopped: spend cap", redo: { key: "pages=3+4" } }),
+      );
       await call(port, "POST", `/api/orders/${id}/run`, { json: { until: "book" } });
-      expect(starts.at(-1).redo).toEqual({ pages: [3, 4] });   // continued
+      expect(starts.at(-1).redo).toEqual({ pages: [3, 4] }); // continued
       writeFileSync(join(work, "state.json"), JSON.stringify({ status: "done" }));
       await call(port, "POST", `/api/orders/${id}/run`, { json: { until: "book" } });
-      expect(starts.at(-1).redo).toBeUndefined();               // the redo was finished: nothing re-sent
-    } finally { server.close(); rmSync(root, { recursive: true, force: true }); }
+      expect(starts.at(-1).redo).toBeUndefined(); // the redo was finished: nothing re-sent
+    } finally {
+      server.close();
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });
 
@@ -399,54 +554,73 @@ describe("concurrency and streaming", () => {
     let track = true;
     let estimates = 0;
     const runner = {
-      isRunning: () => started, logTail: () => [],
-      estimate: async () => { estimates++; await new Promise(r => setTimeout(r, 60)); return "Estimated cost from scratch: $1.00 (worst case with redraws $2.00); cap $20 (x)."; },
-      start: async () => { if (track) started = true; },
+      isRunning: () => started,
+      logTail: () => [],
+      estimate: async () => {
+        estimates++;
+        await new Promise((r) => setTimeout(r, 60));
+        return "Estimated cost from scratch: $1.00 (worst case with redraws $2.00); cap $20 (x).";
+      },
+      start: async () => {
+        if (track) started = true;
+      },
     };
     const { server, port } = await listen(createApiHandler({ repoRoot: root, runner, env: {} }));
     try {
-      const id = (await call(port, "POST", "/api/orders", { json: { consent: true, adult: true } })).json.orderId as string;
+      const id = (await call(port, "POST", "/api/orders", { json: { consent: true, adult: true } })).json
+        .orderId as string;
       await call(port, "PUT", `/api/orders/${id}/family`, { json: { people: PEOPLE } });
       const sheet = join(root, "orders-work", id, "sheets", "abba.png");
       mkdirSync(join(root, "orders-work", id, "sheets"), { recursive: true });
       writeFileSync(sheet, "x");
       const body = { until: "sheets", redo: { sheets: ["abba"] } };
       const both = await Promise.all([1, 2].map(() => call(port, "POST", `/api/orders/${id}/run`, { json: body })));
-      expect(both.map(r => r.status).sort()).toEqual([202, 409]);
+      expect(both.map((r) => r.status).sort()).toEqual([202, 409]);
       const marker = JSON.parse(readFileSync(join(root, "family-test", id, ".wizard.json"), "utf8"));
-      expect(marker.sheetRedos.abba).toBe(1);   // raised once, by the winner only
+      expect(marker.sheetRedos.abba).toBe(1); // raised once, by the winner only
       expect(estimates).toBe(1);
 
       started = false;
       track = false;
-      const id2 = (await call(port, "POST", "/api/orders", { json: { consent: true, adult: true } })).json.orderId as string;
+      const id2 = (await call(port, "POST", "/api/orders", { json: { consent: true, adult: true } })).json
+        .orderId as string;
       await call(port, "PUT", `/api/orders/${id2}/family`, { json: { people: PEOPLE } });
       const run = call(port, "POST", `/api/orders/${id2}/run`, { json: { until: "book" } });
-      await new Promise(r => setTimeout(r, 15));   // the estimate is in progress
+      await new Promise((r) => setTimeout(r, 15)); // the estimate is in progress
       started = false;
       const del = call(port, "DELETE", `/api/orders/${id2}`);
       const [r1, r2] = await Promise.all([run, del]);
       expect([r1.status, r2.status]).toEqual([202, 204]);
       expect(existsSync(join(root, "family-test", id2))).toBe(false);
       expect(existsSync(join(root, "family-test", id2, ".wizard.json"))).toBe(false);
-    } finally { server.close(); rmSync(root, { recursive: true, force: true }); }
+    } finally {
+      server.close();
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it("a step saved during a run's estimate is kept (and the run's counters too); a step after delete is 404", async () => {
     const root = makeRoot();
     const runner = {
-      isRunning: () => false, logTail: () => [],
-      estimate: async () => { await new Promise(r => setTimeout(r, 60)); return "Estimated cost from scratch: $1.00 (worst case with redraws $2.00); cap $20 (x)."; },
+      isRunning: () => false,
+      logTail: () => [],
+      estimate: async () => {
+        await new Promise((r) => setTimeout(r, 60));
+        return "Estimated cost from scratch: $1.00 (worst case with redraws $2.00); cap $20 (x).";
+      },
       start: async () => {},
     };
     const { server, port } = await listen(createApiHandler({ repoRoot: root, runner, env: {} }));
     try {
-      const id = (await call(port, "POST", "/api/orders", { json: { consent: true, adult: true } })).json.orderId as string;
+      const id = (await call(port, "POST", "/api/orders", { json: { consent: true, adult: true } })).json
+        .orderId as string;
       await call(port, "PUT", `/api/orders/${id}/family`, { json: { people: PEOPLE } });
       mkdirSync(join(root, "orders-work", id, "sheets"), { recursive: true });
       writeFileSync(join(root, "orders-work", id, "sheets", "abba.png"), "x");
-      const run = call(port, "POST", `/api/orders/${id}/run`, { json: { until: "sheets", redo: { sheets: ["abba"] } } });
-      await new Promise(r => setTimeout(r, 15));   // the estimate is in progress
+      const run = call(port, "POST", `/api/orders/${id}/run`, {
+        json: { until: "sheets", redo: { sheets: ["abba"] } },
+      });
+      await new Promise((r) => setTimeout(r, 15)); // the estimate is in progress
       const step = call(port, "PUT", `/api/orders/${id}/step`, { json: { step: "summary" } });
       const [r1, r2] = await Promise.all([run, step]);
       expect([r1.status, r2.status]).toEqual([202, 204]);
@@ -457,22 +631,34 @@ describe("concurrency and streaming", () => {
       expect((await call(port, "DELETE", `/api/orders/${id}`)).status).toBe(204);
       expect((await call(port, "PUT", `/api/orders/${id}/step`, { json: { step: "photos" } })).status).toBe(404);
       expect(existsSync(join(root, "family-test", id))).toBe(false);
-    } finally { server.close(); rmSync(root, { recursive: true, force: true }); }
+    } finally {
+      server.close();
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it("refuses a DELETE with 409 while a run is really active, and the order survives", async () => {
     const root = makeRoot();
-    const { server, port } = await listen(createApiHandler({ repoRoot: root, runner: createFakeRunner({ repoRoot: root, delayMs: 60 }), env: {} }));
+    const { server, port } = await listen(
+      createApiHandler({ repoRoot: root, runner: createFakeRunner({ repoRoot: root, delayMs: 60 }), env: {} }),
+    );
     try {
-      const id = (await call(port, "POST", "/api/orders", { json: { consent: true, adult: true } })).json.orderId as string;
+      const id = (await call(port, "POST", "/api/orders", { json: { consent: true, adult: true } })).json
+        .orderId as string;
       await call(port, "PUT", `/api/orders/${id}/family`, { json: { people: PEOPLE } });
-      for (const pid of ["abba", "kid"]) await call(port, "PUT", `/api/orders/${id}/photos/${pid}/1`, { raw: PNG, type: "image/png" });
-      expect((await call(port, "POST", `/api/orders/${id}/run`, { json: { until: "descriptions", capUsd: 5 } })).status).toBe(202);
+      for (const pid of ["abba", "kid"])
+        await call(port, "PUT", `/api/orders/${id}/photos/${pid}/1`, { raw: PNG, type: "image/png" });
+      expect(
+        (await call(port, "POST", `/api/orders/${id}/run`, { json: { until: "descriptions", capUsd: 5 } })).status,
+      ).toBe(202);
       expect((await call(port, "DELETE", `/api/orders/${id}`)).status).toBe(409);
       expect(existsSync(join(root, "family-test", id, ".wizard.json"))).toBe(true);
       expect((await waitIdle(port, id)).run.state).toBe("stopped");
       expect((await call(port, "DELETE", `/api/orders/${id}`)).status).toBe(204);
-    } finally { server.close(); rmSync(root, { recursive: true, force: true }); }
+    } finally {
+      server.close();
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it("answers 413 at once to a chunked photo upload past 5 MB and destroys the request stream", async () => {
@@ -482,32 +668,52 @@ describe("concurrency and streaming", () => {
     const { server, port } = await listen((req, res, next) => {
       const rec: { req: http.IncomingMessage; status?: number } = { req };
       seen.push(rec);
-      res.on("finish", () => { rec.status = res.statusCode; });
+      res.on("finish", () => {
+        rec.status = res.statusCode;
+      });
       api(req, res, next);
     });
     try {
-      const id = (await call(port, "POST", "/api/orders", { json: { consent: true, adult: true } })).json.orderId as string;
+      const id = (await call(port, "POST", "/api/orders", { json: { consent: true, adult: true } })).json
+        .orderId as string;
       await call(port, "PUT", `/api/orders/${id}/family`, { json: { people: PEOPLE } });
       const sent = 40 * 1024 * 1024;
-      await new Promise<void>(resolve => {
-        const req = http.request({ host: "127.0.0.1", port, method: "PUT", path: `/api/orders/${id}/photos/abba/1`, agent: false,
-          headers: { "content-type": "image/png", "transfer-encoding": "chunked", connection: "close" } }, res => { res.resume(); resolve(); });
-        req.on("error", () => resolve());   // the stream is destroyed after the answer: the client may see a reset
+      await new Promise<void>((resolve) => {
+        const req = http.request(
+          {
+            host: "127.0.0.1",
+            port,
+            method: "PUT",
+            path: `/api/orders/${id}/photos/abba/1`,
+            agent: false,
+            headers: { "content-type": "image/png", "transfer-encoding": "chunked", connection: "close" },
+          },
+          (res) => {
+            res.resume();
+            resolve();
+          },
+        );
+        req.on("error", () => resolve()); // the stream is destroyed after the answer: the client may see a reset
         req.on("close", () => resolve());
         req.write(PNG);
         const chunk = Buffer.alloc(1024 * 1024);
         let i = 0;
-        const push = () => { if (i++ < 40 && !req.destroyed) req.write(chunk, push); };
+        const push = () => {
+          if (i++ < 40 && !req.destroyed) req.write(chunk, push);
+        };
         push();
       });
       const upload = seen.at(-1)!;
-      for (let i = 0; i < 100 && !upload.req.destroyed; i++) await new Promise(r => setTimeout(r, 10));
+      for (let i = 0; i < 100 && !upload.req.destroyed; i++) await new Promise((r) => setTimeout(r, 10));
       expect(upload.status).toBe(413);
-      expect(upload.req.destroyed).toBe(true);   // not drained to the end
+      expect(upload.req.destroyed).toBe(true); // not drained to the end
       expect(upload.req.socket.bytesRead).toBeLessThan(sent);
       expect(upload.req.headers["content-length"]).toBeUndefined();
       expect(existsSync(join(root, "family-test", id, "photos", "abba", "1.png"))).toBe(false);
-    } finally { server.close(); rmSync(root, { recursive: true, force: true }); }
+    } finally {
+      server.close();
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });
 
@@ -517,11 +723,18 @@ describe("process runner", () => {
     const spawn = (cmd: string, args: string[], opts: any) => {
       calls.push({ cmd, args, opts });
       const child = new EventEmitter() as any;
-      child.pid = process.pid;   // alive, but not a book.mjs process
+      child.pid = process.pid; // alive, but not a book.mjs process
       child.stdout = new EventEmitter();
       child.stderr = new EventEmitter();
       child.unref = () => {};
-      if (args.includes("--dry-run")) setTimeout(() => { child.stdout.emit("data", "Estimated cost from scratch: $1.00 (worst case with redraws $2.00); cap $20 (x).\n"); child.emit("close", 0); }, 0);
+      if (args.includes("--dry-run"))
+        setTimeout(() => {
+          child.stdout.emit(
+            "data",
+            "Estimated cost from scratch: $1.00 (worst case with redraws $2.00); cap $20 (x).\n",
+          );
+          child.emit("close", 0);
+        }, 0);
       return child;
     };
     return { spawn, calls };
@@ -538,7 +751,7 @@ describe("process runner", () => {
     expect(calls[0]!.args).toEqual([F, `family-test/${id}`, "--order-id", id, "--dry-run"]);
     await runner.estimate(id, { capUsd: 12 });
     expect(calls[1]!.args).toEqual([F, `family-test/${id}`, "--order-id", id, "--cap", "12", "--dry-run"]);
-    expect(runner.isRunning(id)).toBe(false);   // a dry run is never "a run"
+    expect(runner.isRunning(id)).toBe(false); // a dry run is never "a run"
 
     const base = [F, `family-test/${id}`, "--order-id", id, "--cap", "20"];
     const cases: [any, string[]][] = [
@@ -576,14 +789,19 @@ describe("process runner", () => {
     writeFileSync(join(work, "ux-run.lock"), "999999999");
     expect(runner.isRunning(id)).toBe(false);
     expect(existsSync(join(work, "ux-run.lock"))).toBe(false);
-    const live: ChildProcess = realSpawn(process.execPath, ["-e", "setTimeout(()=>{},30000)", "book.mjs"], { stdio: "ignore" });
+    const live: ChildProcess = realSpawn(process.execPath, ["-e", "setTimeout(()=>{},30000)", "book.mjs"], {
+      stdio: "ignore",
+    });
     try {
       writeFileSync(join(work, "ux-run.lock"), String(live.pid));
       if (existsSync(`/proc/${live.pid}/cmdline`)) {
         expect(runner.isRunning(id)).toBe(true);
         await expect(runner.start(id, { until: "book", capUsd: 5 })).rejects.toMatchObject({ code: "RUNNING" });
       }
-    } finally { live.kill(); rmSync(root, { recursive: true, force: true }); }
+    } finally {
+      live.kill();
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it("returns the log tail with the handler's keys redacted", () => {
@@ -592,7 +810,11 @@ describe("process runner", () => {
     const work = join(root, "orders-work", id);
     mkdirSync(work, { recursive: true });
     writeFileSync(join(work, "ux-run.log"), ["one", "key is sk-secret-value-1234", "three"].join("\n") + "\n");
-    const runner = createProcessRunner({ repoRoot: root, spawn: stubSpawn().spawn, env: { AZURE_IMAGE_API_KEY: "sk-secret-value-1234" } });
+    const runner = createProcessRunner({
+      repoRoot: root,
+      spawn: stubSpawn().spawn,
+      env: { AZURE_IMAGE_API_KEY: "sk-secret-value-1234" },
+    });
     const tail = runner.logTail(id, 2);
     expect(tail).toEqual(["key is [redacted]", "three"]);
     rmSync(root, { recursive: true, force: true });
@@ -605,14 +827,21 @@ describe("pictures and live progress (wizard fixes)", () => {
     const runner = { isRunning: () => false, logTail: () => [], estimate: async () => "", start: async () => {} };
     const { server, port } = await listen(createApiHandler({ repoRoot: root, runner, env: {} }));
     try {
-      const id = (await call(port, "POST", "/api/orders", { json: { consent: true, adult: true } })).json.orderId as string;
+      const id = (await call(port, "POST", "/api/orders", { json: { consent: true, adult: true } })).json
+        .orderId as string;
       const work = join(root, "orders-work", id);
       mkdirSync(join(work, "images"), { recursive: true });
       mkdirSync(join(root, "public", "orders", id, "images"), { recursive: true });
-      writeFileSync(join(work, "pages.json"), JSON.stringify({ version: 1, pages: { 3: { file: "page-03.png", format: "png" }, 4: { file: "page-04.png", format: "png" } } }));
-      writeFileSync(join(work, "images", "page-03.png"), PNG);                          // the full-size master
-      writeFileSync(join(root, "public", "orders", id, "images", "page-03.jpg"), JPG);  // its reader copy
-      writeFileSync(join(work, "images", "page-04.png"), PNG);                          // a master with no copy yet
+      writeFileSync(
+        join(work, "pages.json"),
+        JSON.stringify({
+          version: 1,
+          pages: { 3: { file: "page-03.png", format: "png" }, 4: { file: "page-04.png", format: "png" } },
+        }),
+      );
+      writeFileSync(join(work, "images", "page-03.png"), PNG); // the full-size master
+      writeFileSync(join(root, "public", "orders", id, "images", "page-03.jpg"), JPG); // its reader copy
+      writeFileSync(join(work, "images", "page-04.png"), PNG); // a master with no copy yet
       const view = (await call(port, "GET", `/api/orders/${id}`)).json;
       const [p3, p4] = view.pages;
       expect(p3.number).toBe(3);
@@ -624,7 +853,10 @@ describe("pictures and live progress (wizard fixes)", () => {
       // before the reader copy exists, the master is shown
       expect(p4.imageUrl).toMatch(/\/files\/images\/page-04\.png\?v=\d+$/);
       expect((await call(port, "GET", p4.imageUrl)).body.equals(PNG)).toBe(true);
-    } finally { server.close(); rmSync(root, { recursive: true, force: true }); }
+    } finally {
+      server.close();
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it("a master newer than its reader copy (a page just drawn again) is shown from the masters folder", async () => {
@@ -632,23 +864,36 @@ describe("pictures and live progress (wizard fixes)", () => {
     const runner = { isRunning: () => false, logTail: () => [], estimate: async () => "", start: async () => {} };
     const { server, port } = await listen(createApiHandler({ repoRoot: root, runner, env: {} }));
     try {
-      const id = (await call(port, "POST", "/api/orders", { json: { consent: true, adult: true } })).json.orderId as string;
+      const id = (await call(port, "POST", "/api/orders", { json: { consent: true, adult: true } })).json
+        .orderId as string;
       const work = join(root, "orders-work", id);
       const pub = join(root, "public", "orders", id, "images");
       mkdirSync(join(work, "images"), { recursive: true });
       mkdirSync(pub, { recursive: true });
-      writeFileSync(join(work, "pages.json"), JSON.stringify({ version: 1, pages: { 3: { file: "page-03.jpg" }, 4: { file: "page-04.png" }, 5: { file: "page-05.jpg" } } }));
+      writeFileSync(
+        join(work, "pages.json"),
+        JSON.stringify({
+          version: 1,
+          pages: { 3: { file: "page-03.jpg" }, 4: { file: "page-04.png" }, 5: { file: "page-05.jpg" } },
+        }),
+      );
       const NEW = Buffer.concat([JPG, Buffer.from("new")]);
       const at = (s: number) => new Date(Date.UTC(2026, 11, 1, 10, 0, s));
       // page 3: same name; the old copy at 10:00:00, the redrawn master at 10:00:30
-      writeFileSync(join(pub, "page-03.jpg"), JPG); utimesSync(join(pub, "page-03.jpg"), at(0), at(0));
-      writeFileSync(join(work, "images", "page-03.jpg"), NEW); utimesSync(join(work, "images", "page-03.jpg"), at(30), at(30));
+      writeFileSync(join(pub, "page-03.jpg"), JPG);
+      utimesSync(join(pub, "page-03.jpg"), at(0), at(0));
+      writeFileSync(join(work, "images", "page-03.jpg"), NEW);
+      utimesSync(join(work, "images", "page-03.jpg"), at(30), at(30));
       // page 4: a .png master with a .jpg copy, the master newer
-      writeFileSync(join(pub, "page-04.jpg"), JPG); utimesSync(join(pub, "page-04.jpg"), at(0), at(0));
-      writeFileSync(join(work, "images", "page-04.png"), PNG); utimesSync(join(work, "images", "page-04.png"), at(30), at(30));
+      writeFileSync(join(pub, "page-04.jpg"), JPG);
+      utimesSync(join(pub, "page-04.jpg"), at(0), at(0));
+      writeFileSync(join(work, "images", "page-04.png"), PNG);
+      utimesSync(join(work, "images", "page-04.png"), at(30), at(30));
       // page 5: the copy is as new as the master (boundary): the copy wins
-      writeFileSync(join(pub, "page-05.jpg"), JPG); utimesSync(join(pub, "page-05.jpg"), at(30), at(30));
-      writeFileSync(join(work, "images", "page-05.jpg"), NEW); utimesSync(join(work, "images", "page-05.jpg"), at(30), at(30));
+      writeFileSync(join(pub, "page-05.jpg"), JPG);
+      utimesSync(join(pub, "page-05.jpg"), at(30), at(30));
+      writeFileSync(join(work, "images", "page-05.jpg"), NEW);
+      utimesSync(join(work, "images", "page-05.jpg"), at(30), at(30));
       const [p3, p4, p5] = (await call(port, "GET", `/api/orders/${id}`)).json.pages;
       expect(p3.imageUrl).toMatch(new RegExp(`^/api/orders/${id}/files/masters/page-03\\.jpg\\?v=\\d+$`));
       expect(p3.drawnAt).toBe(at(30).toISOString());
@@ -660,22 +905,30 @@ describe("pictures and live progress (wizard fixes)", () => {
       expect(p5.imageUrl).toMatch(/\/files\/images\/page-05\.jpg\?v=\d+$/);
       expect((await call(port, "GET", p5.imageUrl)).body.equals(JPG)).toBe(true);
       expect((await call(port, "GET", `/api/orders/${id}/files/masters/..%2Fpage-03.jpg`)).status).toBe(404);
-    } finally { server.close(); rmSync(root, { recursive: true, force: true }); }
+    } finally {
+      server.close();
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it("tells pagesTotal (from the book), run.startedAt (from the last run), and the fake runner draws pages one by one", async () => {
     const root = makeRoot();
-    const { server, port } = await listen(createApiHandler({ repoRoot: root, runner: createFakeRunner({ repoRoot: root, delayMs: 1 }), env: {} }));
+    const { server, port } = await listen(
+      createApiHandler({ repoRoot: root, runner: createFakeRunner({ repoRoot: root, delayMs: 1 }), env: {} }),
+    );
     try {
       const book = JSON.parse(readFileSync(join(root, "public", "book", "book.json"), "utf8"));
-      const expected = book.pages.filter((p: any) => (p.image?.cast ?? []).some((c: string) => c === "family" || c === "modern")).length;
+      const expected = book.pages.filter((p: any) =>
+        (p.image?.cast ?? []).some((c: string) => c === "family" || c === "modern"),
+      ).length;
       expect(expected).toBeGreaterThan(1);
       const created = (await call(port, "POST", "/api/orders", { json: { consent: true, adult: true } })).json;
       expect(created.pagesTotal).toBe(expected);
       expect(created.run.startedAt).toBeNull();
       const id = created.orderId as string;
       await call(port, "PUT", `/api/orders/${id}/family`, { json: { people: PEOPLE } });
-      for (const pid of ["abba", "kid"]) await call(port, "PUT", `/api/orders/${id}/photos/${pid}/1`, { raw: PNG, type: "image/png" });
+      for (const pid of ["abba", "kid"])
+        await call(port, "PUT", `/api/orders/${id}/photos/${pid}/1`, { raw: PNG, type: "image/png" });
       const hold = join(root, "orders-work", id, "fake-hold-pages");
       mkdirSync(join(root, "orders-work", id), { recursive: true });
       writeFileSync(hold, "");
@@ -688,9 +941,9 @@ describe("pictures and live progress (wizard fixes)", () => {
       for (let i = 0; i < 400; i++) {
         view = (await call(port, "GET", `/api/orders/${id}`)).json;
         if ((view.pages ?? []).some((p: any) => p.imageUrl)) break;
-        await new Promise(r => setTimeout(r, 15));
+        await new Promise((r) => setTimeout(r, 15));
       }
-      await new Promise(r => setTimeout(r, 150));
+      await new Promise((r) => setTimeout(r, 150));
       view = (await call(port, "GET", `/api/orders/${id}`)).json;
       expect(view.run.state).toBe("running");
       expect(view.run.startedAt).toBe(started.json.startedAt);
@@ -700,7 +953,8 @@ describe("pictures and live progress (wizard fixes)", () => {
       expect(done.run.state).toBe("done");
       expect(done.pages.filter((p: any) => p.imageUrl)).toHaveLength(expected);
       expect(done.run.redoPages).toBeNull();
-      for (const p of done.pages) expect(Date.parse(p.drawnAt)).toBeGreaterThanOrEqual(Date.parse(started.json.startedAt));
+      for (const p of done.pages)
+        expect(Date.parse(p.drawnAt)).toBeGreaterThanOrEqual(Date.parse(started.json.startedAt));
       // a page redo: the run tells which pages it draws again, and the redrawn page's drawnAt is after its start
       const n = done.pages[0].number as number;
       const redo = await call(port, "POST", `/api/orders/${id}/run`, { json: { until: "book", redo: { pages: [n] } } });
@@ -708,7 +962,10 @@ describe("pictures and live progress (wizard fixes)", () => {
       expect(redo.json.redoPages).toEqual([n]);
       const after = await waitIdle(port, id);
       expect(Date.parse(after.pages[0].drawnAt)).toBeGreaterThanOrEqual(Date.parse(redo.json.startedAt));
-    } finally { server.close(); rmSync(root, { recursive: true, force: true }); }
+    } finally {
+      server.close();
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });
 
@@ -721,13 +978,22 @@ describe("share links (local API)", () => {
 
   beforeAll(async () => {
     root = makeRoot();
-    const runner = { isRunning: () => state.running, logTail: () => [], estimate: async () => "", start: async () => {} };
+    const runner = {
+      isRunning: () => state.running,
+      logTail: () => [],
+      estimate: async () => "",
+      start: async () => {},
+    };
     ({ server, port } = await listen(createApiHandler({ repoRoot: root, runner, env: {} })));
   });
-  afterAll(() => { server.close(); rmSync(root, { recursive: true, force: true }); });
+  afterAll(() => {
+    server.close();
+    rmSync(root, { recursive: true, force: true });
+  });
 
   const newOrder = async (withBook = true) => {
-    const id = (await call(port, "POST", "/api/orders", { json: { consent: true, adult: true } })).json.orderId as string;
+    const id = (await call(port, "POST", "/api/orders", { json: { consent: true, adult: true } })).json
+      .orderId as string;
     if (withBook) {
       const pub = join(root, "public", "orders", id);
       mkdirSync(join(pub, "images"), { recursive: true });
@@ -752,7 +1018,9 @@ describe("share links (local API)", () => {
     expect(r.json.url).toMatch(/^\/\?share=[A-Za-z0-9_-]{32}$/);
     expect(Number.isNaN(Date.parse(r.json.createdAt))).toBe(false);
     expect((await call(port, "GET", `/api/orders/${id}`)).json.share).toEqual(r.json);
-    expect(JSON.parse(readFileSync(join(root, "family-test", id, ".wizard.json"), "utf8")).share.token).toBe(tokenOf(r));
+    expect(JSON.parse(readFileSync(join(root, "family-test", id, ".wizard.json"), "utf8")).share.token).toBe(
+      tokenOf(r),
+    );
   });
 
   it("is 409 with no finished book and while a run is going; 404 for an order the wizard did not make", async () => {
@@ -760,7 +1028,11 @@ describe("share links (local API)", () => {
     expect((await make(empty)).status).toBe(409);
     const id = await newOrder();
     state.running = true;
-    try { expect((await make(id)).status).toBe(409); } finally { state.running = false; }
+    try {
+      expect((await make(id)).status).toBe(409);
+    } finally {
+      state.running = false;
+    }
     expect((await make(id)).status).toBe(200);
     expect((await make("fam-0000aaaa")).status).toBe(404);
     expect((await call(port, "DELETE", "/api/orders/fam-0000aaaa/share")).status).toBe(404);
@@ -801,7 +1073,13 @@ describe("share links (local API)", () => {
     const t = tokenOf(await make(id));
     await call(port, "DELETE", `/api/orders/${id}/share`);
     const bodies = new Set<string>();
-    for (const p of ["/api/share/abc/book/book.json", `/api/share/${"A".repeat(32)}/book/book.json`, `/api/share/${"A".repeat(65)}/book/book.json`, at(t, "book.json"), `/api/share/%ZZ/book/book.json`]) {
+    for (const p of [
+      "/api/share/abc/book/book.json",
+      `/api/share/${"A".repeat(32)}/book/book.json`,
+      `/api/share/${"A".repeat(65)}/book/book.json`,
+      at(t, "book.json"),
+      `/api/share/%ZZ/book/book.json`,
+    ]) {
       const r = await call(port, "GET", p);
       expect(r.status, p).toBe(404);
       bodies.add(r.body.toString());
@@ -832,7 +1110,8 @@ describe("share links (local API)", () => {
   it("only GET works on a share URL", async () => {
     const id = await newOrder();
     const t = tokenOf(await make(id));
-    for (const m of ["POST", "PUT", "DELETE"]) expect((await call(port, m, at(t, "book.json"), m === "DELETE" ? {} : { json: {} })).status, m).not.toBe(200);
+    for (const m of ["POST", "PUT", "DELETE"])
+      expect((await call(port, m, at(t, "book.json"), m === "DELETE" ? {} : { json: {} })).status, m).not.toBe(200);
   });
 
   it("deleting the order invalidates the link", async () => {
@@ -870,16 +1149,28 @@ describe("support messages (local API)", () => {
   beforeAll(async () => {
     root = makeRoot();
     const runner = { isRunning: () => false, logTail: () => [], estimate: async () => "", start: async () => {} };
-    ({ server, port } = await listen(createApiHandler({ repoRoot: root, runner, env: { FAMILY_UX_FAKE: "1" }, now: () => clock })));
-    ({ server: fakeServer, port: fakePort } = await listen(createApiHandler({ repoRoot: root, runner, env: {}, now: () => clock })));
+    ({ server, port } = await listen(
+      createApiHandler({ repoRoot: root, runner, env: { FAMILY_UX_FAKE: "1" }, now: () => clock }),
+    ));
+    ({ server: fakeServer, port: fakePort } = await listen(
+      createApiHandler({ repoRoot: root, runner, env: {}, now: () => clock }),
+    ));
   });
-  afterAll(() => { server.close(); fakeServer.close(); rmSync(root, { recursive: true, force: true }); });
+  afterAll(() => {
+    server.close();
+    fakeServer.close();
+    rmSync(root, { recursive: true, force: true });
+  });
 
   const dir = () => join(root, "family-test", ".support");
   /** Starts every test from an empty support folder at a known time. */
-  const reset = () => { rmSync(dir(), { recursive: true, force: true }); clock = Date.parse("2026-12-01T12:00:00Z"); };
+  const reset = () => {
+    rmSync(dir(), { recursive: true, force: true });
+    clock = Date.parse("2026-12-01T12:00:00Z");
+  };
   const T = "/api/support/threads";
-  const open = (subject = "My book", body = "Hello there", extra: object = {}, p = port) => call(p, "POST", T, { json: { subject, body, ...extra } });
+  const open = (subject = "My book", body = "Hello there", extra: object = {}, p = port) =>
+    call(p, "POST", T, { json: { subject, body, ...extra } });
   const post = (tid: string, body: unknown, p = port) => call(p, "POST", `${T}/${tid}/messages`, { json: body });
   const idOf = async () => (await open()).json.id as string;
   const rawFile = (tid: string) => join(dir(), `${tid}.json`);
@@ -887,7 +1178,17 @@ describe("support messages (local API)", () => {
   function seed(id: string, over: Record<string, unknown> = {}) {
     mkdirSync(dir(), { recursive: true });
     const at = new Date(clock).toISOString();
-    const t = { id, subject: "Seeded", orderId: null, status: "open", createdAt: at, updatedAt: at, unread: false, messages: [{ id: "m1", at, from: "customer", body: "x" }], ...over };
+    const t = {
+      id,
+      subject: "Seeded",
+      orderId: null,
+      status: "open",
+      createdAt: at,
+      updatedAt: at,
+      unread: false,
+      messages: [{ id: "m1", at, from: "customer", body: "x" }],
+      ...over,
+    };
     writeFileSync(rawFile(id), JSON.stringify(t));
     return t;
   }
@@ -899,7 +1200,13 @@ describe("support messages (local API)", () => {
     expect(r.status).toBe(201);
     expect(Object.keys(r.json).sort()).toEqual(KEYS);
     expect(r.json.id).toMatch(/^[a-z0-9]{20,40}$/);
-    expect(r.json).toMatchObject({ subject: "My book", orderId: null, status: "open", unread: false, createdAt: new Date(clock).toISOString() });
+    expect(r.json).toMatchObject({
+      subject: "My book",
+      orderId: null,
+      status: "open",
+      unread: false,
+      createdAt: new Date(clock).toISOString(),
+    });
     expect(r.json.messages).toHaveLength(1);
     expect(Object.keys(r.json.messages[0]).sort()).toEqual(["at", "body", "from", "id"]);
     expect(r.json.messages[0]).toMatchObject({ from: "customer", body: "Hello there \n second line" });
@@ -927,9 +1234,14 @@ describe("support messages (local API)", () => {
 
   it("answers 415 for a body that is not JSON, 400 for broken JSON, and 413 past 16 KB (taking exactly 16 KB)", async () => {
     reset();
-    expect((await call(port, "POST", T, { raw: Buffer.from('{"subject":"a","body":"b"}'), type: "text/plain" })).status).toBe(415);
+    expect(
+      (await call(port, "POST", T, { raw: Buffer.from('{"subject":"a","body":"b"}'), type: "text/plain" })).status,
+    ).toBe(415);
     expect((await call(port, "POST", T, { raw: Buffer.from("{ nope"), type: "application/json" })).status).toBe(400);
-    const make = (n: number) => { const base = JSON.stringify({ subject: "s", body: "b", pad: "" }); return Buffer.from(JSON.stringify({ subject: "s", body: "b", pad: "x".repeat(n - base.length) })); };
+    const make = (n: number) => {
+      const base = JSON.stringify({ subject: "s", body: "b", pad: "" });
+      return Buffer.from(JSON.stringify({ subject: "s", body: "b", pad: "x".repeat(n - base.length) }));
+    };
     expect((await call(port, "POST", T, { raw: make(JSON_MAX), type: "application/json" })).status).toBe(201);
     const over = await call(port, "POST", T, { raw: make(JSON_MAX + 1), type: "application/json" });
     expect(over.status).toBe(413);
@@ -939,7 +1251,8 @@ describe("support messages (local API)", () => {
 
   it("orderId: this wizard's own order links; a malformed or unknown id is 404; a value that is not text is 400; null is no order", async () => {
     reset();
-    const order = (await call(port, "POST", "/api/orders", { json: { consent: true, adult: true } })).json.orderId as string;
+    const order = (await call(port, "POST", "/api/orders", { json: { consent: true, adult: true } })).json
+      .orderId as string;
     const ok = await open("A", "B", { orderId: order });
     expect(ok.status).toBe(201);
     expect(ok.json.orderId).toBe(order);
@@ -949,7 +1262,8 @@ describe("support messages (local API)", () => {
       expect(r.status, orderId).toBe(404);
       expect(r.json).toEqual({ error: "unknown order" });
     }
-    for (const orderId of [7, true, ["x"], {}]) expect((await open("A", "B", { orderId })).status, JSON.stringify(orderId)).toBe(400);
+    for (const orderId of [7, true, ["x"], {}])
+      expect((await open("A", "B", { orderId })).status, JSON.stringify(orderId)).toBe(400);
     expect(readdirSync(dir())).toHaveLength(2);
   });
 
@@ -965,8 +1279,8 @@ describe("support messages (local API)", () => {
     writeFileSync(join(dir(), `${"e".repeat(30)}.json`), "{ broken");
     const r = await call(port, "GET", T);
     expect(r.status).toBe(200);
-    expect(r.json.map((t: any) => t.id)).toEqual(["c", "b", "d", "a"].map(c => c.repeat(30)));
-    for (const t of r.json) expect(Object.keys(t).sort()).toEqual(KEYS.filter(k => k !== "messages"));
+    expect(r.json.map((t: any) => t.id)).toEqual(["c", "b", "d", "a"].map((c) => c.repeat(30)));
+    for (const t of r.json) expect(Object.keys(t).sort()).toEqual(KEYS.filter((k) => k !== "messages"));
   });
 
   it("GET a thread answers the state after marking it read: a simulated reply is unread:true in the list and unread:false from the thread", async () => {
@@ -979,14 +1293,18 @@ describe("support messages (local API)", () => {
     const view = await call(port, "GET", `${T}/${tid}`);
     expect(view.status).toBe(200);
     expect(view.json.unread).toBe(false);
-    expect(view.json.messages.map((m: any) => [m.from, m.body])).toEqual([["customer", "Hello there"], ["support", "We are on it."]]);
+    expect(view.json.messages.map((m: any) => [m.from, m.body])).toEqual([
+      ["customer", "Hello there"],
+      ["support", "We are on it."],
+    ]);
     expect(JSON.parse(readFileSync(rawFile(tid), "utf8")).unread).toBe(false);
     expect((await call(port, "GET", T)).json[0].unread).toBe(false);
   });
 
   it("GET of an unknown, malformed or corrupt thread is 404", async () => {
     reset();
-    for (const id of [MISSING, "short", "A".repeat(30), "a".repeat(41), "..%2f..%2fx"]) expect((await call(port, "GET", `${T}/${id}`)).status, id).toBe(404);
+    for (const id of [MISSING, "short", "A".repeat(30), "a".repeat(41), "..%2f..%2fx"])
+      expect((await call(port, "GET", `${T}/${id}`)).status, id).toBe(404);
     mkdirSync(dir(), { recursive: true });
     writeFileSync(rawFile("f".repeat(30)), "{ broken");
     writeFileSync(rawFile("e".repeat(30)), '{"id":"e"}');
@@ -1006,7 +1324,10 @@ describe("support messages (local API)", () => {
     expect(r.status).toBe(201);
     expect(r.json.status).toBe("open");
     expect(r.json.updatedAt).toBe(new Date(clock).toISOString());
-    expect(r.json.messages.map((m: any) => [m.from, m.body])).toEqual([["customer", "Hello there"], ["customer", "Still odd."]]);
+    expect(r.json.messages.map((m: any) => [m.from, m.body])).toEqual([
+      ["customer", "Hello there"],
+      ["customer", "Still odd."],
+    ]);
   });
 
   it("close and reopen answer 200, move updatedAt only on a real change, and take no body", async () => {
@@ -1028,17 +1349,24 @@ describe("support messages (local API)", () => {
     reset();
     const old = new Date(clock - 2 * HOUR).toISOString();
     const full = "f".repeat(30);
-    seed(full, { messages: Array.from({ length: 200 }, (_, i) => ({ id: `m${i}`, at: old, from: "customer", body: "x" })) });
+    seed(full, {
+      messages: Array.from({ length: 200 }, (_, i) => ({ id: `m${i}`, at: old, from: "customer", body: "x" })),
+    });
     const url = (id: string) => `${T}/${id}/messages`;
     // thread first: an unknown thread is 404 whatever the body is
     expect((await post(MISSING, { body: "" })).status).toBe(404);
     expect((await post(MISSING, { body: "ok" })).status).toBe(404);
     // body next
     expect((await call(port, "POST", url(full), { raw: Buffer.from("{}"), type: "text/plain" })).status).toBe(415);
-    expect((await call(port, "POST", url(full), { raw: Buffer.alloc(JSON_MAX + 5, 0x20), type: "application/json" })).status).toBe(413);
+    expect(
+      (await call(port, "POST", url(full), { raw: Buffer.alloc(JSON_MAX + 5, 0x20), type: "application/json" })).status,
+    ).toBe(413);
     expect((await post(full, { body: "" })).status).toBe(400);
     // then full, before the rate limit
-    for (let i = 0; i < 10; i++) seed(`${i}`.repeat(30), { messages: [{ id: "r", at: new Date(clock).toISOString(), from: "customer", body: "x" }] });
+    for (let i = 0; i < 10; i++)
+      seed(`${i}`.repeat(30), {
+        messages: [{ id: "r", at: new Date(clock).toISOString(), from: "customer", body: "x" }],
+      });
     const f = await post(full, { body: "x" });
     expect(f.status).toBe(409);
     expect(f.json).toEqual({ error: "this conversation is full; start a new one" });
@@ -1055,14 +1383,18 @@ describe("support messages (local API)", () => {
     reset();
     const url = `${T}/${MISSING}/messages`;
     expect((await call(port, "POST", url, { raw: Buffer.from("x"), type: "text/plain" })).status).toBe(404);
-    expect((await call(port, "POST", url, { raw: Buffer.alloc(JSON_MAX + 5, 0x20), type: "application/json" })).status).toBe(404);
+    expect(
+      (await call(port, "POST", url, { raw: Buffer.alloc(JSON_MAX + 5, 0x20), type: "application/json" })).status,
+    ).toBe(404);
   });
 
   it("takes the 200th message and answers 409 for the 201st", async () => {
     reset();
     const old = new Date(clock - 2 * HOUR).toISOString();
     const tid = "c".repeat(30);
-    seed(tid, { messages: Array.from({ length: 199 }, (_, i) => ({ id: `m${i}`, at: old, from: "customer", body: "x" })) });
+    seed(tid, {
+      messages: Array.from({ length: 199 }, (_, i) => ({ id: `m${i}`, at: old, from: "customer", body: "x" })),
+    });
     expect((await post(tid, { body: "200th" })).status).toBe(201);
     expect((await post(tid, { body: "201st" })).status).toBe(409);
     expect(JSON.parse(readFileSync(rawFile(tid), "utf8")).messages).toHaveLength(200);
@@ -1082,7 +1414,9 @@ describe("support messages (local API)", () => {
     expect((await post(tid, { body: "almost" })).status).toBe(429);
     clock += 1;
     expect((await post(tid, { body: "now" })).status).toBe(201);
-    expect(JSON.parse(readFileSync(rawFile(tid), "utf8")).messages.filter((m: any) => m.from === "customer")).toHaveLength(11);
+    expect(
+      JSON.parse(readFileSync(rawFile(tid), "utf8")).messages.filter((m: any) => m.from === "customer"),
+    ).toHaveLength(11);
   });
 
   it("__fake-reply exists only under FAMILY_UX_FAKE=1: it adds a support message, marks it unread, keeps a closed thread closed", async () => {
@@ -1121,13 +1455,13 @@ describe("support messages (local API)", () => {
       const tid = r.json.id as string;
       await post(tid, { body: "SECOND-SECRET" });
       await call(port, "POST", `${T}/${tid}/__fake-reply`, { json: { body: "REPLY-SECRET" } });
-      const lines = spy.mock.calls.map(c => c.map(String).join(" ")).filter(l => l.includes("support notice"));
+      const lines = spy.mock.calls.map((c) => c.map(String).join(" ")).filter((l) => l.includes("support notice"));
       expect(lines).toEqual([
         `support notice: new message on thread ${tid}`,
         `support notice: new message on thread ${tid}`,
         `support notice: reply on thread ${tid}`,
       ]);
-      expect(spy.mock.calls.map(c => c.join(" ")).join("\n")).not.toMatch(/SECRET|@/);
+      expect(spy.mock.calls.map((c) => c.join(" ")).join("\n")).not.toMatch(/SECRET|@/);
     } finally {
       spy.mockRestore();
     }

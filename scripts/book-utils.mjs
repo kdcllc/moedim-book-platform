@@ -37,6 +37,10 @@ export function loadDotEnv(file = ".env") {
 /** The comment block at the top of a script (after the #! line), for --help. */
 export function headerComment(source) {
   const lines = source.split("\n").slice(1);
-  const end = lines.findIndex(l => !l.startsWith("//"));
-  return lines.slice(0, end < 0 ? lines.length : end).map(l => l.replace(/^\/\/ ?/, "")).join("\n");
+  while (lines.length && lines[0].trim() === "") lines.shift(); // the formatter may leave a blank line after #!
+  const end = lines.findIndex((l) => !l.startsWith("//"));
+  return lines
+    .slice(0, end < 0 ? lines.length : end)
+    .map((l) => l.replace(/^\/\/ ?/, ""))
+    .join("\n");
 }

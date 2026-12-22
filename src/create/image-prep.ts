@@ -81,7 +81,15 @@ export async function decodePhoto(file: File, maxSide?: number): Promise<Decoded
       if (!ctx) throw new PhotoPrepError("This browser cannot resize pictures.");
       ctx.drawImage(img, 0, 0, target.width, target.height);
       URL.revokeObjectURL(url);
-      return { source: canvas, width: target.width, height: target.height, close: () => { canvas.width = 0; canvas.height = 0; } };
+      return {
+        source: canvas,
+        width: target.width,
+        height: target.height,
+        close: () => {
+          canvas.width = 0;
+          canvas.height = 0;
+        },
+      };
     }
     return { source: img, width: img.naturalWidth, height: img.naturalHeight, close: () => URL.revokeObjectURL(url) };
   } catch (e) {

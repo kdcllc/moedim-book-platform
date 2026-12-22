@@ -2,7 +2,7 @@
 import * as df from "durable-functions";
 import { createStores } from "../adapters/index.js";
 import type { Stores } from "../ports.js";
-import { finishRun, runStage, type FinishInput, type StageInput } from "../workflow/activities.js";
+import { type FinishInput, finishRun, runStage, type StageInput } from "../workflow/activities.js";
 import { familyRun } from "../workflow/orchestrator.js";
 
 let stores: Stores | null = null;

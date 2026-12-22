@@ -4,16 +4,16 @@ import { randomUUID } from "node:crypto";
 import { CosmosClient } from "@azure/cosmos";
 import type { TokenCredential } from "@azure/identity";
 import {
-  ConflictError,
-  NotFoundError,
   type AccountRecord,
   type AccountStore,
   type AuditEntry,
   type AuditLog,
   type CodeStore,
+  ConflictError,
   type CostEntry,
   type CostLog,
   type LoginCodeRecord,
+  NotFoundError,
   type OrderRecord,
   type OrderStore,
   type RateRecord,
@@ -34,7 +34,10 @@ function code(e: unknown): number | undefined {
 
 function strip<T extends object>(doc: Record<string, unknown>): T {
   const { _rid, _self, _attachments, _ts, _etag, ...rest } = doc;
-  void _rid; void _self; void _attachments; void _ts;
+  void _rid;
+  void _self;
+  void _attachments;
+  void _ts;
   const out = rest as Record<string, unknown>;
   if (typeof _etag === "string") out.etag = _etag;
   return out as T;
@@ -56,7 +59,8 @@ function expired(r: { expiresAt?: unknown } | null): boolean {
 /** findByEmail's pick among several accounts with one email: most orderIds, then the earliest firstSeen. */
 function pickAccount(list: AccountRecord[]): AccountRecord | null {
   const sorted = [...list].sort(
-    (a, b) => (b.orderIds?.length ?? 0) - (a.orderIds?.length ?? 0) || String(a.firstSeen).localeCompare(String(b.firstSeen)),
+    (a, b) =>
+      (b.orderIds?.length ?? 0) - (a.orderIds?.length ?? 0) || String(a.firstSeen).localeCompare(String(b.firstSeen)),
   );
   return sorted[0] ?? null;
 }
@@ -180,9 +184,14 @@ export function createCosmosStores(endpoint: string, database: string, credentia
     },
     async findByEmail(email) {
       const { resources } = await accountsC.items
-        .query({ query: "SELECT * FROM c WHERE LOWER(c.email) = @e", parameters: [{ name: "@e", value: email.toLowerCase() }] })
+        .query({
+          query: "SELECT * FROM c WHERE LOWER(c.email) = @e",
+          parameters: [{ name: "@e", value: email.toLowerCase() }],
+        })
         .fetchAll();
-      return pickAccount(resources.map((r) => asAccount(strip<AccountRecord>(r as unknown as Record<string, unknown>))));
+      return pickAccount(
+        resources.map((r) => asAccount(strip<AccountRecord>(r as unknown as Record<string, unknown>))),
+      );
     },
   };
 
@@ -193,7 +202,10 @@ export function createCosmosStores(endpoint: string, database: string, credentia
   }
 
   /** putDoc, except that a create over an expired record (not yet removed by ttl) replaces it. */
-  async function putLive<T extends { id: string; expiresAt: string; etag?: string }>(c: typeof accountsC, r: T): Promise<T> {
+  async function putLive<T extends { id: string; expiresAt: string; etag?: string }>(
+    c: typeof accountsC,
+    r: T,
+  ): Promise<T> {
     checkAuthId(r.id);
     try {
       return await putDoc(c, r);
@@ -277,7 +289,12 @@ export function createCosmosStores(endpoint: string, database: string, credentia
         .fetchAll();
       return resources.map((r) => {
         const { id, _rid, _self, _etag, _attachments, _ts, ...rest } = r as Record<string, unknown>;
-        void id; void _rid; void _self; void _etag; void _attachments; void _ts;
+        void id;
+        void _rid;
+        void _self;
+        void _etag;
+        void _attachments;
+        void _ts;
         return rest as unknown as CostEntry;
       });
     },

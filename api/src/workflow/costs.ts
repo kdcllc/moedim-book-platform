@@ -20,7 +20,8 @@ const MARK_EVERY = 25;
 export function mapCallLine(orderId: string, line: unknown): CostEntry | null {
   if (!line || typeof line !== "object") return null;
   const e = line as Record<string, unknown>;
-  const kind = typeof e.kind === "string" && e.kind.startsWith("image") ? "image" : e.kind === "claude" ? "claude" : null;
+  const kind =
+    typeof e.kind === "string" && e.kind.startsWith("image") ? "image" : e.kind === "claude" ? "claude" : null;
   if (!kind) return null;
   const outcome = e.outcome === "ok" || e.outcome === "refused" ? e.outcome : "error";
   const num = (v: unknown): number | undefined => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
@@ -68,7 +69,7 @@ export async function syncCosts(stores: Stores, orderId: string, dir: string): P
     return 0;
   }
   const lines = text.split("\n");
-  lines.pop();   // the part after the last newline is empty or a line still being written
+  lines.pop(); // the part after the last newline is empty or a line still being written
   const done = await readMark(stores, orderId);
   let at = done;
   let added = 0;
@@ -79,7 +80,7 @@ export async function syncCosts(stores: Stores, orderId: string, dir: string): P
     try {
       entry = mapCallLine(orderId, JSON.parse(raw));
     } catch {
-      entry = null;   // an unreadable line is skipped, never retried
+      entry = null; // an unreadable line is skipped, never retried
     }
     if (entry) {
       await stores.costs.add(entry);
@@ -94,7 +95,9 @@ export async function syncCosts(stores: Stores, orderId: string, dir: string): P
 /** The pipeline ledger's total ($), or 0 when there is none. */
 export async function ledgerSpent(dir: string, orderId: string): Promise<number> {
   try {
-    const n = Number(JSON.parse(await fsp.readFile(path.join(dir, "orders-work", orderId, "ledger.json"), "utf8")).spentUsd);
+    const n = Number(
+      JSON.parse(await fsp.readFile(path.join(dir, "orders-work", orderId, "ledger.json"), "utf8")).spentUsd,
+    );
     return Number.isFinite(n) ? n : 0;
   } catch {
     return 0;

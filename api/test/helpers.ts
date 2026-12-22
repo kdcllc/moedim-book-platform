@@ -22,12 +22,18 @@ export function cleanTempRoots(): void {
 export const foundation = JSON.parse(readFileSync(path.join(REPO, "public", "book", "book.json"), "utf8"));
 
 /** A valid 1x1 PNG. */
-export const PNG = Uint8Array.from(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64"));
+export const PNG = Uint8Array.from(
+  Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+    "base64",
+  ),
+);
 /** JPEG magic bytes with filler (enough for the magic-byte check). */
 export const JPG = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, ...new Array(32).fill(1)]);
 
 export const enc = (s: string): Uint8Array => new TextEncoder().encode(s);
-export const dec = (b: Uint8Array | string | null): string => (b === null ? "" : typeof b === "string" ? b : new TextDecoder().decode(b));
+export const dec = (b: Uint8Array | string | null): string =>
+  b === null ? "" : typeof b === "string" ? b : new TextDecoder().decode(b);
 
 /** Invented people, illustrated-only children. */
 export const PEOPLE = [
@@ -77,11 +83,21 @@ export interface CallOpts {
 }
 
 /** `email` is the fake support-notice sender (createFakeEmailSender() or a throwing one); omitted = no email. */
-export function makeHarness(opts: { env?: Record<string, string | undefined>; wrapStores?: (s: Stores) => Stores; email?: EmailSender } = {}): Harness {
+export function makeHarness(
+  opts: { env?: Record<string, string | undefined>; wrapStores?: (s: Stores) => Stores; email?: EmailSender } = {},
+): Harness {
   const root = tempRoot();
   const base = createFsStores(root);
   const audits: AuditEntry[] = [];
-  const stores0: Stores = { ...base, audit: { add: async e => { audits.push(e); await base.audit.add(e); } } };
+  const stores0: Stores = {
+    ...base,
+    audit: {
+      add: async (e) => {
+        audits.push(e);
+        await base.audit.add(e);
+      },
+    },
+  };
   const stores = opts.wrapStores ? opts.wrapStores(stores0) : stores0;
   const clock = { t: Date.parse("2026-12-01T12:00:00Z") };
   const errors: unknown[] = [];
@@ -108,7 +124,7 @@ export function makeHarness(opts: { env?: Record<string, string | undefined>; wr
       const u = r.headers["x-test-user"];
       return u ? { userId: u, email: r.headers["x-test-email"] || null } : null;
     },
-    onError: e => errors.push(e),
+    onError: (e) => errors.push(e),
     email: opts.email,
   });
   async function call(method: string, p: string, o: CallOpts = {}): Promise<Reply> {
@@ -123,10 +139,21 @@ export function makeHarness(opts: { env?: Record<string, string | undefined>; wr
     }
     if (o.body) body = o.body;
     if (o.type) headers["content-type"] = o.type;
-    const r = await handler({ method, path: p, query: o.query ?? {}, headers, body, remoteHost: o.remoteHost ?? "10.0.0.1" });
+    const r = await handler({
+      method,
+      path: p,
+      query: o.query ?? {},
+      headers,
+      body,
+      remoteHost: o.remoteHost ?? "10.0.0.1",
+    });
     let json: any = null;
     if (typeof r.body === "string") {
-      try { json = JSON.parse(r.body); } catch { /* not JSON */ }
+      try {
+        json = JSON.parse(r.body);
+      } catch {
+        /* not JSON */
+      }
     }
     return { status: r.status, headers: r.headers, body: r.body, json };
   }
@@ -145,7 +172,10 @@ export function makeHarness(opts: { env?: Record<string, string | undefined>; wr
     },
     async makeFamilyOrder(who = "alice") {
       const id = await h.makeOrder(who);
-      const r = await call("PUT", `/api/orders/${id}/family`, { who, json: { people: PEOPLE, titleLine: "The Test Family" } });
+      const r = await call("PUT", `/api/orders/${id}/family`, {
+        who,
+        json: { people: PEOPLE, titleLine: "The Test Family" },
+      });
       if (r.status !== 200) throw new Error(`family: ${r.status} ${dec(r.body)}`);
       return id;
     },
@@ -166,7 +196,18 @@ export async function seedOrder(stores: Stores, over: Partial<OrderRecord> & { i
     consent: { adult: true, at: now },
     family: { people: PEOPLE },
     descriptions: {},
-    run: { state: "idle", status: null, until: null, startedAt: null, finishedAt: null, redoPages: null, capUsd: null, spentUsd: 0, error: null, instanceId: null },
+    run: {
+      state: "idle",
+      status: null,
+      until: null,
+      startedAt: null,
+      finishedAt: null,
+      redoPages: null,
+      capUsd: null,
+      spentUsd: 0,
+      error: null,
+      instanceId: null,
+    },
     sheetRedos: {},
     pageRedos: {},
     ...over,

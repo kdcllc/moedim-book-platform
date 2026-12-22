@@ -1,5 +1,14 @@
 // Typed fetch client for the hosted admin API (/api/admin/*). See docs/family-book/ux-api.md § Admin API.
-import type { AdminSupportThreadSummary, AdminSupportThreadView, AdminAdmins, AdminBook, AdminCost, AdminMe, AdminPerson, AdminSettings } from "../create/api-types";
+import type {
+  AdminAdmins,
+  AdminBook,
+  AdminCost,
+  AdminMe,
+  AdminPerson,
+  AdminSettings,
+  AdminSupportThreadSummary,
+  AdminSupportThreadView,
+} from "../create/api-types";
 
 export class AdminApiError extends Error {
   readonly status: number;
@@ -47,14 +56,17 @@ export const adminApi = {
   books: (userId: string) => call<AdminBook[]>(`/api/admin/people/${enc(userId)}/books`),
   costs: (orderId: string) => call<AdminCost[]>(`/api/admin/books/${enc(orderId)}/costs`),
   settings: () => call<AdminSettings>("/api/admin/settings"),
-  saveSettings: (s: { userCapUsd: number; orderCapUsd: number }) => call<AdminSettings>("/api/admin/settings", "PUT", s),
+  saveSettings: (s: { userCapUsd: number; orderCapUsd: number }) =>
+    call<AdminSettings>("/api/admin/settings", "PUT", s),
   admins: () => call<AdminAdmins>("/api/admin/admins"),
   saveAdmins: (admins: string[]) => call<AdminAdmins>("/api/admin/admins", "PUT", { admins }),
   listSupport: (status?: "open" | "closed" | "all") =>
     call<AdminSupportThreadSummary[]>(`/api/admin/support${status ? `?status=${status}` : ""}`),
   getSupport: (tid: string) => call<AdminSupportThreadView>(`/api/admin/support/${enc(tid)}`),
-  replySupport: (tid: string, body: string) => call<AdminSupportThreadView>(`/api/admin/support/${enc(tid)}/messages`, "POST", { body }),
-  noteSupport: (tid: string, body: string) => call<AdminSupportThreadView>(`/api/admin/support/${enc(tid)}/notes`, "POST", { body }),
+  replySupport: (tid: string, body: string) =>
+    call<AdminSupportThreadView>(`/api/admin/support/${enc(tid)}/messages`, "POST", { body }),
+  noteSupport: (tid: string, body: string) =>
+    call<AdminSupportThreadView>(`/api/admin/support/${enc(tid)}/notes`, "POST", { body }),
   updateSupport: (tid: string, change: { status?: "open" | "closed"; assignee?: string | null }) =>
     call<AdminSupportThreadView>(`/api/admin/support/${enc(tid)}`, "PUT", change),
 };

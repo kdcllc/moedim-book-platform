@@ -37,7 +37,12 @@ export function siteUrlOf(env: Env): string | null {
 const TITLE = "The Story of Hanukkah";
 
 function esc(s: string): string {
-  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+  return s
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
 }
 
 function build(to: string, subject: string, sentence: string, linkText: string, link: string | null): EmailMessage {

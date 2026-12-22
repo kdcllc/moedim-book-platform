@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+// biome-ignore format: @ts-expect-error must stay on the line it covers
 // @ts-expect-error plain .mjs script, no type declarations
 const { MOUSE_REGIONS, MOUSE_HIDING_PLACES, pickMouseSpots } = (await import("../../scripts/family/mouse-spot.mjs")) as Record<string, any>;
 // @ts-expect-error plain .mjs script, no type declarations
@@ -19,7 +20,10 @@ describe("mouse regions and hiding places", () => {
   it("has at least 16 distinct objects, none a person, face, body part, lap or light", () => {
     expect(MOUSE_HIDING_PLACES.length).toBeGreaterThanOrEqual(16);
     expect(new Set(MOUSE_HIDING_PLACES).size).toBe(MOUSE_HIDING_PLACES.length);
-    for (const p of MOUSE_HIDING_PLACES) expect(p, p).not.toMatch(/\b(person|people|face|faces|lap|hand|hands|arm|arms|leg|legs|foot|feet|head|body|man|woman|girl|boy|child|lamp|lamps|menorah|hanukkiyah|candle|candles|light|lights)\b/i);
+    for (const p of MOUSE_HIDING_PLACES)
+      expect(p, p).not.toMatch(
+        /\b(person|people|face|faces|lap|hand|hands|arm|arms|leg|legs|foot|feet|head|body|man|woman|girl|boy|child|lamp|lamps|menorah|hanukkiyah|candle|candles|light|lights)\b/i,
+      );
   });
 });
 
@@ -48,7 +52,7 @@ describe("pickMouseSpots", () => {
   it("gives every page of a 20-page list its own region+object pair", () => {
     for (const seed of ["a", "b", "c"]) {
       const s = Object.values<any>(pickMouseSpots(seed, pages(20)));
-      expect(new Set(s.map(v => `${v.region}|${v.place}`)).size).toBe(20);
+      expect(new Set(s.map((v) => `${v.region}|${v.place}`)).size).toBe(20);
     }
   });
   it("keeps every region+object pair unique up to 8 x objects pages, with no consecutive region", () => {
@@ -56,8 +60,10 @@ describe("pickMouseSpots", () => {
     for (const seed of ["a", "b", "c", "order-7", "z9", "k"]) {
       const list = pages(n);
       const s = pickMouseSpots(seed, list);
-      expect(new Set(list.map(p => `${s[p].region}|${s[p].place}`)).size, seed).toBe(n);
-      list.forEach((p, i) => { if (i) expect(s[p].region, `${seed} page ${p}`).not.toBe(s[list[i - 1]!].region); });
+      expect(new Set(list.map((p) => `${s[p].region}|${s[p].place}`)).size, seed).toBe(n);
+      list.forEach((p, i) => {
+        if (i) expect(s[p].region, `${seed} page ${p}`).not.toBe(s[list[i - 1]!].region);
+      });
     }
   });
   it("the sentence has the region words and the object, and trips no risky or forbidden page word", () => {

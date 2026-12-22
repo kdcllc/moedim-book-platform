@@ -18,13 +18,13 @@ function refNode(ref: string, book: Book): Node {
  *  The story's words are not changed. */
 function linkify(text: string, glossary: Map<string, GlossaryEntry>, used: Set<string>): DocumentFragment {
   const frag = document.createDocumentFragment();
-  const terms = [...glossary.values()].map(g => g.term).filter(t => !used.has(t.toLowerCase()));
+  const terms = [...glossary.values()].map((g) => g.term).filter((t) => !used.has(t.toLowerCase()));
   if (!terms.length) {
     frag.append(text);
     return frag;
   }
   terms.sort((a, b) => b.length - a.length);
-  const escaped = terms.map(t => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  const escaped = terms.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
   const re = new RegExp(`\\b(${escaped.join("|")})\\b`, "gi");
   let last = 0;
   for (let m = re.exec(text); m; m = re.exec(text)) {
@@ -65,11 +65,7 @@ export function buildMouseHunt(hint: string): HTMLElement {
   return box;
 }
 
-export function buildPage(
-  page: Page,
-  book: Book,
-  glossary: Map<string, GlossaryEntry>,
-): HTMLElement {
+export function buildPage(page: Page, book: Book, glossary: Map<string, GlossaryEntry>): HTMLElement {
   if (page.number === DEDICATION_NUMBER) return buildDedication(page);
   const root = el("article", "page");
   const isCover = page.number === 0;
@@ -79,7 +75,10 @@ export function buildPage(
   const figure = el("div", "page-figure");
   const src = assetUrl(page.image.file);
   // CSSOM, not a style attribute: the production CSP (style-src 'self') blocks inline styles.
-  figure.style.setProperty("--pic", `url("${src.replace(/[\\"]/g, "\\$&").replace(/\n/g, "\\A ").replace(/\r/g, "\\D ")}")`);
+  figure.style.setProperty(
+    "--pic",
+    `url("${src.replace(/[\\"]/g, "\\$&").replace(/\n/g, "\\A ").replace(/\r/g, "\\D ")}")`,
+  );
   const img = el("img", "page-image");
   img.alt = page.image.alt;
   img.decoding = "async";

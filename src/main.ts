@@ -1,11 +1,25 @@
 import "./styles.css";
-import { downloadColoring, printColoring } from "./coloring";
-import { assetUrl, BookLoadError, CREATE_AVAILABLE, ORDERS_VIA_API, hashIsDedication, loadBook, needsResave, orderIdFrom, readHash, shareTokenFrom, store, writeHash, type LoadedBook } from "./data";
 import { readerSignInHelp } from "./account-help";
+import { downloadColoring, printColoring } from "./coloring";
 import { signInPageHref } from "./create/account";
+import {
+  assetUrl,
+  BookLoadError,
+  CREATE_AVAILABLE,
+  hashIsDedication,
+  type LoadedBook,
+  loadBook,
+  needsResave,
+  ORDERS_VIA_API,
+  orderIdFrom,
+  readHash,
+  shareTokenFrom,
+  store,
+  writeHash,
+} from "./data";
 import { byId, el } from "./dom";
 import { buildPage, DEDICATION_NUMBER, dedicationView, speechText } from "./pageView";
-import { groupVoices, resolveVoice, speechLang, speechRate, type ReadAloudSettings, type ReadSpeed } from "./readAloud";
+import { groupVoices, type ReadAloudSettings, type ReadSpeed, resolveVoice, speechLang, speechRate } from "./readAloud";
 import type { Page } from "./types";
 
 // Must match CONTENT_CACHE in public/sw.js. Raising "version" in package.json resets it.
@@ -65,7 +79,10 @@ async function start(): Promise<void> {
   const titleLine = data.book.personalization?.titleLine;
   document.title = titleLine ? `${data.book.title} — ${titleLine}` : data.book.title;
   // Family and shared books are never put into a cache from the page (the service worker ignores /api/ and order files).
-  if (isFamilyBook) { ui.offlineBtn.hidden = true; ui.offlineStatus.hidden = true; }
+  if (isFamilyBook) {
+    ui.offlineBtn.hidden = true;
+    ui.offlineStatus.hidden = true;
+  }
   refreshVoices();
   ui.title.textContent = data.book.title;
   buildSources();
@@ -75,15 +92,17 @@ async function start(): Promise<void> {
   const dedication = dedicationView(data.book);
   // The dedication comes right after the cover.
   if (dedication) views.splice(Math.min(1, views.length), 0, dedication);
-  const wanted = readHash() ?? (dedication && hashIsDedication() ? DEDICATION_NUMBER : null) ?? store.getPage(bookKey) ?? 0;
-  lastNumber = Math.max(...views.map(v => v.number));
-  const i = views.findIndex(p => p.number === wanted);
+  const wanted =
+    readHash() ?? (dedication && hashIsDedication() ? DEDICATION_NUMBER : null) ?? store.getPage(bookKey) ?? 0;
+  lastNumber = Math.max(...views.map((v) => v.number));
+  const i = views.findIndex((p) => p.number === wanted);
   index = i < 0 ? 0 : i;
   buildToc();
   render();
   // A new version was published since this device saved the book offline: save it again.
   // Order books are never put into a cache from the page.
-  if (!isFamilyBook && needsResave(store.getSavedVersion(), APP_VERSION) && navigator.onLine !== false) void saveOffline(true);
+  if (!isFamilyBook && needsResave(store.getSavedVersion(), APP_VERSION) && navigator.onLine !== false)
+    void saveOffline(true);
 }
 
 // ---------------------------------------------------------------- rendering
@@ -121,7 +140,12 @@ function render(): void {
   ui.next.disabled = index === views.length - 1;
   coloringBtn.hidden = !view.coloring;
   // Story page n is "n" everywhere (indicator, URL, PDF folio); the dedication is unnumbered.
-  ui.indicator.textContent = view.number === 0 ? "Cover" : view.number === DEDICATION_NUMBER ? "Dedication" : `Page ${view.number} of ${lastNumber}`;
+  ui.indicator.textContent =
+    view.number === 0
+      ? "Cover"
+      : view.number === DEDICATION_NUMBER
+        ? "Dedication"
+        : `Page ${view.number} of ${lastNumber}`;
   ui.progress.style.transform = `scaleX(${index / Math.max(1, views.length - 1)})`;
   for (const b of ui.tocList.querySelectorAll<HTMLButtonElement>("button")) {
     if (Number(b.dataset.index) === index) b.setAttribute("aria-current", "page");
@@ -130,11 +154,19 @@ function render(): void {
   store.setPage(view.number, bookKey);
   writeHash(view.number === DEDICATION_NUMBER ? "dedication" : view.number);
   // Screen readers hear the page number and title, not the whole page (main is not a live region).
-  pageStatus.textContent = view.number === 0 ? `Cover: ${data.book.title}`
-    : view.number === DEDICATION_NUMBER ? "Dedication" : `${ui.indicator.textContent}: ${view.title}`;
+  pageStatus.textContent =
+    view.number === 0
+      ? `Cover: ${data.book.title}`
+      : view.number === DEDICATION_NUMBER
+        ? "Dedication"
+        : `${ui.indicator.textContent}: ${view.title}`;
   if (refocus) {
     if (!coloringBtn.hidden) coloringBtn.focus();
-    else { const main = byId("book"); main.tabIndex = -1; main.focus(); }
+    else {
+      const main = byId("book");
+      main.tabIndex = -1;
+      main.focus();
+    }
   }
 }
 
@@ -142,14 +174,24 @@ const current = (): HTMLElement | null => track?.querySelector<HTMLElement>('[da
 
 function go(dir: 1 | -1): void {
   const target = index + dir;
-  if (busy || target < 0 || target >= views.length || !track) { snapBack(); return; }
-  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) { index = target; render(); return; }
+  if (busy || target < 0 || target >= views.length || !track) {
+    snapBack();
+    return;
+  }
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    index = target;
+    render();
+    return;
+  }
   busy = true;
   const w = ui.stage.clientWidth;
   track.classList.add("animating");
   track.style.transform = `translateX(${-dir * w}px)`;
   const cur = current();
-  if (cur) { cur.classList.add("turning"); cur.style.transform = `rotateY(${dir > 0 ? -8 : 8}deg)`; }
+  if (cur) {
+    cur.classList.add("turning");
+    cur.style.transform = `rotateY(${dir > 0 ? -8 : 8}deg)`;
+  }
   let finished = false;
   const done = (): void => {
     if (finished) return;
@@ -173,26 +215,43 @@ function snapBack(): void {
   t.classList.add("animating");
   t.style.transform = "translateX(0)";
   const cur = current();
-  if (cur) { cur.classList.add("turning"); cur.style.transform = ""; }
-  window.setTimeout(() => { t.classList.remove("animating"); cur?.classList.remove("turning"); }, 400);
+  if (cur) {
+    cur.classList.add("turning");
+    cur.style.transform = "";
+  }
+  window.setTimeout(() => {
+    t.classList.remove("animating");
+    cur?.classList.remove("turning");
+  }, 400);
 }
 
 // ---------------------------------------------------------------- swiping
-interface Drag { x: number; y: number; t: number; dx: number; horizontal: boolean | null; id: number }
+interface Drag {
+  x: number;
+  y: number;
+  t: number;
+  dx: number;
+  horizontal: boolean | null;
+  id: number;
+}
 let drag: Drag | null = null;
 
-ui.stage.addEventListener("pointerdown", e => {
+ui.stage.addEventListener("pointerdown", (e) => {
   if (busy || e.button > 0 || (e.target as Element).closest("button, a, summary")) return;
   drag = { x: e.clientX, y: e.clientY, t: performance.now(), dx: 0, horizontal: null, id: e.pointerId };
 });
 
-ui.stage.addEventListener("pointermove", e => {
+ui.stage.addEventListener("pointermove", (e) => {
   if (!drag || e.pointerId !== drag.id || !track) return;
   const dx = e.clientX - drag.x;
   const dy = e.clientY - drag.y;
   if (drag.horizontal === null && Math.hypot(dx, dy) > 10) {
     drag.horizontal = Math.abs(dx) > Math.abs(dy) * 1.2;
-    if (drag.horizontal) { ui.stage.setPointerCapture(e.pointerId); ui.stage.classList.add("dragging"); track.classList.remove("animating"); }
+    if (drag.horizontal) {
+      ui.stage.setPointerCapture(e.pointerId);
+      ui.stage.classList.add("dragging");
+      track.classList.remove("animating");
+    }
   }
   if (!drag.horizontal) return;
   const atEdge = (dx > 0 && index === 0) || (dx < 0 && index === views.length - 1);
@@ -220,10 +279,19 @@ ui.stage.addEventListener("pointercancel", endDrag);
 ui.prev.addEventListener("click", () => go(-1));
 ui.next.addEventListener("click", () => go(1));
 
-document.addEventListener("keydown", e => {
-  if (!sheet.hidden) { sheetKey(e); return; }
-  if (!ui.toc.hidden) { if (e.key === "Escape") closeToc(); return; }
-  if (!readPanel.hidden) { if (e.key === "Escape") closeReadPanel(); return; }
+document.addEventListener("keydown", (e) => {
+  if (!sheet.hidden) {
+    sheetKey(e);
+    return;
+  }
+  if (!ui.toc.hidden) {
+    if (e.key === "Escape") closeToc();
+    return;
+  }
+  if (!readPanel.hidden) {
+    if (e.key === "Escape") closeReadPanel();
+    return;
+  }
   if (e.key === "ArrowRight" || e.key === "PageDown") go(1);
   else if (e.key === "ArrowLeft" || e.key === "PageUp") go(-1);
   else if (e.key === "Home") goTo(0);
@@ -233,13 +301,15 @@ document.addEventListener("keydown", e => {
 
 window.addEventListener("hashchange", () => {
   const wanted = readHash() ?? (hashIsDedication() ? DEDICATION_NUMBER : null);
-  const i = views.findIndex(p => p.number === wanted);
+  const i = views.findIndex((p) => p.number === wanted);
   if (i >= 0 && i !== index) goTo(i);
 });
-window.addEventListener("resize", () => { if (!busy && track) track.style.transform = "translateX(0)"; });
+window.addEventListener("resize", () => {
+  if (!busy && track) track.style.transform = "translateX(0)";
+});
 
 // ---------------------------------------------------------------- glossary
-ui.stage.addEventListener("click", e => {
+ui.stage.addEventListener("click", (e) => {
   const b = (e.target as Element).closest<HTMLElement>(".gloss");
   if (!b?.dataset.term) return;
   const g = data.glossary.get(b.dataset.term);
@@ -250,7 +320,9 @@ ui.stage.addEventListener("click", e => {
   ui.popover.hidden = false;
   ui.popClose.focus();
 });
-function hidePopover(): void { ui.popover.hidden = true; }
+function hidePopover(): void {
+  ui.popover.hidden = true;
+}
 ui.popClose.addEventListener("click", hidePopover);
 
 // ---------------------------------------------------------------- contents
@@ -261,8 +333,14 @@ function buildToc(): void {
     const b = el("button");
     b.type = "button";
     b.dataset.index = String(i);
-    b.append(el("span", "toc-num", v.number > 0 ? String(v.number) : ""), el("span", null, v.number === 0 ? "Cover" : v.title));
-    b.addEventListener("click", () => { closeToc(); goTo(i); });
+    b.append(
+      el("span", "toc-num", v.number > 0 ? String(v.number) : ""),
+      el("span", null, v.number === 0 ? "Cover" : v.title),
+    );
+    b.addEventListener("click", () => {
+      closeToc();
+      goTo(i);
+    });
     li.append(b);
     ui.tocList.append(li);
   });
@@ -310,7 +388,10 @@ function openToc(): void {
   ui.toc.hidden = false;
   ui.tocList.querySelector<HTMLButtonElement>('[aria-current="page"]')?.focus();
 }
-function closeToc(): void { ui.toc.hidden = true; ui.tocBtn.focus(); }
+function closeToc(): void {
+  ui.toc.hidden = true;
+  ui.tocBtn.focus();
+}
 ui.tocBtn.addEventListener("click", () => (ui.toc.hidden ? openToc() : closeToc()));
 ui.tocClose.addEventListener("click", closeToc);
 
@@ -342,10 +423,7 @@ readSettingsBtn.setAttribute("aria-label", "Read-aloud settings");
 readSettingsBtn.setAttribute("aria-haspopup", "dialog");
 readSettingsBtn.setAttribute("aria-controls", "read-panel");
 readSettingsBtn.setAttribute("aria-expanded", "false");
-readSettingsBtn.append(svgIcon([
-  "M4 7h9M17 7h3M4 17h3M11 17h9",
-  "M15 4v6M9 14v6",
-]));
+readSettingsBtn.append(svgIcon(["M4 7h9M17 7h3M4 17h3M11 17h9", "M15 4v6M9 14v6"]));
 ui.readBtn.after(readSettingsBtn);
 
 const readPanel = el("div", "read-panel");
@@ -382,7 +460,11 @@ previewBtn.id = "btn-voice-preview";
 const speedRadios = new Map<ReadSpeed, HTMLInputElement>();
 const speedSet = el("fieldset", "read-group");
 speedSet.append(el("legend", null, "Speed"));
-for (const [value, label] of [["slow", "Slow"], ["normal", "Normal"], ["fast", "Fast"]] as const) {
+for (const [value, label] of [
+  ["slow", "Slow"],
+  ["normal", "Normal"],
+  ["fast", "Fast"],
+] as const) {
   const row = el("label", "read-row");
   const input = el("input");
   input.type = "radio";
@@ -430,7 +512,7 @@ function refreshVoices(): void {
   if (online.length) voiceSelect.append(voiceGroup("Online voices (need internet)", online, " (needs internet)"));
   voiceHelp.hidden = online.length === 0;
   const saved = readSettings.voiceURI;
-  const listed = saved !== null && [...device, ...online].some(v => v.voiceURI === saved);
+  const listed = saved !== null && [...device, ...online].some((v) => v.voiceURI === saved);
   voiceSelect.value = listed && saved !== null ? saved : "";
 }
 
@@ -514,14 +596,18 @@ function showNote(): void {
   if (!readPanel.hidden) previewBtn.after(fallbackNote);
   else if (fallbackNote.parentElement !== document.body) document.body.append(fallbackNote);
   fallbackNote.hidden = false;
-  window.setTimeout(() => { if (!fallbackNote.hidden) fallbackNote.textContent = FALLBACK_NOTE; }, NOTE_FILL_MS);
+  window.setTimeout(() => {
+    if (!fallbackNote.hidden) fallbackNote.textContent = FALLBACK_NOTE;
+  }, NOTE_FILL_MS);
   noteTimer = window.setTimeout(hideNote, NOTE_MS);
 }
 
 function makeUtterance(text: string, voice: SpeechSynthesisVoice | undefined): SpeechSynthesisUtterance {
   const u = new SpeechSynthesisUtterance(text);
-  if (voice) { u.voice = voice; u.lang = voice.lang; }
-  else u.lang = speechLang(data.book.language);
+  if (voice) {
+    u.voice = voice;
+    u.lang = voice.lang;
+  } else u.lang = speechLang(data.book.language);
   u.rate = speechRate(readSettings.speed);
   return u;
 }
@@ -547,33 +633,45 @@ function utter(text: string, voice: SpeechSynthesisVoice | undefined, isOnlineVo
     speechSynthesis.cancel();
     showNote();
     // Some Chrome versions drop a speak() that comes right after cancel(): wait a moment.
-    window.setTimeout(() => { if (mine === session) utter(text, undefined, false, isRead); }, RESPEAK_DELAY_MS);
+    window.setTimeout(() => {
+      if (mine === session) utter(text, undefined, false, isRead);
+    }, RESPEAK_DELAY_MS);
   };
   const alive = (): boolean => !dead && mine === session;
-  u.onstart = u.onboundary = () => { if (alive()) clearWatchdog(); };
+  u.onstart = u.onboundary = () => {
+    if (alive()) clearWatchdog();
+  };
   u.onend = () => {
     if (!alive()) return;
     clearWatchdog();
     stopKeepAlive();
     if (isRead) ui.readBtn.classList.remove("speaking");
   };
-  u.onerror = e => {
+  u.onerror = (e) => {
     if (!alive()) return;
     clearWatchdog();
     const real = e.error !== "interrupted" && e.error !== "canceled";
-    if (isOnlineVoice && real) { fallBack(); return; }
+    if (isOnlineVoice && real) {
+      fallBack();
+      return;
+    }
     // Anything else ends this reading: the Read button must not stay "on".
     stopKeepAlive();
     if (isRead && real) ui.readBtn.classList.remove("speaking");
   };
   clearWatchdog();
-  if (isOnlineVoice) { watchdog = window.setTimeout(fallBack, START_WATCHDOG_MS); startKeepAlive(); }
+  if (isOnlineVoice) {
+    watchdog = window.setTimeout(fallBack, START_WATCHDOG_MS);
+    startKeepAlive();
+  }
   speechSynthesis.speak(u);
 }
 
 voiceSelect.addEventListener("change", () => saveReadSettings({ voiceURI: voiceSelect.value || null }));
 for (const [value, input] of speedRadios) {
-  input.addEventListener("change", () => { if (input.checked) saveReadSettings({ speed: value }); });
+  input.addEventListener("change", () => {
+    if (input.checked) saveReadSettings({ speed: value });
+  });
 }
 
 previewBtn.addEventListener("click", () => {
@@ -597,8 +695,11 @@ function closeReadPanel(): void {
 }
 readSettingsBtn.addEventListener("click", () => (readPanel.hidden ? openReadPanel() : closeReadPanel()));
 readCloseBtn.addEventListener("click", closeReadPanel);
-readPanel.addEventListener("keydown", e => {
-  if (e.key === "Escape") { e.stopPropagation(); closeReadPanel(); }
+readPanel.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") {
+    e.stopPropagation();
+    closeReadPanel();
+  }
 });
 if (canSpeak) speechSynthesis.addEventListener?.("voiceschanged", refreshVoices);
 
@@ -606,7 +707,10 @@ ui.readBtn.addEventListener("click", () => {
   const view = views[index];
   if (!canSpeak || !view) return;
   // Stop when the app is reading, even if a stalled online voice reports speaking === false.
-  if (ui.readBtn.classList.contains("speaking") || speechSynthesis.speaking || speechSynthesis.pending) { stopReading(); return; }
+  if (ui.readBtn.classList.contains("speaking") || speechSynthesis.speaking || speechSynthesis.pending) {
+    stopReading();
+    return;
+  }
   speakText(speechText(view, data.book), true);
 });
 
@@ -620,7 +724,9 @@ coloringBtn.setAttribute("aria-controls", "coloring-sheet");
 coloringBtn.setAttribute("aria-expanded", "false");
 coloringBtn.hidden = true;
 coloringBtn.append(
-  svgIcon(["M12 3a9 9 0 1 0 0 18c1.7 0 2.5-1 2.5-2.2 0-1.5-1.3-1.8-1.3-3 0-1 .8-1.8 1.8-1.8H17a4 4 0 0 0 4-4C21 6.6 17 3 12 3z"]),
+  svgIcon([
+    "M12 3a9 9 0 1 0 0 18c1.7 0 2.5-1 2.5-2.2 0-1.5-1.3-1.8-1.3-3 0-1 .8-1.8 1.8-1.8H17a4 4 0 0 0 4-4C21 6.6 17 3 12 3z",
+  ]),
   el("span", null, "Color"),
 );
 document.querySelector(".bottombar")?.append(coloringBtn);
@@ -636,7 +742,7 @@ sheet.append(sheetCard);
 document.body.append(sheet);
 
 function sheetButtons(): HTMLButtonElement[] {
-  return [...sheetCard.querySelectorAll<HTMLButtonElement>("button")].filter(b => !b.disabled);
+  return [...sheetCard.querySelectorAll<HTMLButtonElement>("button")].filter((b) => !b.disabled);
 }
 
 function closeSheet(restoreFocus: boolean): void {
@@ -661,13 +767,19 @@ function openSheet(): void {
   img.alt = `Coloring page: ${view.title}`;
   img.width = 1024;
   img.height = 1536;
-  const msg = el("p", "sheet-msg", "The picture can't be shown right now. Connect to the internet to download or print it.");
+  const msg = el(
+    "p",
+    "sheet-msg",
+    "The picture can't be shown right now. Connect to the internet to download or print it.",
+  );
   msg.hidden = true;
 
   const row = el("div", "sheet-row");
   const dl = el("button", "text-btn sheet-btn", "Download");
   dl.type = "button";
-  dl.addEventListener("click", () => { void downloadColoring(file, view.number); });
+  dl.addEventListener("click", () => {
+    void downloadColoring(file, view.number);
+  });
   const pr = el("button", "text-btn sheet-btn", "Print");
   pr.type = "button";
   // After printing, the sheet closes and focus goes back to the Color button.
@@ -677,14 +789,18 @@ function openSheet(): void {
   cl.addEventListener("click", () => closeSheet(true));
   row.append(dl, pr, cl);
   // Without the picture (offline and not saved) Download and Print would fail: turn them off.
-  img.addEventListener("error", () => {
-    img.hidden = true;
-    msg.hidden = false;
-    const hadFocus = document.activeElement === dl || document.activeElement === pr;
-    dl.disabled = true;
-    pr.disabled = true;
-    if (hadFocus) cl.focus();
-  }, { once: true });
+  img.addEventListener(
+    "error",
+    () => {
+      img.hidden = true;
+      msg.hidden = false;
+      const hadFocus = document.activeElement === dl || document.activeElement === pr;
+      dl.disabled = true;
+      pr.disabled = true;
+      if (hadFocus) cl.focus();
+    },
+    { once: true },
+  );
   img.src = assetUrl(file);
 
   sheetCard.textContent = "";
@@ -695,31 +811,47 @@ function openSheet(): void {
 }
 
 function sheetKey(e: KeyboardEvent): void {
-  if (e.key === "Escape") { e.preventDefault(); closeSheet(true); return; }
+  if (e.key === "Escape") {
+    e.preventDefault();
+    closeSheet(true);
+    return;
+  }
   if (e.key !== "Tab") return;
   const items = sheetButtons();
   const first = items[0];
   const last = items[items.length - 1];
   if (!first || !last) return;
   const active = document.activeElement;
-  if (!sheetCard.contains(active)) { e.preventDefault(); first.focus(); }
-  else if (e.shiftKey && active === first) { e.preventDefault(); last.focus(); }
-  else if (!e.shiftKey && active === last) { e.preventDefault(); first.focus(); }
+  if (!sheetCard.contains(active)) {
+    e.preventDefault();
+    first.focus();
+  } else if (e.shiftKey && active === first) {
+    e.preventDefault();
+    last.focus();
+  } else if (!e.shiftKey && active === last) {
+    e.preventDefault();
+    first.focus();
+  }
 }
 
 coloringBtn.addEventListener("click", () => (sheet.hidden ? openSheet() : closeSheet(true)));
-sheet.addEventListener("click", e => { if (e.target === sheet) closeSheet(true); });
+sheet.addEventListener("click", (e) => {
+  if (e.target === sheet) closeSheet(true);
+});
 // A top-bar button pressed while the sheet is open closes it first; that button then does its own job.
 document.querySelector(".topbar")?.addEventListener("click", () => closeSheet(false), true);
 // A tap on the bottom bar outside the Color button (progress bar, page counter) closes the sheet like the backdrop.
-document.querySelector(".bottombar")?.addEventListener("click", e => {
+document.querySelector(".bottombar")?.addEventListener("click", (e) => {
   if (!coloringBtn.contains(e.target as Node)) closeSheet(true);
 });
 
 // ---------------------------------------------------------------- offline
 /** Saves every file of the book into this version's cache. `update`: re-saving after a new version. */
 async function saveOffline(update = false): Promise<void> {
-  if (!("caches" in window)) { ui.offlineStatus.textContent = "This browser can't save the book offline."; return; }
+  if (!("caches" in window)) {
+    ui.offlineStatus.textContent = "This browser can't save the book offline.";
+    return;
+  }
   const cache = await caches.open(CONTENT_CACHE);
   const urls = data.files;
   let done = 0;
@@ -729,7 +861,9 @@ async function saveOffline(update = false): Promise<void> {
       const res = await fetch(url, { cache: "no-cache" });
       if (res.ok) await cache.put(url, res);
       else failed++;
-    } catch { failed++; }
+    } catch {
+      failed++;
+    }
     done++;
     ui.offlineStatus.textContent = `${update ? "Updating the saved book" : "Saving"}… ${done} of ${urls.length}`;
   }
@@ -740,13 +874,15 @@ async function saveOffline(update = false): Promise<void> {
       ? `The saved book was updated to version ${APP_VERSION}. You can read it without internet.`
       : "The whole book is saved, coloring pages too. You can read it without internet.";
 }
-ui.offlineBtn.addEventListener("click", () => { void saveOffline(); });
+ui.offlineBtn.addEventListener("click", () => {
+  void saveOffline();
+});
 
 // ---------------------------------------------------------------- skip link
 // Built here, not in index.html, so the service-worker cache does not turn over.
 const skipLink = el("a", "skip-link", "Skip to the story");
 skipLink.href = "#book";
-skipLink.addEventListener("click", e => {
+skipLink.addEventListener("click", (e) => {
   e.preventDefault();
   const main = byId("book");
   main.tabIndex = -1;
@@ -779,7 +915,9 @@ function showUpdate(version?: string): void {
 if ("serviceWorker" in navigator && import.meta.env.PROD) {
   const sw = navigator.serviceWorker;
   const hadController = Boolean(sw.controller);
-  sw.addEventListener("controllerchange", () => { if (hadController) showUpdate(); });
+  sw.addEventListener("controllerchange", () => {
+    if (hadController) showUpdate();
+  });
   sw.addEventListener("message", (e: MessageEvent) => {
     const msg = e.data as { type?: string; version?: string } | null;
     if (msg?.type === "activated" && msg.version && msg.version !== APP_VERSION) showUpdate(msg.version);
@@ -788,24 +926,39 @@ if ("serviceWorker" in navigator && import.meta.env.PROD) {
     if (document.visibilityState === "hidden" && updateReady) location.reload();
   });
   window.addEventListener("load", () => {
-    sw.register("/sw.js", { updateViaCache: "none" }).then(reg => {
-      const check = (): void => { if (navigator.onLine !== false) void reg.update().catch(() => undefined); };
-      document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") check(); });
-      setInterval(check, 30 * 60 * 1000);
-    }).catch(() => undefined);
+    sw.register("/sw.js", { updateViaCache: "none" })
+      .then((reg) => {
+        const check = (): void => {
+          if (navigator.onLine !== false) void reg.update().catch(() => undefined);
+        };
+        document.addEventListener("visibilitychange", () => {
+          if (document.visibilityState === "visible") check();
+        });
+        setInterval(check, 30 * 60 * 1000);
+      })
+      .catch(() => undefined);
   });
 }
 
-start().catch(err => {
+start().catch((err) => {
   ui.stage.textContent = "";
   const status = err instanceof BookLoadError ? err.status : 0;
   const sharedHandled = (!!shareToken || badShare) && (status === 404 || status === 401);
   const handled = sharedHandled || (!!orderId && ORDERS_VIA_API && (status === 401 || status === 404));
-  if (handled) console.warn(err); else console.error(err);
+  if (handled) console.warn(err);
+  else console.error(err);
   if (handled) {
     document.body.classList.add("reader-notice");
     const box = el("div", "notice-box");
-    const h = el("h2", undefined, sharedHandled ? "This link does not work any more. Ask the person who shared it for a new one." : status === 401 ? "Please sign in to read this book." : "This book could not be found. It may have been deleted, or it belongs to another account.");
+    const h = el(
+      "h2",
+      undefined,
+      sharedHandled
+        ? "This link does not work any more. Ask the person who shared it for a new one."
+        : status === 401
+          ? "Please sign in to read this book."
+          : "This book could not be found. It may have been deleted, or it belongs to another account.",
+    );
     h.tabIndex = -1;
     box.append(h);
     if (status === 401 && !sharedHandled) {
@@ -827,6 +980,10 @@ start().catch(err => {
     h.focus();
     return;
   }
-  const what = shareToken ? "This shared book could not be opened." : orderId ? `This family book (${orderId}) could not be opened.` : "The book could not be opened.";
+  const what = shareToken
+    ? "This shared book could not be opened."
+    : orderId
+      ? `This family book (${orderId}) could not be opened.`
+      : "The book could not be opened.";
   ui.stage.append(el("p", "loading", `${what} Please check your connection and try again.`));
 });

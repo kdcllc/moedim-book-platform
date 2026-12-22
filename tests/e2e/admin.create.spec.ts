@@ -1,10 +1,22 @@
 // The admin portal (/admin.html) against the Vite dev server (see playwright.config.ts, the create projects). The
 // hosted admin API does not exist there, so every /api/admin/** and /api/auth/me request is answered by this file with
 // page.route; nothing leaves localhost. Synthetic people only.
-import { expect, test, type Page, type Route } from "@playwright/test";
-import type { AdminAdmins, AdminBook, AdminCost, AdminPerson, AdminSettings, AdminSupportEntry, AdminSupportThreadView } from "../../src/create/api-types";
+import { expect, type Page, type Route, test } from "@playwright/test";
+import type {
+  AdminAdmins,
+  AdminBook,
+  AdminCost,
+  AdminPerson,
+  AdminSettings,
+  AdminSupportEntry,
+  AdminSupportThreadView,
+} from "../../src/create/api-types";
 
-interface Call { method: string; path: string; body: any }
+interface Call {
+  method: string;
+  path: string;
+  body: any;
+}
 interface Mock {
   meStatus: number;
   people: AdminPerson[];
@@ -21,37 +33,99 @@ interface Mock {
 }
 
 const person = (over: Partial<AdminPerson> & { userId: string }): AdminPerson => ({
-  email: null, firstSeen: "2026-11-01T10:00:00.000Z", lastSeen: "2026-12-01T10:00:00.000Z", books: 0, spentUsd: 0,
-  capUsd: 20, capOverrideUsd: null, admin: false, owner: false, ...over,
+  email: null,
+  firstSeen: "2026-11-01T10:00:00.000Z",
+  lastSeen: "2026-12-01T10:00:00.000Z",
+  books: 0,
+  spentUsd: 0,
+  capUsd: 20,
+  capOverrideUsd: null,
+  admin: false,
+  owner: false,
+  ...over,
 });
 
 const book = (over: Partial<AdminBook> & { orderId: string }): AdminBook => ({
-  createdAt: "2026-12-01T09:00:00.000Z", updatedAt: "2026-12-01T09:30:00.000Z", step: "delivery", runState: "done", runStatus: "done",
-  spentUsd: 0, capUsd: 20, pdfUrl: null, readerUrl: null, deleted: false, ...over,
+  createdAt: "2026-12-01T09:00:00.000Z",
+  updatedAt: "2026-12-01T09:30:00.000Z",
+  step: "delivery",
+  runState: "done",
+  runStatus: "done",
+  spentUsd: 0,
+  capUsd: 20,
+  pdfUrl: null,
+  readerUrl: null,
+  deleted: false,
+  ...over,
 });
 
 function freshMock(): Mock {
   return {
     meStatus: 200,
     people: [
-      person({ userId: "u-owner", email: "owner@example.com", owner: true, admin: true, lastSeen: "2026-12-02T08:00:00.000Z" }),
+      person({
+        userId: "u-owner",
+        email: "owner@example.com",
+        owner: true,
+        admin: true,
+        lastSeen: "2026-12-02T08:00:00.000Z",
+      }),
       person({ userId: "u-dana", email: "dana@example.com", books: 2, spentUsd: 1.75, capUsd: 40, capOverrideUsd: 40 }),
-      person({ userId: "u-noa", email: "noa@example.com", books: 1, spentUsd: 0.5, admin: true, lastSeen: "2026-11-20T10:00:00.000Z" }),
+      person({
+        userId: "u-noa",
+        email: "noa@example.com",
+        books: 1,
+        spentUsd: 0.5,
+        admin: true,
+        lastSeen: "2026-11-20T10:00:00.000Z",
+      }),
     ],
     books: {
       "u-dana": [
-        book({ orderId: "fam-aaaaaaaa", spentUsd: 1.25, pdfUrl: "/api/orders/fam-aaaaaaaa/pdf", readerUrl: "/?order=fam-aaaaaaaa" }),
+        book({
+          orderId: "fam-aaaaaaaa",
+          spentUsd: 1.25,
+          pdfUrl: "/api/orders/fam-aaaaaaaa/pdf",
+          readerUrl: "/?order=fam-aaaaaaaa",
+        }),
         book({ orderId: "fam-bbbbbbbb", spentUsd: 0.5, capUsd: 7, step: "summary", runState: "idle", runStatus: null }),
         book({ orderId: "fam-cccccccc", runState: "stopped", runStatus: "stopped: spend cap" }),
-        book({ orderId: "fam-gone0000", createdAt: "", updatedAt: "", step: "", runState: "deleted", runStatus: null, spentUsd: 0, capUsd: 0, deleted: true }),
+        book({
+          orderId: "fam-gone0000",
+          createdAt: "",
+          updatedAt: "",
+          step: "",
+          runState: "deleted",
+          runStatus: null,
+          spentUsd: 0,
+          capUsd: 0,
+          deleted: true,
+        }),
       ],
       "u-noa": [],
       "u-owner": [],
     },
     costs: {
       "fam-aaaaaaaa": [
-        { at: "2026-12-01T09:01:00.000Z", kind: "claude", model: "claude-test", inputTokens: 1200, outputTokens: 300, latencyMs: 900, outcome: "ok", usd: 0.1 },
-        { at: "2026-12-01T09:02:00.000Z", kind: "image", model: null, images: 2, latencyMs: null, outcome: "refused", usd: 0.2 },
+        {
+          at: "2026-12-01T09:01:00.000Z",
+          kind: "claude",
+          model: "claude-test",
+          inputTokens: 1200,
+          outputTokens: 300,
+          latencyMs: 900,
+          outcome: "ok",
+          usd: 0.1,
+        },
+        {
+          at: "2026-12-01T09:02:00.000Z",
+          kind: "image",
+          model: null,
+          images: 2,
+          latencyMs: null,
+          outcome: "refused",
+          usd: 0.2,
+        },
       ],
       "fam-bbbbbbbb": [],
     },
@@ -61,9 +135,13 @@ function freshMock(): Mock {
   };
 }
 
-const summaryOf = ({ entries, readerUrl: _r, pdfUrl: _p, ...rest }: AdminSupportThreadView) => ({ ...rest, messageCount: entries.filter((e) => e.kind !== "note").length });
+const summaryOf = ({ entries, readerUrl: _r, pdfUrl: _p, ...rest }: AdminSupportThreadView) => ({
+  ...rest,
+  messageCount: entries.filter((e) => e.kind !== "note").length,
+});
 
-const json = (route: Route, status: number, body: unknown) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+const json = (route: Route, status: number, body: unknown) =>
+  route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
 
 async function mockAdmin(page: Page, m: Mock): Promise<void> {
   await page.route("**/api/auth/me", (route) => json(route, 200, { email: "owner@example.com" }));
@@ -74,7 +152,8 @@ async function mockAdmin(page: Page, m: Mock): Promise<void> {
     const body = method === "PUT" || (method === "POST" && req.postData()) ? req.postDataJSON() : null;
     m.calls.push({ method, path, body });
     if (path === "me") {
-      if (m.meStatus !== 200) return json(route, m.meStatus, { error: m.meStatus === 401 ? "sign in first" : "not found" });
+      if (m.meStatus !== 200)
+        return json(route, m.meStatus, { error: m.meStatus === 401 ? "sign in first" : "not found" });
       return json(route, 200, { email: "owner@example.com", userId: "u-owner", owner: m.owner ?? true });
     }
     if (path === "people" && method === "GET") {
@@ -86,7 +165,8 @@ async function mockAdmin(page: Page, m: Mock): Promise<void> {
       const p = m.people.find((x) => x.userId === decodeURIComponent(hit![1]!));
       if (!p) return json(route, 404, { error: "unknown person" });
       const cap = body?.capUsd;
-      if (cap !== null && !(typeof cap === "number" && cap > 0 && cap <= 500)) return json(route, 400, { error: "capUsd must be a number above 0 and at most 500, or null to clear it" });
+      if (cap !== null && !(typeof cap === "number" && cap > 0 && cap <= 500))
+        return json(route, 400, { error: "capUsd must be a number above 0 and at most 500, or null to clear it" });
       p.capOverrideUsd = cap;
       p.capUsd = cap ?? m.settings.userCapUsd;
       return json(route, 200, p);
@@ -96,23 +176,42 @@ async function mockAdmin(page: Page, m: Mock): Promise<void> {
       const p = m.people.find((x) => x.userId === decodeURIComponent(hit![1]!));
       if (!p) return json(route, 404, { error: "unknown person" });
       if ((p.email ?? "").includes("@")) return json(route, 409, { error: "this person already has a sign-in email" });
-      p.email = String(body?.email ?? "").trim().toLowerCase();
+      p.email = String(body?.email ?? "")
+        .trim()
+        .toLowerCase();
       return json(route, 200, p);
     }
-    if ((hit = /^people\/([^/]+)\/books$/.exec(path)) && method === "GET") return json(route, 200, m.books[decodeURIComponent(hit[1]!)] ?? []);
-    if ((hit = /^books\/([^/]+)\/costs$/.exec(path)) && method === "GET") return json(route, 200, m.costs[decodeURIComponent(hit[1]!)] ?? []);
+    if ((hit = /^people\/([^/]+)\/books$/.exec(path)) && method === "GET")
+      return json(route, 200, m.books[decodeURIComponent(hit[1]!)] ?? []);
+    if ((hit = /^books\/([^/]+)\/costs$/.exec(path)) && method === "GET")
+      return json(route, 200, m.costs[decodeURIComponent(hit[1]!)] ?? []);
     if (path === "support" && method === "GET") {
       const status = new URL(req.url()).searchParams.get("status") ?? "open";
       const list = (m.support ?? []).filter((t) => status === "all" || t.status === status).map(summaryOf);
-      return json(route, 200, list.sort((a, b) => Number(b.status === "open") - Number(a.status === "open") || b.updatedAt.localeCompare(a.updatedAt)));
+      return json(
+        route,
+        200,
+        list.sort(
+          (a, b) => Number(b.status === "open") - Number(a.status === "open") || b.updatedAt.localeCompare(a.updatedAt),
+        ),
+      );
     }
     if ((hit = /^support\/([^/]+)(?:\/(messages|notes))?$/.exec(path))) {
       const t = (m.support ?? []).find((x) => x.id === decodeURIComponent(hit![1]!));
       if (!t) return json(route, 404, { error: "not found" });
       const kind = hit[2];
-      if (!kind && method === "GET") { t.unread = false; return json(route, 200, t); }
+      if (!kind && method === "GET") {
+        t.unread = false;
+        return json(route, 200, t);
+      }
       if (kind && method === "POST") {
-        t.entries.push({ id: `x${t.entries.length + 1}`, at: "2026-12-02T10:00:00.000Z", kind: kind === "notes" ? "note" : "reply", author: "owner@example.com", body: body.body });
+        t.entries.push({
+          id: `x${t.entries.length + 1}`,
+          at: "2026-12-02T10:00:00.000Z",
+          kind: kind === "notes" ? "note" : "reply",
+          author: "owner@example.com",
+          body: body.body,
+        });
         if (kind === "messages") t.updatedAt = "2026-12-02T10:00:00.000Z";
         return json(route, 201, t);
       }
@@ -124,13 +223,19 @@ async function mockAdmin(page: Page, m: Mock): Promise<void> {
     }
     if (path === "settings" && method === "GET") return json(route, 200, m.settings);
     if (path === "settings" && method === "PUT") {
-      m.settings = { userCapUsd: body.userCapUsd, orderCapUsd: body.orderCapUsd, updatedAt: "2026-12-02T09:00:00.000Z", source: "database" };
+      m.settings = {
+        userCapUsd: body.userCapUsd,
+        orderCapUsd: body.orderCapUsd,
+        updatedAt: "2026-12-02T09:00:00.000Z",
+        source: "database",
+      };
       return json(route, 200, m.settings);
     }
     if (path === "admins" && method === "GET") return json(route, 200, m.admins);
     if (path === "admins" && method === "PUT") {
       m.admins = { owner: m.admins.owner, admins: body.admins };
-      for (const p of m.people) p.admin = p.owner || body.admins.includes(p.userId) || body.admins.includes((p.email ?? "").toLowerCase());
+      for (const p of m.people)
+        p.admin = p.owner || body.admins.includes(p.userId) || body.admins.includes((p.email ?? "").toLowerCase());
       return json(route, 200, m.admins);
     }
     return json(route, 404, { error: "not found" });
@@ -168,7 +273,7 @@ test.describe("who sees the portal", () => {
     await expect(page.getByRole("link", { name: "Go to the book maker" })).toHaveAttribute("href", "/create.html");
     await expect(page.getByRole("heading", { name: "People" })).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "Settings" })).toHaveCount(0);
-    expect(m.calls.map((c) => c.path)).toEqual(["me"]);   // nothing else was asked for
+    expect(m.calls.map((c) => c.path)).toEqual(["me"]); // nothing else was asked for
     await noSideScroll(page, "not-admin");
   });
 
@@ -192,7 +297,9 @@ test.describe("who sees the portal", () => {
 });
 
 test.describe("people", () => {
-  test("the table lists every person with books, spend against their cap, flags and last activity", async ({ page }) => {
+  test("the table lists every person with books, spend against their cap, flags and last activity", async ({
+    page,
+  }) => {
     await open(page);
     await expect(page.getByRole("status")).toHaveText("Signed in as an admin (owner).");
     const t = peopleTable(page);
@@ -215,13 +322,27 @@ test.describe("people", () => {
     await expect(page.getByRole("heading", { name: "Person" })).toBeFocused();
     const books = page.getByRole("region", { name: "Books of this person" });
     await expect(books).toBeVisible();
-    await expect(row(books, /fam-aaaaaaaa/).getByRole("cell").nth(3)).toHaveText("done");
+    await expect(
+      row(books, /fam-aaaaaaaa/)
+        .getByRole("cell")
+        .nth(3),
+    ).toHaveText("done");
     await expect(row(books, /fam-aaaaaaaa/)).toContainText("$1.25");
-    await expect(row(books, /fam-aaaaaaaa/).getByRole("link", { name: "PDF", exact: true })).toHaveAttribute("href", "/api/orders/fam-aaaaaaaa/pdf");
-    await expect(row(books, /fam-aaaaaaaa/).getByRole("link", { name: "Read" })).toHaveAttribute("href", "/?order=fam-aaaaaaaa");
+    await expect(row(books, /fam-aaaaaaaa/).getByRole("link", { name: "PDF", exact: true })).toHaveAttribute(
+      "href",
+      "/api/orders/fam-aaaaaaaa/pdf",
+    );
+    await expect(row(books, /fam-aaaaaaaa/).getByRole("link", { name: "Read" })).toHaveAttribute(
+      "href",
+      "/?order=fam-aaaaaaaa",
+    );
     await expect(row(books, /fam-bbbbbbbb/)).toContainText("idle");
     await expect(row(books, /fam-bbbbbbbb/).getByRole("link")).toHaveCount(0);
-    await expect(row(books, /fam-cccccccc/).getByRole("cell").nth(3)).toHaveText("stopped (spend cap)");
+    await expect(
+      row(books, /fam-cccccccc/)
+        .getByRole("cell")
+        .nth(3),
+    ).toHaveText("stopped (spend cap)");
     await expect(row(books, /fam-gone0000/)).toContainText("deleted");
   });
 
@@ -231,7 +352,9 @@ test.describe("people", () => {
     await expect(page.getByText("No books yet.")).toBeVisible();
   });
 
-  test("the cost log of a book opens under the books, with its total, and switches to another book", async ({ page }) => {
+  test("the cost log of a book opens under the books, with its total, and switches to another book", async ({
+    page,
+  }) => {
     await open(page);
     await page.getByRole("button", { name: "Open dana@example.com" }).click();
     await page.getByRole("button", { name: "Costs of fam-aaaaaaaa" }).click();
@@ -276,7 +399,7 @@ test.describe("one person's cap", () => {
     await expect(row(peopleTable(page), /dana@example\.com/)).toContainText("$1.75 of $20.00");
     await expect(row(peopleTable(page), /dana@example\.com/)).not.toContainText("own cap");
     await expect(page.getByLabel("Spending cap for this person ($)")).toHaveValue("");
-    await page.getByRole("button", { name: "Save cap" }).click();   // empty field = default again
+    await page.getByRole("button", { name: "Save cap" }).click(); // empty field = default again
     await expect.poll(() => puts(m, "people/u-dana/cap").length).toBe(2);
     expect(puts(m, "people/u-dana/cap")[1]!.body).toEqual({ capUsd: null });
   });
@@ -325,14 +448,18 @@ test.describe("linking a sign-in email", () => {
   const linkField = (page: Page) => page.getByLabel("Link a sign-in email");
   const linkButton = (page: Page) => page.getByRole("button", { name: "Link email" });
 
-  test("the owner sees the form on a person with no email, and Link email sends the typed address", async ({ page }) => {
+  test("the owner sees the form on a person with no email, and Link email sends the typed address", async ({
+    page,
+  }) => {
     const m = await open(page, withUnlinked());
     await page.getByRole("button", { name: "Open person with no email" }).click();
     await expect(page.getByRole("heading", { name: "Person" })).toBeFocused();
     await expect(linkField(page)).toBeVisible();
     await linkField(page).fill("Dana.Levi@Example.com");
     await linkButton(page).click();
-    await expect(msg(page, "Email linked.")).toHaveText("Email linked. They keep their books after their next sign-in.");
+    await expect(msg(page, "Email linked.")).toHaveText(
+      "Email linked. They keep their books after their next sign-in.",
+    );
     expect(puts(m, "people/entra-old-1/email").map((c) => c.body)).toEqual([{ email: "Dana.Levi@Example.com" }]);
     // the person now has an address: the table shows it and the form is gone
     await expect(page.getByRole("button", { name: "Open dana.levi@example.com" })).toBeVisible();
@@ -415,7 +542,9 @@ test.describe("settings", () => {
     await expect(page.getByLabel("Most one book may spend ($)")).toHaveValue("12.5");
   });
 
-  test("on a phone the saved message is on screen with the Save settings button, and the cap help text follows the new default", async ({ page }) => {
+  test("on a phone the saved message is on screen with the Save settings button, and the cap help text follows the new default", async ({
+    page,
+  }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await open(page);
     await page.getByRole("button", { name: "Open noa@example.com" }).click();
@@ -431,9 +560,15 @@ test.describe("settings", () => {
 
   test("a server refusal shows its message", async ({ page }) => {
     const m = await open(page);
-    await page.route("**/api/admin/settings", (route) => (route.request().method() === "PUT" ? json(route, 400, { error: "userCapUsd and orderCapUsd must be a number above 0 and at most 500" }) : route.fallback()));
+    await page.route("**/api/admin/settings", (route) =>
+      route.request().method() === "PUT"
+        ? json(route, 400, { error: "userCapUsd and orderCapUsd must be a number above 0 and at most 500" })
+        : route.fallback(),
+    );
     await page.getByRole("button", { name: "Save settings" }).click();
-    await expect(msg(page, "That did not work.")).toHaveText("That did not work. Both amounts must be above 0 and at most 500.");
+    await expect(msg(page, "That did not work.")).toHaveText(
+      "That did not work. Both amounts must be above 0 and at most 500.",
+    );
     await expect(page.getByRole("alert")).toHaveCount(0);
     expect(m.settings.source).toBe("defaults");
   });
@@ -491,7 +626,9 @@ test.describe("admins", () => {
     await expect(page.getByRole("list", { name: "Admins" })).toContainText("dana@example.com (u-dana)");
     await expect(row(peopleTable(page), /dana@example\.com/)).toContainText("admin");
     await page.getByRole("button", { name: "Remove admin" }).click();
-    await expect(msg(page, "dana@example.com is no longer an admin.")).toHaveText("dana@example.com is no longer an admin.");
+    await expect(msg(page, "dana@example.com is no longer an admin.")).toHaveText(
+      "dana@example.com is no longer an admin.",
+    );
     expect(puts(m, "admins").at(-1)!.body).toEqual({ admins: ["noa@example.com"] });
     await expect(page.getByRole("button", { name: "Make admin" })).toBeVisible();
   });
@@ -512,11 +649,15 @@ test.describe("layout", () => {
     await page.getByRole("button", { name: "Costs of fam-aaaaaaaa" }).click();
     await expect(page.getByRole("region", { name: "Cost log of fam-aaaaaaaa" })).toBeVisible();
     await noSideScroll(page, "person with costs");
-    const box = await page.getByRole("region", { name: "Books of this person" }).evaluate((el) => ({ own: el.clientWidth, doc: document.documentElement.clientWidth }));
+    const box = await page
+      .getByRole("region", { name: "Books of this person" })
+      .evaluate((el) => ({ own: el.clientWidth, doc: document.documentElement.clientWidth }));
     expect(box.own).toBeLessThanOrEqual(box.doc);
   });
 
-  test("on a phone the Costs button and the cost total are visible without scrolling the table box", async ({ page }) => {
+  test("on a phone the Costs button and the cost total are visible without scrolling the table box", async ({
+    page,
+  }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await open(page);
     await page.getByRole("button", { name: "Open dana@example.com" }).click();
@@ -542,20 +683,43 @@ test.describe("layout", () => {
 
 // ---------------------------------------------------------------- support inbox
 /** The accessible name "<text>, <state>": the visually hidden ", " separator may come with a space before it (it is a block box). */
-const named = (text: string, state: string) => new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} ?, ${state}(?:\\s|$)`);
+const named = (text: string, state: string) =>
+  new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} ?, ${state}(?:\\s|$)`);
 
 const T1 = "a".repeat(30);
 const T2 = "b".repeat(30);
 const T3 = "c".repeat(30);
 
-const entry = (id: string, kind: AdminSupportEntry["kind"], body: string, author: string | null = null): AdminSupportEntry =>
-  ({ id, at: "2026-12-01T09:00:00.000Z", kind, author: kind === "customer" ? null : author, body });
+const entry = (
+  id: string,
+  kind: AdminSupportEntry["kind"],
+  body: string,
+  author: string | null = null,
+): AdminSupportEntry => ({
+  id,
+  at: "2026-12-01T09:00:00.000Z",
+  kind,
+  author: kind === "customer" ? null : author,
+  body,
+});
 
-function supportThread(over: Partial<AdminSupportThreadView> & { id: string; subject: string }): AdminSupportThreadView {
+function supportThread(
+  over: Partial<AdminSupportThreadView> & { id: string; subject: string },
+): AdminSupportThreadView {
   return {
-    orderId: null, status: "open", createdAt: "2026-12-01T09:00:00.000Z", updatedAt: "2026-12-01T09:00:00.000Z", unread: true,
-    customerEmail: "dana@example.com", userId: "u-dana", assignee: null, messageCount: 1,
-    entries: [entry("e1", "customer", "The picture on page 4 is blank.")], readerUrl: null, pdfUrl: null, ...over,
+    orderId: null,
+    status: "open",
+    createdAt: "2026-12-01T09:00:00.000Z",
+    updatedAt: "2026-12-01T09:00:00.000Z",
+    unread: true,
+    customerEmail: "dana@example.com",
+    userId: "u-dana",
+    assignee: null,
+    messageCount: 1,
+    entries: [entry("e1", "customer", "The picture on page 4 is blank.")],
+    readerUrl: null,
+    pdfUrl: null,
+    ...over,
   };
 }
 
@@ -563,24 +727,46 @@ function withSupport(): Mock {
   const m = freshMock();
   m.support = [
     supportThread({
-      id: T1, subject: "Page 4 is blank", orderId: "fam-aaaaaaaa", readerUrl: "/?order=fam-aaaaaaaa", pdfUrl: "/api/orders/fam-aaaaaaaa/pdf",
+      id: T1,
+      subject: "Page 4 is blank",
+      orderId: "fam-aaaaaaaa",
+      readerUrl: "/?order=fam-aaaaaaaa",
+      pdfUrl: "/api/orders/fam-aaaaaaaa/pdf",
       updatedAt: "2026-12-01T10:00:00.000Z",
-      entries: [entry("e1", "customer", "The picture on page 4 is blank."), entry("e2", "note", "Looks like a refused picture.", "noa@example.com")],
+      entries: [
+        entry("e1", "customer", "The picture on page 4 is blank."),
+        entry("e2", "note", "Looks like a refused picture.", "noa@example.com"),
+      ],
     }),
-    supportThread({ id: T2, subject: "Where is my PDF?", updatedAt: "2026-12-01T09:30:00.000Z", entries: [entry("f1", "customer", "I cannot find the PDF.")] }),
     supportThread({
-      id: T3, subject: "Thanks!", status: "closed", unread: false, updatedAt: "2026-12-01T08:00:00.000Z",
-      entries: [entry("g1", "customer", "All good now."), entry("g2", "reply", "Glad to hear it.", "owner@example.com")],
+      id: T2,
+      subject: "Where is my PDF?",
+      updatedAt: "2026-12-01T09:30:00.000Z",
+      entries: [entry("f1", "customer", "I cannot find the PDF.")],
+    }),
+    supportThread({
+      id: T3,
+      subject: "Thanks!",
+      status: "closed",
+      unread: false,
+      updatedAt: "2026-12-01T08:00:00.000Z",
+      entries: [
+        entry("g1", "customer", "All good now."),
+        entry("g2", "reply", "Glad to hear it.", "owner@example.com"),
+      ],
     }),
   ];
   return m;
 }
 
 const supportPuts = (m: Mock, tid: string) => m.calls.filter((c) => c.method === "PUT" && c.path === `support/${tid}`);
-const supportPosts = (m: Mock, tid: string, kind: string) => m.calls.filter((c) => c.method === "POST" && c.path === `support/${tid}/${kind}`);
+const supportPosts = (m: Mock, tid: string, kind: string) =>
+  m.calls.filter((c) => c.method === "POST" && c.path === `support/${tid}/${kind}`);
 
 test.describe("support inbox", () => {
-  test("the heading counts unread threads, rows say Unread and Closed, and the filters switch the list", async ({ page }) => {
+  test("the heading counts unread threads, rows say Unread and Closed, and the filters switch the list", async ({
+    page,
+  }) => {
     await open(page, withSupport());
     await expect(page.getByRole("heading", { level: 2, name: named("Support", "2 unread") })).toBeVisible();
     const inbox = page.getByRole("region", { name: "Support threads" });
@@ -606,16 +792,23 @@ test.describe("support inbox", () => {
     await expect(page.getByRole("heading", { level: 2, name: "Support" })).toBeVisible();
   });
 
-  test("a thread opens from #support/<tid> and can be replied to, noted, assigned and closed; the inbox follows", async ({ page }) => {
+  test("a thread opens from #support/<tid> and can be replied to, noted, assigned and closed; the inbox follows", async ({
+    page,
+  }) => {
     const m = await open(page, withSupport());
-    await page.evaluate((t) => { location.hash = `support/${t}`; }, T1);
+    await page.evaluate((t) => {
+      location.hash = `support/${t}`;
+    }, T1);
 
     // head: subject with its state read as one name, customer, book and links
     await expect(page.getByRole("heading", { level: 3, name: named("Page 4 is blank", "Open") })).toBeVisible();
     await expect(page.getByRole("heading", { level: 2, name: "Support thread" })).toBeFocused();
     await expect(page.getByText("Customer: dana@example.com · Book: fam-aaaaaaaa · 1 message")).toBeVisible();
     await expect(page.getByRole("link", { name: "Read the book" })).toHaveAttribute("href", "/?order=fam-aaaaaaaa");
-    await expect(page.getByRole("link", { name: "PDF", exact: true })).toHaveAttribute("href", "/api/orders/fam-aaaaaaaa/pdf");
+    await expect(page.getByRole("link", { name: "PDF", exact: true })).toHaveAttribute(
+      "href",
+      "/api/orders/fam-aaaaaaaa/pdf",
+    );
     const entries = page.getByRole("list", { name: "Messages and notes in this thread" });
     await expect(entries.getByRole("listitem")).toHaveCount(2);
     await expect(entries.getByText("Internal note — the customer does not see this")).toBeVisible();
@@ -653,11 +846,19 @@ test.describe("support inbox", () => {
     // close, then the thread says Closed and offers Reopen
     await page.getByRole("button", { name: "Close this thread" }).click();
     await expect(msg(page, "Thread closed.")).toBeVisible();
-    expect(supportPuts(m, T1).map((c) => c.body).at(-1)).toEqual({ status: "closed" });
+    expect(
+      supportPuts(m, T1)
+        .map((c) => c.body)
+        .at(-1),
+    ).toEqual({ status: "closed" });
     await expect(page.getByRole("heading", { level: 3, name: named("Page 4 is blank", "Closed") })).toBeVisible();
     await page.getByRole("button", { name: "Reopen this thread" }).click();
     await expect(page.getByRole("heading", { level: 3, name: named("Page 4 is blank", "Open") })).toBeVisible();
-    expect(supportPuts(m, T1).map((c) => c.body).at(-1)).toEqual({ status: "open" });
+    expect(
+      supportPuts(m, T1)
+        .map((c) => c.body)
+        .at(-1),
+    ).toEqual({ status: "open" });
     await page.getByRole("button", { name: "Close this thread" }).click();
     await expect(page.getByRole("heading", { level: 3, name: named("Page 4 is blank", "Closed") })).toBeVisible();
 
@@ -672,12 +873,16 @@ test.describe("support inbox", () => {
     await noSideScroll(page, "support thread");
   });
 
-  test("a deep link #support/<tid> opens the thread on load, and a thread that does not exist shows an alert with a way back", async ({ page }) => {
+  test("a deep link #support/<tid> opens the thread on load, and a thread that does not exist shows an alert with a way back", async ({
+    page,
+  }) => {
     const m = withSupport();
     await mockAdmin(page, m);
     await page.goto(`/admin.html#support/${T2}`);
     await expect(page.getByRole("heading", { level: 3, name: named("Where is my PDF?", "Open") })).toBeVisible();
-    await page.evaluate(() => { location.hash = `support/${"9".repeat(30)}`; });
+    await page.evaluate(() => {
+      location.hash = `support/${"9".repeat(30)}`;
+    });
     await expect(page.getByRole("alert").filter({ hasText: "This thread could not be opened." })).toBeVisible();
     await page.getByRole("button", { name: "Back to the inbox" }).click();
     await expect(page.getByRole("alert").filter({ hasText: "This thread could not be opened." })).toHaveCount(0);

@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 // @ts-expect-error plain .mjs helper used by the book scripts, no type declarations
-import { RISKY_WORDS, freshFileName, loadDotEnv, textHash } from "../../scripts/book-utils.mjs";
+import { freshFileName, loadDotEnv, RISKY_WORDS, textHash } from "../../scripts/book-utils.mjs";
 
 describe("textHash", () => {
   it("changes when the words change and covers questions", () => {
@@ -29,7 +29,9 @@ describe("freshFileName", () => {
 
 describe("loadDotEnv", () => {
   const keys = ["BOOK_TEST_A", "BOOK_TEST_B", "BOOK_TEST_C"];
-  afterEach(() => { for (const k of keys) delete process.env[k]; });
+  afterEach(() => {
+    for (const k of keys) delete process.env[k];
+  });
 
   it("reads KEY=value lines, strips quotes, skips comments and keeps values already set", () => {
     const file = join(mkdtempSync(join(tmpdir(), "env-")), ".env");

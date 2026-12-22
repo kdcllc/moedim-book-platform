@@ -1,7 +1,11 @@
 // The Blob and Cosmos adapters against in-memory fakes of the Azure SDK clients. No network, no credentials.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-interface FakeBlob { bytes: Uint8Array; contentType: string; lastModified: Date }
+interface FakeBlob {
+  bytes: Uint8Array;
+  contentType: string;
+  lastModified: Date;
+}
 const az = vi.hoisted(() => ({
   containers: new Map<string, Map<string, FakeBlob>>(),
   blobClientArgs: [] as Array<{ url: string; cred: unknown }>,
@@ -19,7 +23,9 @@ const err = (code: number) => Object.assign(new Error(`status ${code}`), { statu
 
 vi.mock("@azure/storage-blob", () => {
   class BlobServiceClient {
-    constructor(url: string, cred: unknown) { az.blobClientArgs.push({ url, cred }); }
+    constructor(url: string, cred: unknown) {
+      az.blobClientArgs.push({ url, cred });
+    }
     getContainerClient(name: string) {
       if (!az.containers.has(name)) az.containers.set(name, new Map());
       const c = az.containers.get(name)!;
@@ -27,7 +33,11 @@ vi.mock("@azure/storage-blob", () => {
         getBlockBlobClient(blobName: string) {
           return {
             async uploadData(bytes: Uint8Array, o: { blobHTTPHeaders?: { blobContentType?: string } }) {
-              c.set(blobName, { bytes: new Uint8Array(bytes), contentType: o.blobHTTPHeaders?.blobContentType ?? "", lastModified: new Date("2026-12-01T12:00:00Z") });
+              c.set(blobName, {
+                bytes: new Uint8Array(bytes),
+                contentType: o.blobHTTPHeaders?.blobContentType ?? "",
+                lastModified: new Date("2026-12-01T12:00:00Z"),
+              });
             },
             async getProperties() {
               const b = c.get(blobName);
@@ -37,7 +47,14 @@ vi.mock("@azure/storage-blob", () => {
             async download() {
               const b = c.get(blobName);
               if (!b) throw err(404);
-              return { contentLength: b.bytes.length, contentType: b.contentType, lastModified: b.lastModified, readableStreamBody: (async function* () { yield Buffer.from(b.bytes); })() };
+              return {
+                contentLength: b.bytes.length,
+                contentType: b.contentType,
+                lastModified: b.lastModified,
+                readableStreamBody: (async function* () {
+                  yield Buffer.from(b.bytes);
+                })(),
+              };
             },
             async delete() {
               if (az.fail?.op === "blobDelete") throw err(az.fail.code);
@@ -48,7 +65,11 @@ vi.mock("@azure/storage-blob", () => {
         },
         async *listBlobsFlat(o: { prefix?: string } = {}) {
           for (const [name, b] of [...c.entries()]) {
-            if (name.startsWith(o.prefix ?? "")) yield { name, properties: { contentLength: b.bytes.length, lastModified: b.lastModified, contentType: b.contentType } };
+            if (name.startsWith(o.prefix ?? ""))
+              yield {
+                name,
+                properties: { contentLength: b.bytes.length, lastModified: b.lastModified, contentType: b.contentType },
+              };
           }
         },
       };
@@ -59,7 +80,9 @@ vi.mock("@azure/storage-blob", () => {
 
 vi.mock("@azure/cosmos", () => {
   class CosmosClient {
-    constructor(o: { endpoint: string; aadCredentials: unknown }) { az.cosmosArgs.push({ ...o }); }
+    constructor(o: { endpoint: string; aadCredentials: unknown }) {
+      az.cosmosArgs.push({ ...o });
+    }
     database(name: string) {
       az.cosmosArgs[az.cosmosArgs.length - 1]!.database = name;
       return {
@@ -82,14 +105,18 @@ vi.mock("@azure/cosmos", () => {
                 let resources: unknown[];
                 if (az.queryResult) resources = az.queryResult;
                 else if (text.includes("ARRAY_CONTAINS")) {
-                  const hit = all.filter(x => (wanted as string[]).includes(x.orderId));
+                  const hit = all.filter((x) => (wanted as string[]).includes(x.orderId));
                   resources = hit.length ? [hit.reduce((n, x) => n + Number(x.usd), 0)] : [];
-                } else if (text.includes("c.share.token")) resources = all.filter(x => x.share?.token === wanted);
-                else if (text.includes("LOWER(c.email)")) resources = all.filter(x => typeof x.email === "string" && x.email.toLowerCase() === wanted);
-                else if (text.includes("c.userId")) resources = all.filter(x => x.userId === wanted);
-                else if (text.includes("c.ownerId")) resources = all.filter(x => x.ownerId === wanted);
+                } else if (text.includes("c.share.token")) resources = all.filter((x) => x.share?.token === wanted);
+                else if (text.includes("LOWER(c.email)"))
+                  resources = all.filter((x) => typeof x.email === "string" && x.email.toLowerCase() === wanted);
+                else if (text.includes("c.userId")) resources = all.filter((x) => x.userId === wanted);
+                else if (text.includes("c.ownerId")) resources = all.filter((x) => x.ownerId === wanted);
                 else if (!spec.parameters) resources = all;
-                else resources = all.filter(x => x.orderId === wanted).sort((a, b) => String(a.at).localeCompare(String(b.at)));
+                else
+                  resources = all
+                    .filter((x) => x.orderId === wanted)
+                    .sort((a, b) => String(a.at).localeCompare(String(b.at)));
                 return { fetchAll: async () => ({ resources }) };
               },
             },
@@ -124,14 +151,28 @@ vi.mock("@azure/cosmos", () => {
 });
 
 vi.mock("@azure/identity", () => ({
-  DefaultAzureCredential: class { constructor(o?: unknown) { az.credentialArgs.push(o); } },
+  DefaultAzureCredential: class {
+    constructor(o?: unknown) {
+      az.credentialArgs.push(o);
+    }
+  },
 }));
 
-import { createAzureStores, createStores } from "../src/adapters/index.js";
 import { createBlobFileStore } from "../src/adapters/blob.js";
 import { createCosmosStores } from "../src/adapters/cosmos.js";
-import { ConflictError, NotFoundError, type AccountRecord, type LoginCodeRecord, type OrderRecord, type RateRecord, type SessionRecord, type SettingsRecord, type SupportThreadRecord } from "../src/ports.js";
-import { PNG, dec, enc, seedOrder } from "./helpers.js";
+import { createAzureStores, createStores } from "../src/adapters/index.js";
+import {
+  type AccountRecord,
+  ConflictError,
+  type LoginCodeRecord,
+  NotFoundError,
+  type OrderRecord,
+  type RateRecord,
+  type SessionRecord,
+  type SettingsRecord,
+  type SupportThreadRecord,
+} from "../src/ports.js";
+import { dec, enc, PNG, seedOrder } from "./helpers.js";
 
 const cred = { getToken: async () => null } as never;
 
@@ -149,7 +190,8 @@ beforeEach(() => {
 describe("blob file store", () => {
   it("uses one container per area and blob names <orderId>/<path>, with the content type", async () => {
     const s = createBlobFileStore("http://127.0.0.1:10000/devstoreaccount1", cred);
-    for (const area of ["photos", "work", "orders", "pdf"] as const) await s.put(area, "fam-aaaaaaaa", "dir/a.png", PNG, "image/png");
+    for (const area of ["photos", "work", "orders", "pdf"] as const)
+      await s.put(area, "fam-aaaaaaaa", "dir/a.png", PNG, "image/png");
     expect([...az.containers.keys()].sort()).toEqual(["orders", "pdf", "photos", "work"]);
     expect([...az.containers.get("work")!.keys()]).toEqual(["fam-aaaaaaaa/dir/a.png"]);
     expect(az.containers.get("work")!.get("fam-aaaaaaaa/dir/a.png")!.contentType).toBe("image/png");
@@ -159,10 +201,20 @@ describe("blob file store", () => {
   it("put returns the stored file; get returns bytes and metadata; a missing blob is null", async () => {
     const s = createBlobFileStore("http://127.0.0.1:10000/devstoreaccount1", cred);
     const f = await s.put("work", "fam-aaaaaaaa", "state.json", enc('{"a":1}'), "application/json");
-    expect(f).toEqual({ path: "state.json", size: 7, modifiedAt: "2026-12-01T12:00:00.000Z", contentType: "application/json" });
+    expect(f).toEqual({
+      path: "state.json",
+      size: 7,
+      modifiedAt: "2026-12-01T12:00:00.000Z",
+      contentType: "application/json",
+    });
     const got = await s.get("work", "fam-aaaaaaaa", "state.json");
     expect(dec(got!.bytes)).toBe('{"a":1}');
-    expect(got!.file).toEqual({ path: "state.json", size: 7, modifiedAt: "2026-12-01T12:00:00.000Z", contentType: "application/json" });
+    expect(got!.file).toEqual({
+      path: "state.json",
+      size: 7,
+      modifiedAt: "2026-12-01T12:00:00.000Z",
+      contentType: "application/json",
+    });
     expect(await s.get("work", "fam-aaaaaaaa", "none.json")).toBeNull();
   });
 
@@ -171,9 +223,9 @@ describe("blob file store", () => {
     await s.put("work", "fam-aaaaaaaa", "sheets/ima.png", PNG, "image/png");
     await s.put("work", "fam-aaaaaaaa", "state.json", enc("{}"), "application/json");
     await s.put("work", "fam-bbbbbbbb", "sheets/x.png", PNG, "image/png");
-    expect((await s.list("work", "fam-aaaaaaaa")).map(f => f.path).sort()).toEqual(["sheets/ima.png", "state.json"]);
-    expect((await s.list("work", "fam-aaaaaaaa", "sheets/")).map(f => f.path)).toEqual(["sheets/ima.png"]);
-    expect((await s.list("work", "fam-aaaaaaaa", "state.json")).map(f => f.path)).toEqual(["state.json"]);
+    expect((await s.list("work", "fam-aaaaaaaa")).map((f) => f.path).sort()).toEqual(["sheets/ima.png", "state.json"]);
+    expect((await s.list("work", "fam-aaaaaaaa", "sheets/")).map((f) => f.path)).toEqual(["sheets/ima.png"]);
+    expect((await s.list("work", "fam-aaaaaaaa", "state.json")).map((f) => f.path)).toEqual(["state.json"]);
     expect(await s.list("work", "fam-cccccccc")).toEqual([]);
   });
 
@@ -208,7 +260,7 @@ describe("blob file store", () => {
     await expect(s.list("work", "fam-aaaaaaaa", "/abs")).rejects.toThrow("bad path");
     await expect(s.deleteOrder("A B")).rejects.toThrow("bad path");
     await expect(s.put("nope" as never, "fam-aaaaaaaa", "a", PNG, "x")).rejects.toThrow("bad path");
-    expect([...az.containers.values()].every(c => c.size === 0)).toBe(true);
+    expect([...az.containers.values()].every((c) => c.size === 0)).toBe(true);
   });
 });
 
@@ -217,24 +269,30 @@ describe("cosmos stores", () => {
 
   it("connects with the endpoint, the credential and the database", () => {
     stores();
-    expect(az.cosmosArgs[0]).toEqual({ endpoint: "http://127.0.0.1:8081", aadCredentials: cred, database: "familybook" });
+    expect(az.cosmosArgs[0]).toEqual({
+      endpoint: "http://127.0.0.1:8081",
+      aadCredentials: cred,
+      database: "familybook",
+    });
   });
 
   it("order create/get round trip exposes the Cosmos etag and strips system fields", async () => {
     const s = stores();
     const made = await seedOrder({ ...s, files: null as never } as never, { id: "fam-aaaaaaaa" });
     expect(made.etag).toMatch(/^e\d+$/);
-    expect(Object.keys(made).filter(k => k.startsWith("_"))).toEqual([]);
+    expect(Object.keys(made).filter((k) => k.startsWith("_"))).toEqual([]);
     const got = await s.orders.get("fam-aaaaaaaa");
     expect(got).toEqual(made);
-    expect(az.docs.get("orders")!.get("fam-aaaaaaaa")!.etag).toBeUndefined();   // stored as _etag only
+    expect(az.docs.get("orders")!.get("fam-aaaaaaaa")!.etag).toBeUndefined(); // stored as _etag only
     expect(await s.orders.get("fam-bbbbbbbb")).toBeNull();
   });
 
   it("a duplicate create is ConflictError", async () => {
     const s = stores();
     await seedOrder({ ...s, files: null as never } as never, { id: "fam-aaaaaaaa" });
-    await expect(seedOrder({ ...s, files: null as never } as never, { id: "fam-aaaaaaaa" })).rejects.toBeInstanceOf(ConflictError);
+    await expect(seedOrder({ ...s, files: null as never } as never, { id: "fam-aaaaaaaa" })).rejects.toBeInstanceOf(
+      ConflictError,
+    );
   });
 
   it("put sends IfMatch with the etag; 412 is ConflictError, a missing doc is NotFoundError, no etag is ConflictError", async () => {
@@ -243,7 +301,7 @@ describe("cosmos stores", () => {
     const saved = await s.orders.put({ ...o, step: "family" });
     expect(saved.step).toBe("family");
     expect(saved.etag).not.toBe(o.etag);
-    await expect(s.orders.put({ ...o, step: "photos" })).rejects.toBeInstanceOf(ConflictError);   // stale: 412
+    await expect(s.orders.put({ ...o, step: "photos" })).rejects.toBeInstanceOf(ConflictError); // stale: 412
     await expect(s.orders.put({ ...saved, etag: undefined })).rejects.toBeInstanceOf(ConflictError);
     const ghost: OrderRecord = { ...saved, id: "fam-cccccccc" };
     await expect(s.orders.put(ghost)).rejects.toBeInstanceOf(NotFoundError);
@@ -265,15 +323,15 @@ describe("cosmos stores", () => {
     await s.costs.add({ ...base, orderId: "fam-aaaaaaaa", at: "2026-12-01T12:00:01Z", usd: 2 });
     await s.costs.add({ ...base, orderId: "fam-bbbbbbbb", at: "2026-12-01T12:00:03Z", usd: 4 });
     const list = await s.costs.listByOrder("fam-aaaaaaaa");
-    expect(list.map(e => e.usd)).toEqual([2, 1]);
-    expect(list.every(e => e.orderId === "fam-aaaaaaaa")).toBe(true);
-    expect(Object.keys(list[0]!).filter(k => k === "id" || k.startsWith("_"))).toEqual([]);
+    expect(list.map((e) => e.usd)).toEqual([2, 1]);
+    expect(list.every((e) => e.orderId === "fam-aaaaaaaa")).toBe(true);
+    expect(Object.keys(list[0]!).filter((k) => k === "id" || k.startsWith("_"))).toEqual([]);
     expect(az.queries).toHaveLength(1);
     expect(az.queries[0]!.container).toBe("costs");
     expect(az.queries[0]!.options).toEqual({ partitionKey: "fam-aaaaaaaa" });
     expect(az.queries[0]!.spec.parameters).toEqual([{ name: "@o", value: "fam-aaaaaaaa" }]);
-    expect(az.queries[0]!.spec.query).not.toContain("fam-aaaaaaaa");   // parameterized, never concatenated
-    expect([...az.docs.get("costs")!.keys()].every(id => id.length > 10)).toBe(true);
+    expect(az.queries[0]!.spec.query).not.toContain("fam-aaaaaaaa"); // parameterized, never concatenated
+    expect([...az.docs.get("costs")!.keys()].every((id) => id.length > 10)).toBe(true);
   });
 
   it("audit add creates a document with an id in the audit container", async () => {
@@ -296,18 +354,38 @@ describe("cosmos stores", () => {
 describe("cosmos accounts, settings, listByOwner and sumByOrders", () => {
   const stores = () => createCosmosStores("http://127.0.0.1:8081", "familybook", cred);
   const account = (over: Partial<AccountRecord> = {}): AccountRecord => ({
-    id: "user-dana-1", email: "dana@example.com", firstSeen: "t1", lastSeen: "t1", orderIds: ["fam-aaaaaaaa"], capOverrideUsd: null, ...over,
+    id: "user-dana-1",
+    email: "dana@example.com",
+    firstSeen: "t1",
+    lastSeen: "t1",
+    orderIds: ["fam-aaaaaaaa"],
+    capOverrideUsd: null,
+    ...over,
   });
   const settings = (over: Partial<SettingsRecord> = {}): SettingsRecord => ({
-    id: "global", userCapUsd: 20, orderCapUsd: 20, admins: ["noa@example.com"], updatedAt: "t1", updatedBy: null, ...over,
+    id: "global",
+    userCapUsd: 20,
+    orderCapUsd: 20,
+    admins: ["noa@example.com"],
+    updatedAt: "t1",
+    updatedBy: null,
+    ...over,
   });
-  const cost = (orderId: string, usd: number) => ({ orderId, at: "2026-12-01T12:00:00Z", kind: "claude" as const, model: "m", latencyMs: 1, outcome: "ok" as const, usd });
+  const cost = (orderId: string, usd: number) => ({
+    orderId,
+    at: "2026-12-01T12:00:00Z",
+    kind: "claude" as const,
+    model: "m",
+    latencyMs: 1,
+    outcome: "ok" as const,
+    usd,
+  });
 
   it("accounts: create exposes the Cosmos etag, strips system fields and stores no etag field", async () => {
     const s = stores();
     const made = await s.accounts.put(account());
     expect(made.etag).toMatch(/^e\d+$/);
-    expect(Object.keys(made).filter(k => k.startsWith("_"))).toEqual([]);
+    expect(Object.keys(made).filter((k) => k.startsWith("_"))).toEqual([]);
     expect(made).toMatchObject({ id: "user-dana-1", email: "dana@example.com", orderIds: ["fam-aaaaaaaa"] });
     expect(az.docs.get("accounts")!.get("user-dana-1")!.etag).toBeUndefined();
     expect(await s.accounts.get("user-dana-1")).toEqual(made);
@@ -316,7 +394,8 @@ describe("cosmos accounts, settings, listByOwner and sumByOrders", () => {
   it("accounts: a stored record without email and orderIds reads as no email and no books", async () => {
     const s = stores();
     const { email, orderIds, ...bare } = account();
-    void email; void orderIds;
+    void email;
+    void orderIds;
     await s.accounts.put(bare as ReturnType<typeof account>);
     expect(await s.accounts.get("user-dana-1")).toMatchObject({ email: null, orderIds: [] });
     expect((await s.accounts.list())[0]).toMatchObject({ email: null, orderIds: [] });
@@ -352,8 +431,8 @@ describe("cosmos accounts, settings, listByOwner and sumByOrders", () => {
     await s.accounts.put(account());
     await s.accounts.put(account({ id: "user-noa-2", email: "noa@example.com" }));
     const list = await s.accounts.list();
-    expect(list.map(a => a.id).sort()).toEqual(["user-dana-1", "user-noa-2"]);
-    expect(list.every(a => !Object.keys(a).some(k => k.startsWith("_")) && typeof a.etag === "string")).toBe(true);
+    expect(list.map((a) => a.id).sort()).toEqual(["user-dana-1", "user-noa-2"]);
+    expect(list.every((a) => !Object.keys(a).some((k) => k.startsWith("_")) && typeof a.etag === "string")).toBe(true);
     expect(az.queries.at(-1)!.container).toBe("accounts");
     expect(az.queries.at(-1)!.spec.query).toBe("SELECT * FROM c");
   });
@@ -378,9 +457,9 @@ describe("cosmos accounts, settings, listByOwner and sumByOrders", () => {
     await seedOrder(into, { id: "fam-aaaaaaaa", ownerId: "user-dana-1" });
     await seedOrder(into, { id: "fam-bbbbbbbb", ownerId: "user-noa-2" });
     const list = await s.orders.listByOwner("user-dana-1");
-    expect(list.map(o => o.id)).toEqual(["fam-aaaaaaaa"]);
+    expect(list.map((o) => o.id)).toEqual(["fam-aaaaaaaa"]);
     expect(list[0]!.etag).toMatch(/^e\d+$/);
-    expect(Object.keys(list[0]!).filter(k => k.startsWith("_"))).toEqual([]);
+    expect(Object.keys(list[0]!).filter((k) => k.startsWith("_"))).toEqual([]);
     const q = az.queries.at(-1)!;
     expect(q.container).toBe("orders");
     expect(q.spec.query).toBe("SELECT * FROM c WHERE c.ownerId = @o");
@@ -394,14 +473,17 @@ describe("cosmos accounts, settings, listByOwner and sumByOrders", () => {
     const into = { ...s, files: null as never } as never;
     const TOKEN = "T".repeat(43);
     await seedOrder(into, { id: "fam-aaaaaaaa", share: { token: TOKEN, createdAt: "2026-12-01T12:00:00.000Z" } });
-    await seedOrder(into, { id: "fam-bbbbbbbb", share: { token: "U".repeat(43), createdAt: "2026-12-01T12:00:00.000Z" } });
+    await seedOrder(into, {
+      id: "fam-bbbbbbbb",
+      share: { token: "U".repeat(43), createdAt: "2026-12-01T12:00:00.000Z" },
+    });
     await seedOrder(into, { id: "fam-cccccccc" });
     az.queries.length = 0;
     const hit = await s.orders.findByShareToken(TOKEN);
     expect(hit?.id).toBe("fam-aaaaaaaa");
     expect(hit?.share?.token).toBe(TOKEN);
     expect(hit?.etag).toMatch(/^e\d+$/);
-    expect(Object.keys(hit!).filter(k => k.startsWith("_"))).toEqual([]);
+    expect(Object.keys(hit!).filter((k) => k.startsWith("_"))).toEqual([]);
     expect(az.queries).toHaveLength(1);
     const q = az.queries[0]!;
     expect(q.container).toBe("orders");
@@ -464,7 +546,12 @@ describe("cosmos accounts, settings, listByOwner and sumByOrders", () => {
 
 describe("createStores / createAzureStores", () => {
   it("azure stores combine the blob file store with the cosmos stores", async () => {
-    const s = createAzureStores({ blobUrl: "http://127.0.0.1:10000/devstoreaccount1", cosmosEndpoint: "http://127.0.0.1:8081", cosmosDatabase: "db1", credential: cred });
+    const s = createAzureStores({
+      blobUrl: "http://127.0.0.1:10000/devstoreaccount1",
+      cosmosEndpoint: "http://127.0.0.1:8081",
+      cosmosDatabase: "db1",
+      credential: cred,
+    });
     await s.files.put("work", "fam-aaaaaaaa", "a.json", enc("1"), "application/json");
     await s.audit.add({ at: "t", action: "a", orderId: null, userHash: null });
     expect(az.containers.get("work")!.has("fam-aaaaaaaa/a.json")).toBe(true);
@@ -473,16 +560,37 @@ describe("createStores / createAzureStores", () => {
   });
 
   it("STORE=azure builds from the settings, the default database familybook and the managed identity client id", () => {
-    const s = createStores({ STORE: "azure", STORAGE_BLOB_URL: "http://127.0.0.1:10000/devstoreaccount1", COSMOS_ENDPOINT: "http://127.0.0.1:8081", AZURE_CLIENT_ID: "client-1" });
-    expect(Object.keys(s).sort()).toEqual(["accounts", "audit", "codes", "costs", "files", "orders", "sessions", "settings", "support"]);
+    const s = createStores({
+      STORE: "azure",
+      STORAGE_BLOB_URL: "http://127.0.0.1:10000/devstoreaccount1",
+      COSMOS_ENDPOINT: "http://127.0.0.1:8081",
+      AZURE_CLIENT_ID: "client-1",
+    });
+    expect(Object.keys(s).sort()).toEqual([
+      "accounts",
+      "audit",
+      "codes",
+      "costs",
+      "files",
+      "orders",
+      "sessions",
+      "settings",
+      "support",
+    ]);
     expect(az.cosmosArgs[0]!.database).toBe("familybook");
     expect(az.credentialArgs).toEqual([{ managedIdentityClientId: "client-1" }]);
   });
 
   it("names the missing setting", () => {
-    expect(() => createStores({ STORE: "azure", COSMOS_ENDPOINT: "http://127.0.0.1:8081" })).toThrow("missing setting STORAGE_BLOB_URL");
-    expect(() => createStores({ STORE: "azure", STORAGE_BLOB_URL: "http://127.0.0.1:10000" })).toThrow("missing setting COSMOS_ENDPOINT");
-    expect(() => createStores({ STORE: "azure", STORAGE_BLOB_URL: "", COSMOS_ENDPOINT: "x" })).toThrow("missing setting STORAGE_BLOB_URL");
+    expect(() => createStores({ STORE: "azure", COSMOS_ENDPOINT: "http://127.0.0.1:8081" })).toThrow(
+      "missing setting STORAGE_BLOB_URL",
+    );
+    expect(() => createStores({ STORE: "azure", STORAGE_BLOB_URL: "http://127.0.0.1:10000" })).toThrow(
+      "missing setting COSMOS_ENDPOINT",
+    );
+    expect(() => createStores({ STORE: "azure", STORAGE_BLOB_URL: "", COSMOS_ENDPOINT: "x" })).toThrow(
+      "missing setting STORAGE_BLOB_URL",
+    );
   });
 
   it("an unknown STORE is an error naming the setting; fs is the default", () => {
@@ -494,10 +602,21 @@ describe("createStores / createAzureStores", () => {
 describe("cosmos support store", () => {
   const stores = () => createCosmosStores("http://127.0.0.1:8081", "familybook", cred);
   const thread = (id: string, over: Partial<SupportThreadRecord> = {}): SupportThreadRecord => ({
-    id, ownerId: "user-dana-1", ownerEmail: "dana@example.com", subject: "S", orderId: null, status: "open",
-    createdAt: "2026-12-01T12:00:00.000Z", updatedAt: "2026-12-01T12:00:00.000Z",
-    entries: [{ id: "e1", at: "2026-12-01T12:00:00.000Z", kind: "customer", authorId: null, authorEmail: null, body: "hello" }],
-    customerReadAt: null, adminReadAt: null, assignee: null, ...over,
+    id,
+    ownerId: "user-dana-1",
+    ownerEmail: "dana@example.com",
+    subject: "S",
+    orderId: null,
+    status: "open",
+    createdAt: "2026-12-01T12:00:00.000Z",
+    updatedAt: "2026-12-01T12:00:00.000Z",
+    entries: [
+      { id: "e1", at: "2026-12-01T12:00:00.000Z", kind: "customer", authorId: null, authorEmail: null, body: "hello" },
+    ],
+    customerReadAt: null,
+    adminReadAt: null,
+    assignee: null,
+    ...over,
   });
   const A = "a".repeat(30);
   const B = "b".repeat(30);
@@ -506,7 +625,7 @@ describe("cosmos support store", () => {
     const s = stores();
     const made = await s.support.create(thread(A));
     expect(made.etag).toMatch(/^e\d+$/);
-    expect(Object.keys(made).filter(k => k.startsWith("_"))).toEqual([]);
+    expect(Object.keys(made).filter((k) => k.startsWith("_"))).toEqual([]);
     expect(made).toMatchObject({ id: A, ownerId: "user-dana-1", subject: "S" });
     expect(az.docs.get("support")!.get(A)!.etag).toBeUndefined();
     expect(await s.support.get(A)).toEqual(made);
@@ -538,8 +657,8 @@ describe("cosmos support store", () => {
     await s.support.create(thread(B, { ownerId: "user-noa-2" }));
     az.queries.length = 0;
     const mine = await s.support.listByOwner("user-dana-1");
-    expect(mine.map(t => t.id)).toEqual([A]);
-    expect(Object.keys(mine[0]!).filter(k => k.startsWith("_"))).toEqual([]);
+    expect(mine.map((t) => t.id)).toEqual([A]);
+    expect(Object.keys(mine[0]!).filter((k) => k.startsWith("_"))).toEqual([]);
     expect(az.queries).toHaveLength(1);
     expect(az.queries[0]!.container).toBe("support");
     expect(az.queries[0]!.spec.query).toBe("SELECT * FROM c WHERE c.ownerId = @o");
@@ -558,9 +677,9 @@ describe("cosmos support store", () => {
     await s.support.create(thread(B, { ownerId: "user-noa-2" }));
     az.queries.length = 0;
     const all = await s.support.listAll();
-    expect(all.map(t => t.id).sort()).toEqual([A, B]);
+    expect(all.map((t) => t.id).sort()).toEqual([A, B]);
     expect(az.queries[0]).toMatchObject({ container: "support", spec: { query: "SELECT * FROM c" } });
-    for (const t of all) expect(Object.keys(t).filter(k => k.startsWith("_"))).toEqual([]);
+    for (const t of all) expect(Object.keys(t).filter((k) => k.startsWith("_"))).toEqual([]);
   });
 });
 
@@ -570,24 +689,46 @@ describe("cosmos codes, sessions and accounts.findByEmail", () => {
   const earlier = () => new Date(Date.now() - 1_000).toISOString();
   const CODE_ID = "c-" + "a".repeat(64);
   const code = (over: Partial<LoginCodeRecord> = {}): LoginCodeRecord => ({
-    id: CODE_ID, codeHash: "h1", salt: "s1", expiresAt: later(), tries: 0, ttl: 600, ...over,
+    id: CODE_ID,
+    codeHash: "h1",
+    salt: "s1",
+    expiresAt: later(),
+    tries: 0,
+    ttl: 600,
+    ...over,
   });
   const rate = (over: Partial<RateRecord> = {}): RateRecord => ({
-    id: "r-email-" + "b".repeat(64), hits: [new Date().toISOString()], expiresAt: later(), ttl: 3600, ...over,
+    id: "r-email-" + "b".repeat(64),
+    hits: [new Date().toISOString()],
+    expiresAt: later(),
+    ttl: 3600,
+    ...over,
   });
   const SID = "d".repeat(64);
   const session = (over: Partial<SessionRecord> = {}): SessionRecord => ({
-    id: SID, userId: "user-dana-1", email: "dana@example.com", createdAt: new Date().toISOString(), expiresAt: later(), ttl: 2_592_000, ...over,
+    id: SID,
+    userId: "user-dana-1",
+    email: "dana@example.com",
+    createdAt: new Date().toISOString(),
+    expiresAt: later(),
+    ttl: 2_592_000,
+    ...over,
   });
   const account = (over: Partial<AccountRecord> = {}): AccountRecord => ({
-    id: "user-dana-1", email: "dana@example.com", firstSeen: "2026-01-01T00:00:00.000Z", lastSeen: "t1", orderIds: [], capOverrideUsd: null, ...over,
+    id: "user-dana-1",
+    email: "dana@example.com",
+    firstSeen: "2026-01-01T00:00:00.000Z",
+    lastSeen: "t1",
+    orderIds: [],
+    capOverrideUsd: null,
+    ...over,
   });
 
   it("codes: create stores the record with its ttl in the codes container and exposes the etag; get reads it back", async () => {
     const s = stores();
     const made = await s.codes.put(code());
     expect(made.etag).toMatch(/^e\d+$/);
-    expect(Object.keys(made).filter(k => k.startsWith("_"))).toEqual([]);
+    expect(Object.keys(made).filter((k) => k.startsWith("_"))).toEqual([]);
     const doc = az.docs.get("codes")!.get(CODE_ID)!;
     expect(doc.ttl).toBe(600);
     expect(doc.etag).toBeUndefined();
@@ -681,11 +822,20 @@ describe("cosmos codes, sessions and accounts.findByEmail", () => {
   it("accounts.findByEmail picks the account with the most orderIds, then the earliest firstSeen", async () => {
     const s = stores();
     await s.accounts.put(account({ id: "user-a", firstSeen: "2026-01-01T00:00:00.000Z", orderIds: ["fam-aaaaaaaa"] }));
-    await s.accounts.put(account({ id: "user-b", email: "DANA@example.com", firstSeen: "2026-03-01T00:00:00.000Z", orderIds: ["fam-bbbbbbbb", "fam-cccccccc"] }));
-    await s.accounts.put(account({ id: "user-c", firstSeen: "2026-02-01T00:00:00.000Z", orderIds: ["fam-dddddddd", "fam-eeeeeeee"] }));
+    await s.accounts.put(
+      account({
+        id: "user-b",
+        email: "DANA@example.com",
+        firstSeen: "2026-03-01T00:00:00.000Z",
+        orderIds: ["fam-bbbbbbbb", "fam-cccccccc"],
+      }),
+    );
+    await s.accounts.put(
+      account({ id: "user-c", firstSeen: "2026-02-01T00:00:00.000Z", orderIds: ["fam-dddddddd", "fam-eeeeeeee"] }),
+    );
     const hit = await s.accounts.findByEmail!("dana@example.com");
     expect(hit?.id).toBe("user-c");
-    expect(Object.keys(hit!).filter(k => k.startsWith("_"))).toEqual([]);
+    expect(Object.keys(hit!).filter((k) => k.startsWith("_"))).toEqual([]);
   });
 
   it("refuses bad code and session ids before calling the SDK", async () => {

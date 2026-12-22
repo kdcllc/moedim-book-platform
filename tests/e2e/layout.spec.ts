@@ -1,14 +1,21 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 
 // ---------------------------------------------------------------- book data (disk, only to choose pages)
-interface BookPage { number: number; title: string; text: string[]; coloring?: { file: string } }
+interface BookPage {
+  number: number;
+  title: string;
+  text: string[];
+  coloring?: { file: string };
+}
 
-const book = JSON.parse(readFileSync(join(process.cwd(), "public", "book", "book.json"), "utf8")) as { pages: BookPage[] };
-const PAGE = book.pages.find(p => p.number !== 0 && p.text.length > 0 && p.coloring);
+const book = JSON.parse(readFileSync(join(process.cwd(), "public", "book", "book.json"), "utf8")) as {
+  pages: BookPage[];
+};
+const PAGE = book.pages.find((p) => p.number !== 0 && p.text.length > 0 && p.coloring);
 if (!PAGE) throw new Error("book needs a story page with text and a coloring page");
-const GLOSS_PAGE = book.pages.find(p => p.number !== 0 && p.text.length > 0 && p.text.some(t => /\S/.test(t)));
+const GLOSS_PAGE = book.pages.find((p) => p.number !== 0 && p.text.length > 0 && p.text.some((t) => /\S/.test(t)));
 if (!GLOSS_PAGE) throw new Error("book has no story page");
 
 const hashFor = (n: number): string => `/#p=${n}`;
@@ -22,7 +29,10 @@ async function installFakeSpeech(page: Page): Promise<void> {
       { name: "Beta English UK", voiceURI: "fake-en-gb", lang: "en-GB", localService: true, default: false },
     ];
     const synth = {
-      speaking: false, pending: false, paused: false, onvoiceschanged: null,
+      speaking: false,
+      pending: false,
+      paused: false,
+      onvoiceschanged: null,
       getVoices: () => voices,
       addEventListener: () => undefined,
       removeEventListener: () => undefined,
@@ -30,12 +40,26 @@ async function installFakeSpeech(page: Page): Promise<void> {
       cancel: () => undefined,
     };
     class FakeUtterance {
-      text: string; voice: unknown = null; lang = ""; rate = 1; pitch = 1; volume = 1;
-      onstart = null; onboundary = null; onend = null; onerror = null;
-      constructor(text: string) { this.text = text; }
+      text: string;
+      voice: unknown = null;
+      lang = "";
+      rate = 1;
+      pitch = 1;
+      volume = 1;
+      onstart = null;
+      onboundary = null;
+      onend = null;
+      onerror = null;
+      constructor(text: string) {
+        this.text = text;
+      }
     }
     Object.defineProperty(window, "speechSynthesis", { value: synth, configurable: true });
-    Object.defineProperty(window, "SpeechSynthesisUtterance", { value: FakeUtterance, configurable: true, writable: true });
+    Object.defineProperty(window, "SpeechSynthesisUtterance", {
+      value: FakeUtterance,
+      configurable: true,
+      writable: true,
+    });
   });
 }
 
@@ -50,7 +74,7 @@ async function openSheet(page: Page): Promise<void> {
   await page.locator("#btn-coloring").click();
   await expect(sheet(page)).toBeVisible();
   // wait for the slide-up animation so measurements are final
-  await sheet(page).evaluate(n => Promise.all(n.getAnimations().map(a => a.finished)));
+  await sheet(page).evaluate((n) => Promise.all(n.getAnimations().map((a) => a.finished)));
 }
 
 async function openPanel(page: Page): Promise<void> {
@@ -62,7 +86,13 @@ async function openPanel(page: Page): Promise<void> {
 function parseColor(css: string): [number, number, number] {
   const hex = css.trim().match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
   if (hex?.[1]) {
-    const h = hex[1].length === 3 ? hex[1].split("").map(c => c + c).join("") : hex[1];
+    const h =
+      hex[1].length === 3
+        ? hex[1]
+            .split("")
+            .map((c) => c + c)
+            .join("")
+        : hex[1];
     return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
   }
   const rgb = css.match(/rgba?\(\s*([\d.]+)[ ,]+([\d.]+)[ ,]+([\d.]+)(?:\s*[,/]\s*([\d.]+%?))?/);
@@ -75,11 +105,15 @@ function parseColor(css: string): [number, number, number] {
   throw new Error(`cannot parse colour: ${css}`);
 }
 function luminance([r, g, b]: [number, number, number]): number {
-  const f = (v: number): number => { const s = v / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; };
+  const f = (v: number): number => {
+    const s = v / 255;
+    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  };
   return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
 }
 function contrast(a: string, b: string): number {
-  const la = luminance(parseColor(a)), lb = luminance(parseColor(b));
+  const la = luminance(parseColor(a)),
+    lb = luminance(parseColor(b));
   return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
 }
 
@@ -109,22 +143,30 @@ test("the Color button, title and first line of the story are visible without sc
     // first line = rects of the text after the drop cap, whose top is the smallest
     const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
     let node: Text | null = null;
-    while (walker.nextNode()) { const t = walker.currentNode as Text; if ((t.textContent ?? "").trim().length > 1) { node = t; break; } }
+    while (walker.nextNode()) {
+      const t = walker.currentNode as Text;
+      if ((t.textContent ?? "").trim().length > 1) {
+        node = t;
+        break;
+      }
+    }
     if (!node) throw new Error("no text");
     const r = document.createRange();
     r.setStart(node, 1);
     r.setEnd(node, node.length);
-    const rects = [...r.getClientRects()].filter(x => x.width > 0);
-    const top = Math.min(...rects.map(x => x.top));
-    const first = rects.filter(x => Math.abs(x.top - top) < 4);
-    const line = { top, bottom: Math.max(...first.map(x => x.bottom)) };
+    const rects = [...r.getClientRects()].filter((x) => x.width > 0);
+    const top = Math.min(...rects.map((x) => x.top));
+    const first = rects.filter((x) => Math.abs(x.top - top) < 4);
+    const line = { top, bottom: Math.max(...first.map((x) => x.bottom)) };
     const pr = pg.getBoundingClientRect();
     return {
       btn: { top: btn.top, bottom: btn.bottom, left: btn.left, right: btn.right },
       title: { top: title.top, bottom: title.bottom },
       line,
-      pageTop: pr.top, pageBottom: pr.bottom,
-      scrollTop: pg.scrollTop, scrollY: window.scrollY,
+      pageTop: pr.top,
+      pageBottom: pr.bottom,
+      scrollTop: pg.scrollTop,
+      scrollY: window.scrollY,
     };
   });
 
@@ -151,25 +193,36 @@ test("the Color button, title and first line of the story are visible without sc
 const INTERACTIVE = "button, a, select, [role=button]";
 
 async function tooSmall(page: Page, scope: string): Promise<string[]> {
-  return page.evaluate(([s, sel]) => {
-    const out: string[] = [];
-    for (const root of document.querySelectorAll(s ?? "")) {
-      for (const el of root.querySelectorAll<HTMLElement>(sel ?? "")) {
-        const cs = getComputedStyle(el);
-        const r = el.getBoundingClientRect();
-        if (el.hidden || cs.display === "none" || cs.visibility === "hidden" || r.width === 0 || r.height === 0) continue;
-        if (r.width < 44 - 0.01 || r.height < 44 - 0.01) {
-          out.push(`${s} ${el.tagName.toLowerCase()}#${el.id}.${el.className} ${r.width.toFixed(1)}x${r.height.toFixed(1)}`);
+  return page.evaluate(
+    ([s, sel]) => {
+      const out: string[] = [];
+      for (const root of document.querySelectorAll(s ?? "")) {
+        for (const el of root.querySelectorAll<HTMLElement>(sel ?? "")) {
+          const cs = getComputedStyle(el);
+          const r = el.getBoundingClientRect();
+          if (el.hidden || cs.display === "none" || cs.visibility === "hidden" || r.width === 0 || r.height === 0)
+            continue;
+          if (r.width < 44 - 0.01 || r.height < 44 - 0.01) {
+            out.push(
+              `${s} ${el.tagName.toLowerCase()}#${el.id}.${el.className} ${r.width.toFixed(1)}x${r.height.toFixed(1)}`,
+            );
+          }
         }
       }
-    }
-    return out;
-  }, [scope, INTERACTIVE]);
+      return out;
+    },
+    [scope, INTERACTIVE],
+  );
 }
 
 async function expectBig(page: Page, scope: string): Promise<void> {
   const count = await page.locator(`${scope} :is(${INTERACTIVE})`).evaluateAll(
-    els => els.filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; }).length);
+    (els) =>
+      els.filter((e) => {
+        const r = e.getBoundingClientRect();
+        return r.width > 0 && r.height > 0;
+      }).length,
+  );
   expect(count, `${scope} has visible controls`).toBeGreaterThan(0);
   expect(await tooSmall(page, scope)).toEqual([]);
 }
@@ -207,13 +260,21 @@ test("the contents drawer controls are at least 44x44", async ({ page }) => {
 test("the glossary popover controls are at least 44x44", async ({ page }) => {
   await openBook(page, GLOSS_PAGE.number);
   let found = false;
-  for (const p of book.pages.filter(x => x.number !== 0)) {
-    await page.evaluate(n => { location.hash = `#p=${n}`; }, p.number);
+  for (const p of book.pages.filter((x) => x.number !== 0)) {
+    await page.evaluate((n) => {
+      location.hash = `#p=${n}`;
+    }, p.number);
     await expect(page.locator(".page[data-offset='0']")).toBeVisible();
-    if ((await page.locator(".page[data-offset='0'] .gloss").count()) > 0) { found = true; break; }
+    if ((await page.locator(".page[data-offset='0'] .gloss").count()) > 0) {
+      found = true;
+      break;
+    }
   }
   expect(found, "some page has a glossary term").toBe(true);
-  await page.locator(".page[data-offset='0'] .gloss").first().evaluate(n => (n as HTMLElement).click());
+  await page
+    .locator(".page[data-offset='0'] .gloss")
+    .first()
+    .evaluate((n) => (n as HTMLElement).click());
   await expect(page.locator("#popover")).toBeVisible();
   await expectBig(page, "#popover");
 });
@@ -227,9 +288,9 @@ test.describe("at 360x740", () => {
   // innerWidth widens to the content width on isMobile projects, so compare with clientWidth;
   // fixed surfaces never reach documentElement.scrollWidth, so each rendered one is measured itself.
   const noSideways = async (page: Page, expectRendered: string[]): Promise<void> => {
-    const m = await page.evaluate(sels => {
+    const m = await page.evaluate((sels) => {
       const de = document.documentElement;
-      const surfaces = sels.map(sel => {
+      const surfaces = sels.map((sel) => {
         const el = document.querySelector<HTMLElement>(sel);
         if (!el || el.hidden) return { sel, rendered: false, left: 0, right: 0, sw: 0, cw: 0 };
         const r = el.getBoundingClientRect();
@@ -240,8 +301,12 @@ test.describe("at 360x740", () => {
     }, SURFACES);
     expect(m.cw).toBe(360);
     expect(m.sw).toBeLessThanOrEqual(m.cw);
-    const rendered = m.surfaces.filter(x => x.rendered);
-    for (const sel of expectRendered) expect(rendered.map(x => x.sel), `${sel} is rendered`).toContain(sel);
+    const rendered = m.surfaces.filter((x) => x.rendered);
+    for (const sel of expectRendered)
+      expect(
+        rendered.map((x) => x.sel),
+        `${sel} is rendered`,
+      ).toContain(sel);
     for (const x of rendered) {
       expect(x.left, `${x.sel} left`).toBeGreaterThanOrEqual(-0.5);
       expect(x.right, `${x.sel} right`).toBeLessThanOrEqual(m.cw + 0.5);
@@ -272,7 +337,10 @@ test.describe("at 360x740", () => {
 // ---------------------------------------------------------------- R4 focus ring
 type Ring = { outlineStyle: string; outlineWidth: string; boxShadow: string };
 const ring = (page: Page, sel: string): Promise<Ring> =>
-  page.locator(sel).evaluate(n => { const c = getComputedStyle(n); return { outlineStyle: c.outlineStyle, outlineWidth: c.outlineWidth, boxShadow: c.boxShadow }; });
+  page.locator(sel).evaluate((n) => {
+    const c = getComputedStyle(n);
+    return { outlineStyle: c.outlineStyle, outlineWidth: c.outlineWidth, boxShadow: c.boxShadow };
+  });
 
 function expectRing(unfocused: Ring, focused: Ring): void {
   const outline = focused.outlineStyle !== "none" && parseFloat(focused.outlineWidth) > 0;
@@ -302,12 +370,13 @@ test("Tab focus on the Color and Read buttons shows a focus ring", async ({ page
 
 test("the app's own focus ring is used, with at least 3:1 contrast on the bar and on paper", async ({ page }) => {
   await openBook(page, PAGE.number);
-  const styleOf = (sel: string) => page.locator(sel).evaluate(n => {
-    const c = getComputedStyle(n);
-    return { style: c.outlineStyle, width: c.outlineWidth, color: c.outlineColor };
-  });
+  const styleOf = (sel: string) =>
+    page.locator(sel).evaluate((n) => {
+      const c = getComputedStyle(n);
+      return { style: c.outlineStyle, width: c.outlineWidth, color: c.outlineColor };
+    });
   await tabTo(page, "btn-coloring");
-  const bar = await page.locator(".bottombar").evaluate(n => getComputedStyle(n).backgroundColor);
+  const bar = await page.locator(".bottombar").evaluate((n) => getComputedStyle(n).backgroundColor);
   const onBar = await styleOf("#btn-coloring");
   // "auto" would be the browser's own ring, which the app does not control.
   expect(onBar.style).toBe("solid");
@@ -317,7 +386,7 @@ test("the app's own focus ring is used, with at least 3:1 contrast on the bar an
   await openSheet(page);
   await page.keyboard.press("Tab");
   await page.keyboard.press("Shift+Tab");
-  const paper = await sheet(page).evaluate(n => getComputedStyle(n).backgroundColor);
+  const paper = await sheet(page).evaluate((n) => getComputedStyle(n).backgroundColor);
   const onPaper = await styleOf("#coloring-sheet .sheet-btn >> nth=0");
   expect(onPaper.style).toBe("solid");
   expect(contrast(onPaper.color, paper)).toBeGreaterThanOrEqual(3);
@@ -361,8 +430,8 @@ test("with reduced motion the coloring sheet has no running animation or transit
   await openBook(page, PAGE.number);
   await page.locator("#btn-coloring").click();
   await expect(sheet(page)).toBeVisible();
-  const running = await sheet(page).evaluate(n => n.getAnimations().length);
+  const running = await sheet(page).evaluate((n) => n.getAnimations().length);
   expect(running).toBe(0);
-  const backdrop = await page.locator(".sheet-backdrop").evaluate(n => n.getAnimations({ subtree: true }).length);
+  const backdrop = await page.locator(".sheet-backdrop").evaluate((n) => n.getAnimations({ subtree: true }).length);
   expect(backdrop).toBe(0);
 });

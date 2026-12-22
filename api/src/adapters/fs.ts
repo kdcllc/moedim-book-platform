@@ -3,18 +3,18 @@ import { createHash, randomUUID } from "node:crypto";
 import { promises as fsp } from "node:fs";
 import path from "node:path";
 import {
-  ConflictError,
-  NotFoundError,
   type AccountRecord,
   type AccountStore,
   type AuditEntry,
   type AuditLog,
   type CodeStore,
+  ConflictError,
   type CostEntry,
   type CostLog,
   type FileArea,
   type FileStore,
   type LoginCodeRecord,
+  NotFoundError,
   type OrderRecord,
   type OrderStore,
   type RateRecord,
@@ -22,13 +22,13 @@ import {
   type SessionStore,
   type SettingsRecord,
   type SettingsStore,
-  type SupportStore,
-  type SupportThreadRecord,
   type StoredFile,
   type Stores,
+  type SupportStore,
+  type SupportThreadRecord,
 } from "../ports.js";
 import { asAccount } from "./accounts.js";
-import { FILE_AREAS, checkArea, checkOrderId, checkPath, checkPrefix, contentTypeFor } from "./paths.js";
+import { checkArea, checkOrderId, checkPath, checkPrefix, contentTypeFor, FILE_AREAS } from "./paths.js";
 
 function inside(root: string, p: string): string {
   const rel = path.relative(root, p);
@@ -78,7 +78,8 @@ function expired(r: { expiresAt?: unknown } | null): boolean {
 /** findByEmail's pick among several accounts with one email: most orderIds, then the earliest firstSeen. */
 function pickAccount(list: AccountRecord[]): AccountRecord | null {
   const sorted = [...list].sort(
-    (a, b) => (b.orderIds?.length ?? 0) - (a.orderIds?.length ?? 0) || String(a.firstSeen).localeCompare(String(b.firstSeen)),
+    (a, b) =>
+      (b.orderIds?.length ?? 0) - (a.orderIds?.length ?? 0) || String(a.firstSeen).localeCompare(String(b.firstSeen)),
   );
   return sorted[0] ?? null;
 }
@@ -249,7 +250,11 @@ export function createFsStores(rootDir: string): Stores {
   }
 
   /** putRecord's etag rule, except that an expired record does not block a create. */
-  async function putAuth<T extends { expiresAt: string; etag?: string }>(file: string, rec: T, keepEtag: boolean): Promise<T> {
+  async function putAuth<T extends { expiresAt: string; etag?: string }>(
+    file: string,
+    rec: T,
+    keepEtag: boolean,
+  ): Promise<T> {
     return withLock(file, async () => {
       const cur = await readRecord<T>(file);
       if (!rec.etag) {
@@ -300,7 +305,7 @@ export function createFsStores(rootDir: string): Stores {
           try {
             s = await readRecord<SessionRecord>(file);
           } catch (e) {
-            if (e instanceof SyntaxError) return false;   // a corrupt file is skipped
+            if (e instanceof SyntaxError) return false; // a corrupt file is skipped
             throw e;
           }
           if (!s || s.userId !== userId) return false;

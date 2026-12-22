@@ -2,10 +2,18 @@
 // group photo and saves each crop as that person's next photo.
 import { MAX_PHOTOS } from "../api-types";
 import {
-  type CropHandle, type CropRect, clampRect, cropStatus, defaultRect, dragHandle, fromDisplay, keyStep, rectFromDrag,
+  type CropHandle,
+  type CropRect,
+  clampRect,
+  cropStatus,
+  defaultRect,
+  dragHandle,
+  fromDisplay,
+  keyStep,
+  rectFromDrag,
 } from "../crop";
 import { cropExample } from "../crop-example";
-import { type DecodedPhoto, PhotoPrepError, cropPhoto } from "../image-prep";
+import { cropPhoto, type DecodedPhoto, PhotoPrepError } from "../image-prep";
 import { button, errorBox, h, nextId, type StepContext } from "../ui";
 
 const PREVIEW_SIDE = 160;
@@ -42,7 +50,9 @@ export function openCropDialog(
   shown.getContext("2d")?.drawImage(dec.source, 0, 0, shown.width, shown.height);
   shown.setAttribute("aria-hidden", "true");
 
-  const handleEls = HANDLES.map((hd) => h("span", { class: `crop-handle crop-handle-${hd}`, "data-handle": hd, "aria-hidden": "true" }, h("span", {})));
+  const handleEls = HANDLES.map((hd) =>
+    h("span", { class: `crop-handle crop-handle-${hd}`, "data-handle": hd, "aria-hidden": "true" }, h("span", {})),
+  );
   const boxEl = h("div", { class: "crop-box", tabindex: "0", role: "group", "aria-label": BOX_LABEL }, handleEls);
   const stage = h("div", { class: "crop-stage" }, [shown, boxEl]);
 
@@ -65,14 +75,19 @@ export function openCropDialog(
 
   function fillPicker(prefer?: string): void {
     const list = people();
-    select.replaceChildren(...list.map((p) => {
-      const o = h("option", { value: p.id }, `${p.name} — ${count(p.id)} of ${MAX_PHOTOS}`);
-      o.disabled = count(p.id) >= MAX_PHOTOS;
-      return o;
-    }));
+    select.replaceChildren(
+      ...list.map((p) => {
+        const o = h("option", { value: p.id }, `${p.name} — ${count(p.id)} of ${MAX_PHOTOS}`);
+        o.disabled = count(p.id) >= MAX_PHOTOS;
+        return o;
+      }),
+    );
     const free = list.filter((p) => count(p.id) < MAX_PHOTOS);
     const pick = free.find((p) => p.id === prefer) ?? free[0] ?? list.find((p) => p.id === prefer) ?? list[0];
-    if (pick) { select.value = pick.id; personId = pick.id; }
+    if (pick) {
+      select.value = pick.id;
+      personId = pick.id;
+    }
     refreshSave();
   }
 
@@ -132,7 +147,14 @@ export function openCropDialog(
   }
 
   // ---- pointer: draw, move, resize
-  let drag: { id: number; kind: CropHandle | "draw"; startX: number; startY: number; start: CropRect; moved: boolean } | null = null;
+  let drag: {
+    id: number;
+    kind: CropHandle | "draw";
+    startX: number;
+    startY: number;
+    start: CropRect;
+    moved: boolean;
+  } | null = null;
 
   const local = (ev: PointerEvent) => {
     const r = shown.getBoundingClientRect();
@@ -147,7 +169,11 @@ export function openCropDialog(
     const p = local(ev);
     const kind: CropHandle | "draw" = handle ?? (inBox ? "move" : "draw");
     drag = { id: ev.pointerId, kind, startX: p.x, startY: p.y, start: rect, moved: kind !== "draw" };
-    try { stage.setPointerCapture(ev.pointerId); } catch { /* not capturable (e.g. synthetic) */ }
+    try {
+      stage.setPointerCapture(ev.pointerId);
+    } catch {
+      /* not capturable (e.g. synthetic) */
+    }
     ev.preventDefault();
     boxEl.focus({ preventScroll: true });
   });
@@ -195,10 +221,15 @@ export function openCropDialog(
     // The one announcement path while the dialog is open: this visible polite status line (the page behind a
     // modal is inert, so ctx.announce would not be heard).
     say.textContent = "";
-    queueMicrotask(() => { say.textContent = msg; });
+    queueMicrotask(() => {
+      say.textContent = msg;
+    });
   }
 
-  select.addEventListener("change", () => { personId = select.value; refreshSave(); });
+  select.addEventListener("change", () => {
+    personId = select.value;
+    refreshSave();
+  });
 
   // ---- save
   /** The dialog was closed, or the step it was opened from was left: a save in flight stops quietly. */
@@ -224,16 +255,28 @@ export function openCropDialog(
       if (openSignal.aborted) return;
       ctx.setOrder(updated);
       opts.onChange();
-      if (closed) { ctx.announce(`Photo added for ${p.name}.`); return; }
+      if (closed) {
+        ctx.announce(`Photo added for ${p.name}.`);
+        return;
+      }
       const nextPid = nextWithRoom(p.id);
       const nextName = people().find((x) => x.id === nextPid)?.name;
-      announce(nextName && nextPid !== p.id ? `Photo added for ${p.name}. Now draw a box around ${nextName}.` : `Photo added for ${p.name}.`);
+      announce(
+        nextName && nextPid !== p.id
+          ? `Photo added for ${p.name}. Now draw a box around ${nextName}.`
+          : `Photo added for ${p.name}.`,
+      );
       fillPicker(nextPid);
     } catch (e) {
       if (gone()) return;
-      errHolder.replaceChildren(errorBox(e instanceof PhotoPrepError || e instanceof Error ? e : new Error("The photo could not be saved.")));
+      errHolder.replaceChildren(
+        errorBox(e instanceof PhotoPrepError || e instanceof Error ? e : new Error("The photo could not be saved.")),
+      );
     } finally {
-      if (!gone()) { saving = false; refreshSave(); }
+      if (!gone()) {
+        saving = false;
+        refreshSave();
+      }
     }
   }
 
@@ -243,23 +286,31 @@ export function openCropDialog(
   const done = button("Done", () => dialog.close());
   const dialog = h("dialog", { class: "crop-dialog", "aria-labelledby": titleId }, [
     title,
-    h("ol", { class: "crop-steps" }, [
-      "Pick the person.",
-      "Drag a box around their head and shoulders (or move and resize the box with the corner handles).",
-      "Check the preview.",
-      "Press \"Save for\" and the person's name.",
-      "Pick the next person and repeat.",
-      "Press Done when everyone has a photo.",
-    ].map((t) => h("li", {}, t))),
+    h(
+      "ol",
+      { class: "crop-steps" },
+      [
+        "Pick the person.",
+        "Drag a box around their head and shoulders (or move and resize the box with the corner handles).",
+        "Check the preview.",
+        'Press "Save for" and the person\'s name.',
+        "Pick the next person and repeat.",
+        "Press Done when everyone has a photo.",
+      ].map((t) => h("li", {}, t)),
+    ),
     h("h3", {}, "A good crop"),
-    h("ul", { class: "crop-rules" }, [
-      "Include the whole head and the shoulders.",
-      "One person per box.",
-      "Do not cut off the face, chin or hair.",
-      "No other face in the box.",
-      "The bigger the box the better.",
-      "A clear, sharp, well-lit face works best.",
-    ].map((t) => h("li", {}, t))),
+    h(
+      "ul",
+      { class: "crop-rules" },
+      [
+        "Include the whole head and the shoulders.",
+        "One person per box.",
+        "Do not cut off the face, chin or hair.",
+        "No other face in the box.",
+        "The bigger the box the better.",
+        "A clear, sharp, well-lit face works best.",
+      ].map((t) => h("li", {}, t)),
+    ),
     cropExample(),
     h("div", { class: "field crop-person" }, [h("label", { for: selectId }, "Person"), select]),
     h("div", { class: "crop-stage-wrap" }, stage),
@@ -282,7 +333,13 @@ export function openCropDialog(
   });
 
   document.body.append(dialog);
-  ctx.signal.addEventListener("abort", () => { if (dialog.open) dialog.close(); }, { once: true });
+  ctx.signal.addEventListener(
+    "abort",
+    () => {
+      if (dialog.open) dialog.close();
+    },
+    { once: true },
+  );
   fillPicker();
   paintBox();
   paintPreview();

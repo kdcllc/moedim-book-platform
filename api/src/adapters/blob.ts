@@ -1,8 +1,9 @@
 // Azure Blob Storage file store: one container per FileArea, blob name <orderId>/<path>.
-import { BlobServiceClient, type ContainerClient } from "@azure/storage-blob";
+
 import type { TokenCredential } from "@azure/identity";
+import { BlobServiceClient, type ContainerClient } from "@azure/storage-blob";
 import type { FileArea, FileStore, StoredFile } from "../ports.js";
-import { FILE_AREAS, checkArea, checkOrderId, checkPath, checkPrefix } from "./paths.js";
+import { checkArea, checkOrderId, checkPath, checkPrefix, FILE_AREAS } from "./paths.js";
 
 function isStatus(e: unknown, code: number): boolean {
   return (e as { statusCode?: number })?.statusCode === code;
@@ -55,7 +56,9 @@ export function createBlobFileStore(blobUrl: string, credential: TokenCredential
       const pre = checkPrefix(prefix);
       const base = `${checkOrderId(orderId)}/`;
       const out: StoredFile[] = [];
-      for await (const b of container(area).listBlobsFlat({ prefix: base + (pre.length ? pre.join("/") + (prefix?.endsWith("/") ? "/" : "") : "") })) {
+      for await (const b of container(area).listBlobsFlat({
+        prefix: base + (pre.length ? pre.join("/") + (prefix?.endsWith("/") ? "/" : "") : ""),
+      })) {
         out.push({
           path: b.name.slice(base.length),
           size: b.properties.contentLength ?? 0,

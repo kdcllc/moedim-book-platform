@@ -1,0 +1,19 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "workspaces": {
+    ".": {
+      "entry": [
+        "index.html", "create.html", "admin.html", "sign-in.html", "signed-out.html",
+        "public/sw.js",
+        "scripts/**/*.{mjs,js,cjs}",
+        "tests/**/*.{test,spec}.ts"
+      ],
+      "project": ["src/**/*.ts", "scripts/**/*.{mjs,js,cjs}", "tests/**/*.ts"]
+    },
+    "api": {
+      "entry": ["src/functions/*.ts", "test/**/*.test.ts", "mock-foundry/*.mjs"],
+      "project": ["src/**/*.ts", "test/**/*.ts"]
+    }
+  },
+  "ignore": ["**/*.d.ts"]
+}

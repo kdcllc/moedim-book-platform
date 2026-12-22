@@ -1,13 +1,20 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 
 // ---------------------------------------------------------------- book data (disk, only to choose pages)
-interface BookPage { number: number; title: string; coloring?: { file: string } }
+interface BookPage {
+  number: number;
+  title: string;
+  coloring?: { file: string };
+}
 
-const book = JSON.parse(readFileSync(join(process.cwd(), "public", "book", "book.json"), "utf8")) as { title: string; pages: BookPage[] };
+const book = JSON.parse(readFileSync(join(process.cwd(), "public", "book", "book.json"), "utf8")) as {
+  title: string;
+  pages: BookPage[];
+};
 
-const withColoring = book.pages.filter(p => p.number !== 0 && p.coloring);
+const withColoring = book.pages.filter((p) => p.number !== 0 && p.coloring);
 const PAGE = withColoring[0];
 const OTHER = withColoring[1];
 if (!PAGE?.coloring || !OTHER) throw new Error("book needs two pages with a coloring page");
@@ -20,7 +27,9 @@ const button = (page: Page) => page.locator("#btn-coloring");
 async function openBook(page: Page, n: number): Promise<void> {
   await page.addInitScript(() => {
     (window as unknown as { __printed: number }).__printed = 0;
-    window.print = () => { (window as unknown as { __printed: number }).__printed++; };
+    window.print = () => {
+      (window as unknown as { __printed: number }).__printed++;
+    };
   });
   await page.goto(hashFor(n));
   await expect(page.locator("#page-indicator")).not.toHaveText("");
@@ -63,7 +72,9 @@ test("the Color button is hidden on the cover", async ({ page }) => {
 test("no page renders the old coloring card", async ({ page }) => {
   await openBook(page, 0);
   for (const p of book.pages) {
-    await page.evaluate(n => { location.hash = `#p=${n}`; }, p.number);
+    await page.evaluate((n) => {
+      location.hash = `#p=${n}`;
+    }, p.number);
     await expect(page.locator(".page[data-offset='0']")).toBeVisible();
     await expect(page.locator(".coloring-box")).toHaveCount(0);
     if (p.number !== 0) await expect(button(page)).toBeVisible({ visible: !!p.coloring });
@@ -224,47 +235,55 @@ test("opening the glossary closes the sheet", async ({ page }) => {
   const term = page.locator(".page[data-offset='0'] .gloss").first();
   for (const p of withColoring) {
     if ((await term.count()) > 0) break;
-    await page.evaluate(n => { location.hash = `#p=${n}`; }, p.number);
+    await page.evaluate((n) => {
+      location.hash = `#p=${n}`;
+    }, p.number);
     await expect(page.locator(".page[data-offset='0']")).toBeVisible();
   }
   expect(await term.count()).toBeGreaterThan(0);
   await openSheet(page);
-  await term.evaluate(n => (n as HTMLElement).click());
+  await term.evaluate((n) => (n as HTMLElement).click());
   await expect(sheet(page)).toBeHidden();
 });
 
 test("turning the page closes the sheet", async ({ page }) => {
   await openBook(page, PAGE.number);
   await openSheet(page);
-  await page.evaluate(n => { location.hash = `#p=${n}`; }, OTHER.number);
+  await page.evaluate((n) => {
+    location.hash = `#p=${n}`;
+  }, OTHER.number);
   await expect(sheet(page)).toBeHidden();
   await expect(button(page)).toHaveAttribute("aria-expanded", "false");
 });
 
 // ---------------------------------------------------------------- failures and layout
 test.describe("without a service worker", () => {
-test.use({ serviceWorkers: "block" });
-test("a missing coloring picture shows a message, turns off Download and Print, and keeps focus on Close", async ({ page }) => {
-  await page.route(`**/${FILE.replace(/^\//, "")}`, route => route.fulfill({ status: 404, body: "" }));
-  await openBook(page, PAGE.number);
-  await openSheet(page);
-  await expect(sheet(page).getByText("The picture can't be shown right now. Connect to the internet to download or print it.")).toBeVisible();
-  await expect(sheet(page).locator("img")).toBeHidden();
-  await expect(sheet(page).getByRole("button", { name: "Download" })).toBeDisabled();
-  await expect(sheet(page).getByRole("button", { name: "Print" })).toBeDisabled();
-  await expect.poll(() => activeText(page)).toBe("Close");
-  // Tab stays on the one button that works.
-  await page.keyboard.press("Tab");
-  expect(await activeText(page)).toBe("Close");
-  await page.keyboard.press("Shift+Tab");
-  expect(await activeText(page)).toBe("Close");
-});
+  test.use({ serviceWorkers: "block" });
+  test("a missing coloring picture shows a message, turns off Download and Print, and keeps focus on Close", async ({
+    page,
+  }) => {
+    await page.route(`**/${FILE.replace(/^\//, "")}`, (route) => route.fulfill({ status: 404, body: "" }));
+    await openBook(page, PAGE.number);
+    await openSheet(page);
+    await expect(
+      sheet(page).getByText("The picture can't be shown right now. Connect to the internet to download or print it."),
+    ).toBeVisible();
+    await expect(sheet(page).locator("img")).toBeHidden();
+    await expect(sheet(page).getByRole("button", { name: "Download" })).toBeDisabled();
+    await expect(sheet(page).getByRole("button", { name: "Print" })).toBeDisabled();
+    await expect.poll(() => activeText(page)).toBe("Close");
+    // Tab stays on the one button that works.
+    await page.keyboard.press("Tab");
+    expect(await activeText(page)).toBe("Close");
+    await page.keyboard.press("Shift+Tab");
+    expect(await activeText(page)).toBe("Close");
+  });
 });
 
 test("the sheet is a bottom sheet on a phone and a centered card on a wide screen", async ({ page }) => {
   await openBook(page, PAGE.number);
   await openSheet(page);
-  await sheet(page).evaluate(n => Promise.all(n.getAnimations().map(a => a.finished)));
+  await sheet(page).evaluate((n) => Promise.all(n.getAnimations().map((a) => a.finished)));
   const box = await sheet(page).boundingBox();
   const vp = page.viewportSize();
   if (!box || !vp) throw new Error("no box");
@@ -292,12 +311,14 @@ test("Tab never reaches the hidden neighbour pages", async ({ page }) => {
     });
     expect(inNeighbour).toBe(false);
   }
-  expect(await page.locator(".stage").evaluate(n => n.scrollLeft)).toBe(0);
+  expect(await page.locator(".stage").evaluate((n) => n.scrollLeft)).toBe(0);
   await expect(page.locator("#page-indicator")).toContainText("Page 1 of");
 });
 
 test("Tab reaches the current page's links and words, never the neighbours'", async ({ page }) => {
-  const withLinks = book.pages.find(p => p.number > 1 && p.number < book.pages.length - 1 && (p as { references?: unknown[] }).references?.length);
+  const withLinks = book.pages.find(
+    (p) => p.number > 1 && p.number < book.pages.length - 1 && (p as { references?: unknown[] }).references?.length,
+  );
   if (!withLinks) throw new Error("book has no middle page with references");
   await openBook(page, withLinks.number);
   await expect(page.locator(".page[data-offset='-1']")).toHaveCount(1);
@@ -308,7 +329,8 @@ test("Tab reaches the current page's links and words, never the neighbours'", as
     const where = await page.evaluate(() => {
       const a = document.activeElement;
       if (a?.closest(".page[data-offset='1'], .page[data-offset='-1']")) return "neighbour";
-      if (a?.closest(".page[data-offset='0']")?.querySelector(".ref-link, .gloss") && a.matches(".ref-link, .gloss")) return "current";
+      if (a?.closest(".page[data-offset='0']")?.querySelector(".ref-link, .gloss") && a.matches(".ref-link, .gloss"))
+        return "current";
       return "other";
     });
     expect(where).not.toBe("neighbour");
@@ -324,18 +346,42 @@ test("opening the sheet hides the online-voice fallback note", async ({ page, co
       { name: "Alpha", voiceURI: "fake-en-us", lang: "en-US", localService: true, default: true },
       { name: "Delta Online", voiceURI: "fake-en-online", lang: "en-US", localService: false, default: false },
     ];
-    interface U { onstart?: (() => void) | null }
+    interface U {
+      onstart?: (() => void) | null;
+    }
     const synth = {
-      speaking: false, pending: false, paused: false, onvoiceschanged: null,
+      speaking: false,
+      pending: false,
+      paused: false,
+      onvoiceschanged: null,
       getVoices: () => voices,
       addEventListener: () => undefined,
       removeEventListener: () => undefined,
-      speak: (u: U) => { synth.speaking = true; queueMicrotask(() => u.onstart?.()); },
-      cancel: () => { synth.speaking = false; },
+      speak: (u: U) => {
+        synth.speaking = true;
+        queueMicrotask(() => u.onstart?.());
+      },
+      cancel: () => {
+        synth.speaking = false;
+      },
     };
-    class FakeUtterance { text: string; voice: unknown = null; lang = ""; rate = 1; pitch = 1; volume = 1; constructor(t: string) { this.text = t; } }
+    class FakeUtterance {
+      text: string;
+      voice: unknown = null;
+      lang = "";
+      rate = 1;
+      pitch = 1;
+      volume = 1;
+      constructor(t: string) {
+        this.text = t;
+      }
+    }
     Object.defineProperty(window, "speechSynthesis", { value: synth, configurable: true });
-    Object.defineProperty(window, "SpeechSynthesisUtterance", { value: FakeUtterance, configurable: true, writable: true });
+    Object.defineProperty(window, "SpeechSynthesisUtterance", {
+      value: FakeUtterance,
+      configurable: true,
+      writable: true,
+    });
     localStorage.setItem("maccabees.readAloud", JSON.stringify({ voiceURI: "fake-en-online", speed: "normal" }));
   });
   await openBook(page, PAGE.number);
@@ -344,7 +390,7 @@ test("opening the sheet hides the online-voice fallback note", async ({ page, co
   await expect(page.locator(".read-note")).toBeVisible();
   // Open the sheet without a pointer click so the check does not depend on layout; the 1 s bound
   // must beat the note's own 4 s timer, so it proves the sheet hid the note.
-  await button(page).evaluate(b => (b as HTMLButtonElement).click());
+  await button(page).evaluate((b) => (b as HTMLButtonElement).click());
   await expect(sheet(page)).toBeVisible();
   await expect(page.locator(".read-note")).toBeHidden({ timeout: 1000 });
 });
@@ -365,7 +411,9 @@ test("a page turn with focus in the sheet moves focus to the Color button", asyn
   await openBook(page, PAGE.number);
   await openSheet(page);
   await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest("#coloring-sheet"))).toBe(true);
-  await page.evaluate(n => { location.hash = `#p=${n}`; }, OTHER.number);
+  await page.evaluate((n) => {
+    location.hash = `#p=${n}`;
+  }, OTHER.number);
   await expect(sheet(page)).toBeHidden();
   await expect.poll(() => activeId(page)).toBe("btn-coloring");
 });
@@ -374,7 +422,9 @@ test("a page turn to a page without a coloring page moves focus to the book", as
   await openBook(page, PAGE.number);
   await openSheet(page);
   await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest("#coloring-sheet"))).toBe(true);
-  await page.evaluate(() => { location.hash = "#p=0"; });
+  await page.evaluate(() => {
+    location.hash = "#p=0";
+  });
   await expect(page.locator("#page-indicator")).toHaveText("Cover");
   await expect.poll(() => activeId(page)).toBe("book");
 });
@@ -383,10 +433,16 @@ test("on a phone held sideways the sheet's buttons are in view without scrolling
   await page.setViewportSize({ width: 839, height: 412 });
   await openBook(page, PAGE.number);
   await openSheet(page);
-  await sheet(page).evaluate(n => Promise.all(n.getAnimations().map(a => a.finished)));
-  await expect.poll(() => sheet(page).locator("img").evaluate(i => (i as HTMLImageElement).complete && (i as HTMLImageElement).naturalWidth > 0)).toBe(true);
+  await sheet(page).evaluate((n) => Promise.all(n.getAnimations().map((a) => a.finished)));
+  await expect
+    .poll(() =>
+      sheet(page)
+        .locator("img")
+        .evaluate((i) => (i as HTMLImageElement).complete && (i as HTMLImageElement).naturalWidth > 0),
+    )
+    .toBe(true);
   // The whole card fits: no scrolling inside the sheet to reach the buttons.
-  const { scroll, client } = await sheet(page).evaluate(n => ({ scroll: n.scrollHeight, client: n.clientHeight }));
+  const { scroll, client } = await sheet(page).evaluate((n) => ({ scroll: n.scrollHeight, client: n.clientHeight }));
   expect(scroll).toBeLessThanOrEqual(client + 1);
   const card = await sheet(page).boundingBox();
   if (!card) throw new Error("no card box");
@@ -423,12 +479,16 @@ test("a sheet taller than the screen stops at 85% of the height and scrolls insi
   await openBook(page, PAGE.number);
   await openSheet(page);
   // Make the card's content much taller than the screen.
-  await sheet(page).evaluate(n => { const filler = document.createElement("div"); filler.style.height = "2000px"; n.prepend(filler); });
+  await sheet(page).evaluate((n) => {
+    const filler = document.createElement("div");
+    filler.style.height = "2000px";
+    n.prepend(filler);
+  });
   const vp = page.viewportSize();
   const box = await sheet(page).boundingBox();
   if (!vp || !box) throw new Error("no box");
   expect(box.height).toBeLessThanOrEqual(vp.height * 0.85 + 1);
   expect(box.height).toBeGreaterThan(vp.height * 0.5);
-  const { scroll, client } = await sheet(page).evaluate(n => ({ scroll: n.scrollHeight, client: n.clientHeight }));
+  const { scroll, client } = await sheet(page).evaluate((n) => ({ scroll: n.scrollHeight, client: n.clientHeight }));
   expect(scroll).toBeGreaterThan(client);
 });

@@ -50,7 +50,7 @@ export function splitGlossary(entries) {
 /** The ordered page descriptors of a book. Pure: no files, no sizes. */
 export function planPages(book) {
   const pages = [...(book.pages ?? [])].sort((a, b) => a.number - b.number);
-  const cover = pages.find(p => p.number === 0);
+  const cover = pages.find((p) => p.number === 0);
   const out = [];
   out.push({
     kind: "cover",
@@ -64,7 +64,14 @@ export function planPages(book) {
   out.push({ kind: "blank" });
   const dedication = book.personalization?.dedication?.trim();
   if (dedication) out.push({ kind: "dedication", heading: "Dedication", text: dedication });
-  else out.push({ kind: "title", title: book.title ?? "", subtitle: book.subtitle ?? "", publisher: book.publisher?.name ?? "", version: book.version ?? "" });
+  else
+    out.push({
+      kind: "title",
+      title: book.title ?? "",
+      subtitle: book.subtitle ?? "",
+      publisher: book.publisher?.name ?? "",
+      version: book.version ?? "",
+    });
 
   for (const p of pages) {
     if (p.number < 1) continue;
@@ -87,7 +94,14 @@ export function planPages(book) {
 
   const chunks = splitGlossary(book.glossary ?? []);
   if ((book.glossary ?? []).length) {
-    chunks.forEach((entries, i) => out.push({ kind: "glossary", heading: i === 0 ? "Glossary" : "Glossary (continued)", entries: entries.map(e => ({ term: e.term, definition: e.definition })), part: i + 1 }));
+    chunks.forEach((entries, i) =>
+      out.push({
+        kind: "glossary",
+        heading: i === 0 ? "Glossary" : "Glossary (continued)",
+        entries: entries.map((e) => ({ term: e.term, definition: e.definition })),
+        part: i + 1,
+      }),
+    );
   }
 
   for (const p of pages) {
@@ -108,7 +122,8 @@ export function planPages(book) {
 /** A short name of a page for messages: "text page 3", "glossary page 1". */
 export function describePage(desc, index) {
   const at = index === undefined ? "" : ` (PDF page ${index + 1})`;
-  if (desc.kind === "text" || desc.kind === "picture" || desc.kind === "coloring") return `${desc.kind} page ${desc.number}${at}`;
+  if (desc.kind === "text" || desc.kind === "picture" || desc.kind === "coloring")
+    return `${desc.kind} page ${desc.number}${at}`;
   if (desc.kind === "glossary") return `glossary page ${desc.part}${at}`;
   return `${desc.kind} page${at}`;
 }
@@ -123,7 +138,7 @@ function img(desc) {
 export function pageHtml(desc, index = 0) {
   const e = escapeHtml;
   const open = `<section class="page ${e(desc.kind)}" data-kind="${e(desc.kind)}" data-index="${index}">`;
-  const wrap = inner => `${open}<div class="safe">${inner}</div></section>`;
+  const wrap = (inner) => `${open}<div class="safe">${inner}</div></section>`;
   switch (desc.kind) {
     case "blank":
       return `${open}</section>`;
@@ -136,7 +151,9 @@ export function pageHtml(desc, index = 0) {
           (desc.publisher ? `<p class="publisher">${e(desc.publisher)}</p>` : ""),
       );
     case "dedication":
-      return wrap(`<div class="content centered"><h2>${e(desc.heading)}</h2><p class="dedication-text">${e(desc.text)}</p></div>`);
+      return wrap(
+        `<div class="content centered"><h2>${e(desc.heading)}</h2><p class="dedication-text">${e(desc.text)}</p></div>`,
+      );
     case "title":
       return wrap(
         `<div class="content centered"><h1>${e(desc.title)}</h1>` +
@@ -151,14 +168,15 @@ export function pageHtml(desc, index = 0) {
       let html = "";
       if (desc.title) html += `<h2>${e(desc.title)}</h2>`;
       for (const para of desc.paragraphs) html += `<p>${e(para)}</p>`;
-      if (desc.questions.length) html += `<ol class="questions">${desc.questions.map(q => `<li>${e(q)}</li>`).join("")}</ol>`;
+      if (desc.questions.length)
+        html += `<ol class="questions">${desc.questions.map((q) => `<li>${e(q)}</li>`).join("")}</ol>`;
       if (desc.references) html += `<p class="refs">Read it yourself: ${e(desc.references)}</p>`;
       return wrap(`<div class="content">${html}</div><div class="folio">${e(desc.folio)}</div>`);
     }
     case "glossary":
       return wrap(
         `<div class="content glossary"><h2>${e(desc.heading)}</h2>` +
-          desc.entries.map(g => `<p class="entry"><b>${e(g.term)}</b>: ${e(g.definition)}</p>`).join("") +
+          desc.entries.map((g) => `<p class="entry"><b>${e(g.term)}</b>: ${e(g.definition)}</p>`).join("") +
           `</div>`,
       );
     case "coloring":

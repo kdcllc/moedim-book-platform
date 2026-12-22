@@ -2,8 +2,8 @@
 // Through the core handler over fs stores in a temp dir; synthetic people only.
 import { createHash } from "node:crypto";
 import { afterAll, describe, expect, it } from "vitest";
-import { ConflictError, NotFoundError, type AccountRecord, type OrderRecord, type Stores } from "../src/ports.js";
-import { JPG, PNG, cleanTempRoots, dec, enc, makeHarness, seedOrder, type Harness } from "./helpers.js";
+import { type AccountRecord, ConflictError, NotFoundError, type OrderRecord, type Stores } from "../src/ports.js";
+import { cleanTempRoots, dec, enc, type Harness, JPG, makeHarness, PNG, seedOrder } from "./helpers.js";
 
 afterAll(cleanTempRoots);
 
@@ -17,12 +17,42 @@ type Who = { who: string; email: string | null };
 const as = (h: Harness, w: Who, method: string, path: string, json?: unknown) =>
   h.call(method, path, { who: w.who, email: w.email, ...(json !== undefined ? { json } : {}) });
 
-async function addAccount(h: Harness, id: string, email: string | null, over: Partial<AccountRecord> = {}): Promise<AccountRecord> {
-  return h.stores.accounts.put({ id, email, firstSeen: "2026-11-01T00:00:00.000Z", lastSeen: "2026-11-02T00:00:00.000Z", orderIds: [], capOverrideUsd: null, ...over });
+async function addAccount(
+  h: Harness,
+  id: string,
+  email: string | null,
+  over: Partial<AccountRecord> = {},
+): Promise<AccountRecord> {
+  return h.stores.accounts.put({
+    id,
+    email,
+    firstSeen: "2026-11-01T00:00:00.000Z",
+    lastSeen: "2026-11-02T00:00:00.000Z",
+    orderIds: [],
+    capOverrideUsd: null,
+    ...over,
+  });
 }
 
-async function spend(h: Harness, orderId: string, usd: number, at = "2026-12-01T11:00:00Z", extra: object = {}): Promise<void> {
-  await h.stores.costs.add({ orderId, at, kind: "claude", model: "m1", inputTokens: 10, outputTokens: 5, latencyMs: 12, outcome: "ok", usd, ...extra });
+async function spend(
+  h: Harness,
+  orderId: string,
+  usd: number,
+  at = "2026-12-01T11:00:00Z",
+  extra: object = {},
+): Promise<void> {
+  await h.stores.costs.add({
+    orderId,
+    at,
+    kind: "claude",
+    model: "m1",
+    inputTokens: 10,
+    outputTokens: 5,
+    latencyMs: 12,
+    outcome: "ok",
+    usd,
+    ...extra,
+  });
 }
 
 const ADMIN_ROUTES: Array<[string, string, unknown?]> = [
@@ -81,7 +111,7 @@ describe("who may use the admin routes", () => {
       expect(r.status).toBe(200);
       expect(r.json.owner).toBe(true);
     }
-    expect((await as(h, { who: "U-OWNER-ID", email: null }, "GET", "/api/admin/me")).status).toBe(404);   // userIds are exact
+    expect((await as(h, { who: "U-OWNER-ID", email: null }, "GET", "/api/admin/me")).status).toBe(404); // userIds are exact
   });
 
   it("an empty or missing OWNER_EMAIL makes nobody the owner", async () => {
@@ -99,7 +129,9 @@ describe("who may use the admin routes", () => {
     expect((await as(h, NOA, "GET", "/api/admin/me")).status).toBe(404);
     expect((await as(h, byId, "GET", "/api/admin/me")).status).toBe(404);
 
-    expect((await as(h, OWNER, "PUT", "/api/admin/admins", { admins: ["Noa@Example.com", "u-id-only"] })).status).toBe(200);
+    expect((await as(h, OWNER, "PUT", "/api/admin/admins", { admins: ["Noa@Example.com", "u-id-only"] })).status).toBe(
+      200,
+    );
     const me = await as(h, { who: "u-noa", email: "NOA@EXAMPLE.COM" }, "GET", "/api/admin/me");
     expect(me.status).toBe(200);
     expect(me.json).toEqual({ email: "NOA@EXAMPLE.COM", userId: "u-noa", owner: false });
@@ -116,7 +148,14 @@ describe("who may use the admin routes", () => {
 
   it("an entry stored with capital letters (written by hand in the database) still matches any case of the email", async () => {
     const h = makeHarness({ env: ENV });
-    await h.stores.settings.put({ id: "global", userCapUsd: 20, orderCapUsd: 20, admins: ["Noa@Example.COM"], updatedAt: "t", updatedBy: null });
+    await h.stores.settings.put({
+      id: "global",
+      userCapUsd: 20,
+      orderCapUsd: 20,
+      admins: ["Noa@Example.COM"],
+      updatedAt: "t",
+      updatedBy: null,
+    });
     expect((await as(h, NOA, "GET", "/api/admin/me")).status).toBe(200);
     expect((await as(h, { who: "u-noa", email: "NOA@example.com" }, "GET", "/api/admin/me")).status).toBe(200);
   });
@@ -127,14 +166,16 @@ describe("who may use the admin routes", () => {
     expect((await as(h, { who: "u-noa2", email: "noa@example.org" }, "GET", "/api/admin/me")).status).toBe(404);
     expect((await as(h, { who: "u-x", email: "u-dana" }, "GET", "/api/admin/me")).status).toBe(404);
     expect((await as(h, { who: "u-noa", email: null }, "GET", "/api/admin/me")).status).toBe(404);
-    expect((await as(h, DANA, "GET", "/api/admin/me")).status).toBe(200);   // by userId
+    expect((await as(h, DANA, "GET", "/api/admin/me")).status).toBe(200); // by userId
   });
 
   it("an admin who is not the owner may use the admin routes and is told so by /me", async () => {
     const h = makeHarness({ env: ENV });
     await as(h, OWNER, "PUT", "/api/admin/admins", { admins: ["noa@example.com"] });
     expect((await as(h, NOA, "GET", "/api/admin/settings")).status).toBe(200);
-    expect((await as(h, NOA, "PUT", "/api/admin/admins", { admins: ["noa@example.com", "dana@example.com"] })).status).toBe(200);
+    expect(
+      (await as(h, NOA, "PUT", "/api/admin/admins", { admins: ["noa@example.com", "dana@example.com"] })).status,
+    ).toBe(200);
     expect((await as(h, DANA, "GET", "/api/admin/me")).status).toBe(200);
   });
 });
@@ -142,24 +183,56 @@ describe("who may use the admin routes", () => {
 describe("GET /api/admin/people", () => {
   it("lists every person with their books, spend, cap and flags, most recently seen first", async () => {
     const h = makeHarness({ env: { ...ENV, USER_CAP_USD: "25" } });
-    await h.stores.settings.put({ id: "global", userCapUsd: 18, orderCapUsd: 9, admins: ["noa@example.com"], updatedAt: "t", updatedBy: null });
+    await h.stores.settings.put({
+      id: "global",
+      userCapUsd: 18,
+      orderCapUsd: 9,
+      admins: ["noa@example.com"],
+      updatedAt: "t",
+      updatedBy: null,
+    });
     await seedOrder(h.stores, { id: "fam-aaaaaaaa", ownerId: "u-dana" });
     await seedOrder(h.stores, { id: "fam-bbbbbbbb", ownerId: "u-dana" });
     await spend(h, "fam-aaaaaaaa", 1.25);
     await spend(h, "fam-bbbbbbbb", 0.5);
     await spend(h, "fam-cccccccc", 4);
-    await addAccount(h, "u-dana", "dana@example.com", { lastSeen: "2026-11-05T00:00:00.000Z", orderIds: ["fam-aaaaaaaa", "fam-bbbbbbbb"], capOverrideUsd: 40 });
-    await addAccount(h, "u-noa", "noa@example.com", { lastSeen: "2026-11-09T00:00:00.000Z", orderIds: ["fam-cccccccc"] });
-    await addAccount(h, "u-owner", OWNER_EMAIL, { lastSeen: "2026-11-01T00:00:00.000Z", firstSeen: "2026-10-01T00:00:00.000Z" });
+    await addAccount(h, "u-dana", "dana@example.com", {
+      lastSeen: "2026-11-05T00:00:00.000Z",
+      orderIds: ["fam-aaaaaaaa", "fam-bbbbbbbb"],
+      capOverrideUsd: 40,
+    });
+    await addAccount(h, "u-noa", "noa@example.com", {
+      lastSeen: "2026-11-09T00:00:00.000Z",
+      orderIds: ["fam-cccccccc"],
+    });
+    await addAccount(h, "u-owner", OWNER_EMAIL, {
+      lastSeen: "2026-11-01T00:00:00.000Z",
+      firstSeen: "2026-10-01T00:00:00.000Z",
+    });
 
     const r = await as(h, OWNER, "GET", "/api/admin/people");
     expect(r.status).toBe(200);
     expect(r.json.map((p: any) => p.userId)).toEqual(["u-noa", "u-dana", "u-owner"]);
     expect(r.json[1]).toEqual({
-      userId: "u-dana", email: "dana@example.com", firstSeen: "2026-11-01T00:00:00.000Z", lastSeen: "2026-11-05T00:00:00.000Z",
-      books: 2, spentUsd: 1.75, capUsd: 40, capOverrideUsd: 40, admin: false, owner: false,
+      userId: "u-dana",
+      email: "dana@example.com",
+      firstSeen: "2026-11-01T00:00:00.000Z",
+      lastSeen: "2026-11-05T00:00:00.000Z",
+      books: 2,
+      spentUsd: 1.75,
+      capUsd: 40,
+      capOverrideUsd: 40,
+      admin: false,
+      owner: false,
     });
-    expect(r.json[0]).toMatchObject({ books: 1, spentUsd: 4, capUsd: 18, capOverrideUsd: null, admin: true, owner: false });
+    expect(r.json[0]).toMatchObject({
+      books: 1,
+      spentUsd: 4,
+      capUsd: 18,
+      capOverrideUsd: null,
+      admin: true,
+      owner: false,
+    });
     expect(r.json[2]).toMatchObject({ books: 0, spentUsd: 0, capUsd: 18, admin: true, owner: true });
   });
 
@@ -207,8 +280,13 @@ describe("PUT /api/admin/people/{userId}/cap", () => {
     expect(r.status).toBe(404);
     expect(r.json.error).toBe("unknown person");
     await addAccount(h, "u-dana", "dana@example.com");
-    expect((await h.call("PUT", "/api/admin/people/u-dana/cap", { ...OWNER, body: enc("{}"), type: "text/plain" })).status).toBe(415);
-    expect((await h.call("PUT", "/api/admin/people/u-dana/cap", { ...OWNER, body: enc("{nope"), type: "application/json" })).status).toBe(400);
+    expect(
+      (await h.call("PUT", "/api/admin/people/u-dana/cap", { ...OWNER, body: enc("{}"), type: "text/plain" })).status,
+    ).toBe(415);
+    expect(
+      (await h.call("PUT", "/api/admin/people/u-dana/cap", { ...OWNER, body: enc("{nope"), type: "application/json" }))
+        .status,
+    ).toBe(400);
   });
 
   it("a person's cap raised by the admin lets them run again", async () => {
@@ -216,24 +294,55 @@ describe("PUT /api/admin/people/{userId}/cap", () => {
     await seedOrder(h.stores, { id: "fam-aaaaaaaa", ownerId: "u-dana" });
     await spend(h, "fam-aaaaaaaa", 20);
     const id = await h.makeFamilyOrder("u-dana");
-    expect((await h.call("POST", `/api/orders/${id}/run`, { who: "u-dana", json: { until: "book" } })).status).toBe(402);
+    expect((await h.call("POST", `/api/orders/${id}/run`, { who: "u-dana", json: { until: "book" } })).status).toBe(
+      402,
+    );
     await as(h, OWNER, "PUT", "/api/admin/people/u-dana/cap", { capUsd: 30 });
-    expect((await h.call("POST", `/api/orders/${id}/run`, { who: "u-dana", json: { until: "book" } })).status).toBe(202);
+    expect((await h.call("POST", `/api/orders/${id}/run`, { who: "u-dana", json: { until: "book" } })).status).toBe(
+      202,
+    );
   });
 });
 
 describe("GET /api/admin/people/{userId}/books", () => {
   async function setup() {
     const h = makeHarness({ env: ENV });
-    const run = { state: "idle", status: null, until: null, startedAt: null, finishedAt: null, redoPages: null, capUsd: null, spentUsd: 0, error: null, instanceId: null } as OrderRecord["run"];
-    await seedOrder(h.stores, { id: "fam-aaaaaaaa", ownerId: "u-dana", createdAt: "2026-12-01T10:00:00.000Z", updatedAt: "2026-12-01T10:30:00.000Z", step: "summary", run });
-    await seedOrder(h.stores, { id: "fam-bbbbbbbb", ownerId: "u-dana", createdAt: "2026-12-01T11:00:00.000Z", updatedAt: "2026-12-01T11:30:00.000Z", step: "delivery", run: { ...run, state: "done", status: "done", capUsd: 7 } });
+    const run = {
+      state: "idle",
+      status: null,
+      until: null,
+      startedAt: null,
+      finishedAt: null,
+      redoPages: null,
+      capUsd: null,
+      spentUsd: 0,
+      error: null,
+      instanceId: null,
+    } as OrderRecord["run"];
+    await seedOrder(h.stores, {
+      id: "fam-aaaaaaaa",
+      ownerId: "u-dana",
+      createdAt: "2026-12-01T10:00:00.000Z",
+      updatedAt: "2026-12-01T10:30:00.000Z",
+      step: "summary",
+      run,
+    });
+    await seedOrder(h.stores, {
+      id: "fam-bbbbbbbb",
+      ownerId: "u-dana",
+      createdAt: "2026-12-01T11:00:00.000Z",
+      updatedAt: "2026-12-01T11:30:00.000Z",
+      step: "delivery",
+      run: { ...run, state: "done", status: "done", capUsd: 7 },
+    });
     await h.stores.files.put("pdf", "fam-bbbbbbbb", "book.pdf", enc("%PDF-1.4"), "application/pdf");
     await h.stores.files.put("orders", "fam-bbbbbbbb", "book.json", enc("{}"), "application/json");
     await spend(h, "fam-aaaaaaaa", 0.75);
     await spend(h, "fam-bbbbbbbb", 2);
     await spend(h, "fam-gone0000", 3);
-    await addAccount(h, "u-dana", "dana@example.com", { orderIds: ["fam-aaaaaaaa", "fam-gone0000", "fam-bbbbbbbb", "fam-aaaaaaaa"] });
+    await addAccount(h, "u-dana", "dana@example.com", {
+      orderIds: ["fam-aaaaaaaa", "fam-gone0000", "fam-bbbbbbbb", "fam-aaaaaaaa"],
+    });
     return h;
   }
 
@@ -243,15 +352,36 @@ describe("GET /api/admin/people/{userId}/books", () => {
     expect(r.status).toBe(200);
     expect(r.json.map((b: any) => b.orderId)).toEqual(["fam-bbbbbbbb", "fam-aaaaaaaa", "fam-gone0000"]);
     expect(r.json[0]).toEqual({
-      orderId: "fam-bbbbbbbb", createdAt: "2026-12-01T11:00:00.000Z", updatedAt: "2026-12-01T11:30:00.000Z", step: "delivery",
-      runState: "done", runStatus: "done", spentUsd: 2, capUsd: 7, pdfUrl: "/api/orders/fam-bbbbbbbb/pdf", readerUrl: "/?order=fam-bbbbbbbb", deleted: false,
+      orderId: "fam-bbbbbbbb",
+      createdAt: "2026-12-01T11:00:00.000Z",
+      updatedAt: "2026-12-01T11:30:00.000Z",
+      step: "delivery",
+      runState: "done",
+      runStatus: "done",
+      spentUsd: 2,
+      capUsd: 7,
+      pdfUrl: "/api/orders/fam-bbbbbbbb/pdf",
+      readerUrl: "/?order=fam-bbbbbbbb",
+      deleted: false,
     });
-    expect(r.json[1]).toMatchObject({ orderId: "fam-aaaaaaaa", step: "summary", runState: "idle", runStatus: null, spentUsd: 0.75, capUsd: 20, pdfUrl: null, readerUrl: null, deleted: false });
+    expect(r.json[1]).toMatchObject({
+      orderId: "fam-aaaaaaaa",
+      step: "summary",
+      runState: "idle",
+      runStatus: null,
+      spentUsd: 0.75,
+      capUsd: 20,
+      pdfUrl: null,
+      readerUrl: null,
+      deleted: false,
+    });
   });
 
   it("a deleted book is listed with deleted: true and its spend", async () => {
     const h = await setup();
-    const gone = (await as(h, OWNER, "GET", "/api/admin/people/u-dana/books")).json.find((b: any) => b.orderId === "fam-gone0000");
+    const gone = (await as(h, OWNER, "GET", "/api/admin/people/u-dana/books")).json.find(
+      (b: any) => b.orderId === "fam-gone0000",
+    );
     expect(gone).toMatchObject({ deleted: true, spentUsd: 3, pdfUrl: null, readerUrl: null, runState: "deleted" });
   });
 
@@ -267,8 +397,17 @@ describe("GET /api/admin/people/{userId}/books", () => {
 
   it("uses the saved per-book cap when the run has none, and 404s for an unknown person", async () => {
     const h = await setup();
-    await h.stores.settings.put({ id: "global", userCapUsd: 20, orderCapUsd: 11, admins: [], updatedAt: "t", updatedBy: null });
-    const a = (await as(h, OWNER, "GET", "/api/admin/people/u-dana/books")).json.find((b: any) => b.orderId === "fam-aaaaaaaa");
+    await h.stores.settings.put({
+      id: "global",
+      userCapUsd: 20,
+      orderCapUsd: 11,
+      admins: [],
+      updatedAt: "t",
+      updatedBy: null,
+    });
+    const a = (await as(h, OWNER, "GET", "/api/admin/people/u-dana/books")).json.find(
+      (b: any) => b.orderId === "fam-aaaaaaaa",
+    );
     expect(a.capUsd).toBe(11);
     const r = await as(h, OWNER, "GET", "/api/admin/people/u-nobody/books");
     expect(r.status).toBe(404);
@@ -285,14 +424,44 @@ describe("GET /api/admin/books/{orderId}/costs", () => {
   it("lists the cost log oldest first with only the fields each entry has", async () => {
     const h = makeHarness({ env: ENV });
     await spend(h, "fam-aaaaaaaa", 0.3, "2026-12-01T12:00:03Z");
-    await h.stores.costs.add({ orderId: "fam-aaaaaaaa", at: "2026-12-01T12:00:01Z", kind: "image", model: null, images: 2, latencyMs: null, outcome: "refused", usd: 0.08 });
+    await h.stores.costs.add({
+      orderId: "fam-aaaaaaaa",
+      at: "2026-12-01T12:00:01Z",
+      kind: "image",
+      model: null,
+      images: 2,
+      latencyMs: null,
+      outcome: "refused",
+      usd: 0.08,
+    });
     await spend(h, "fam-aaaaaaaa", 0.1, "2026-12-01T12:00:02Z");
     await spend(h, "fam-bbbbbbbb", 9, "2026-12-01T12:00:00Z");
     const r = await as(h, OWNER, "GET", "/api/admin/books/fam-aaaaaaaa/costs");
     expect(r.status).toBe(200);
-    expect(r.json.map((c: any) => c.at)).toEqual(["2026-12-01T12:00:01Z", "2026-12-01T12:00:02Z", "2026-12-01T12:00:03Z"]);
-    expect(r.json[0]).toEqual({ at: "2026-12-01T12:00:01Z", kind: "image", model: null, images: 2, latencyMs: null, outcome: "refused", usd: 0.08 });
-    expect(r.json[1]).toEqual({ at: "2026-12-01T12:00:02Z", kind: "claude", model: "m1", inputTokens: 10, outputTokens: 5, latencyMs: 12, outcome: "ok", usd: 0.1 });
+    expect(r.json.map((c: any) => c.at)).toEqual([
+      "2026-12-01T12:00:01Z",
+      "2026-12-01T12:00:02Z",
+      "2026-12-01T12:00:03Z",
+    ]);
+    expect(r.json[0]).toEqual({
+      at: "2026-12-01T12:00:01Z",
+      kind: "image",
+      model: null,
+      images: 2,
+      latencyMs: null,
+      outcome: "refused",
+      usd: 0.08,
+    });
+    expect(r.json[1]).toEqual({
+      at: "2026-12-01T12:00:02Z",
+      kind: "claude",
+      model: "m1",
+      inputTokens: 10,
+      outputTokens: 5,
+      latencyMs: 12,
+      outcome: "ok",
+      usd: 0.1,
+    });
     expect(r.json.every((c: any) => c.orderId === undefined)).toBe(true);
   });
 
@@ -306,11 +475,21 @@ describe("GET /api/admin/books/{orderId}/costs", () => {
 describe("/api/admin/settings", () => {
   it("GET answers the deploy fallbacks until settings are saved, then the saved values", async () => {
     const h = makeHarness({ env: { ...ENV, USER_CAP_USD: "14", FAMILY_ORDER_CAP: "9" } });
-    expect((await as(h, OWNER, "GET", "/api/admin/settings")).json).toEqual({ userCapUsd: 14, orderCapUsd: 9, updatedAt: null, source: "defaults" });
+    expect((await as(h, OWNER, "GET", "/api/admin/settings")).json).toEqual({
+      userCapUsd: 14,
+      orderCapUsd: 9,
+      updatedAt: null,
+      source: "defaults",
+    });
     h.clock.t += 1000;
     const put = await as(h, OWNER, "PUT", "/api/admin/settings", { userCapUsd: 25, orderCapUsd: 6.5 });
     expect(put.status).toBe(200);
-    expect(put.json).toEqual({ userCapUsd: 25, orderCapUsd: 6.5, updatedAt: "2026-12-01T12:00:01.000Z", source: "database" });
+    expect(put.json).toEqual({
+      userCapUsd: 25,
+      orderCapUsd: 6.5,
+      updatedAt: "2026-12-01T12:00:01.000Z",
+      source: "database",
+    });
     expect((await as(h, OWNER, "GET", "/api/admin/settings")).json).toEqual(put.json);
     expect(await h.stores.settings.get()).toMatchObject({ id: "global", userCapUsd: 25, orderCapUsd: 6.5, admins: [] });
   });
@@ -318,11 +497,20 @@ describe("/api/admin/settings", () => {
   it("PUT validates both amounts (above 0, at most 500) and saves nothing on a 400", async () => {
     const h = makeHarness({ env: ENV });
     const bodies: unknown[] = [
-      { userCapUsd: 0, orderCapUsd: 5 }, { userCapUsd: 5, orderCapUsd: 0 }, { userCapUsd: -1, orderCapUsd: 5 },
-      { userCapUsd: 501, orderCapUsd: 5 }, { userCapUsd: 5, orderCapUsd: 501 }, { userCapUsd: "5", orderCapUsd: 5 },
-      { userCapUsd: 5 }, { orderCapUsd: 5 }, {}, [], { userCapUsd: null, orderCapUsd: 5 },
+      { userCapUsd: 0, orderCapUsd: 5 },
+      { userCapUsd: 5, orderCapUsd: 0 },
+      { userCapUsd: -1, orderCapUsd: 5 },
+      { userCapUsd: 501, orderCapUsd: 5 },
+      { userCapUsd: 5, orderCapUsd: 501 },
+      { userCapUsd: "5", orderCapUsd: 5 },
+      { userCapUsd: 5 },
+      { orderCapUsd: 5 },
+      {},
+      [],
+      { userCapUsd: null, orderCapUsd: 5 },
     ];
-    for (const b of bodies) expect((await as(h, OWNER, "PUT", "/api/admin/settings", b)).status, JSON.stringify(b)).toBe(400);
+    for (const b of bodies)
+      expect((await as(h, OWNER, "PUT", "/api/admin/settings", b)).status, JSON.stringify(b)).toBe(400);
     expect(await h.stores.settings.get()).toBeNull();
     expect((await as(h, OWNER, "PUT", "/api/admin/settings", { userCapUsd: 500, orderCapUsd: 0.01 })).status).toBe(200);
   });
@@ -339,20 +527,41 @@ describe("/api/admin/settings", () => {
   it("the first save starts from the deploy fallbacks for the part it does not set", async () => {
     const h = makeHarness({ env: { ...ENV, USER_CAP_USD: "14", FAMILY_ORDER_CAP: "9" } });
     await as(h, OWNER, "PUT", "/api/admin/admins", { admins: ["noa@example.com"] });
-    expect((await as(h, OWNER, "GET", "/api/admin/settings")).json).toMatchObject({ userCapUsd: 14, orderCapUsd: 9, source: "database" });
+    expect((await as(h, OWNER, "GET", "/api/admin/settings")).json).toMatchObject({
+      userCapUsd: 14,
+      orderCapUsd: 9,
+      source: "database",
+    });
   });
 
   it("a concurrent change is retried once, then answers 409", async () => {
     let fails = 1;
     const once = makeHarness({
       env: ENV,
-      wrapStores: s => ({ ...s, settings: { get: s.settings.get, put: async rec => { if (fails-- > 0) throw new ConflictError(); return s.settings.put(rec); } } }),
+      wrapStores: (s) => ({
+        ...s,
+        settings: {
+          get: s.settings.get,
+          put: async (rec) => {
+            if (fails-- > 0) throw new ConflictError();
+            return s.settings.put(rec);
+          },
+        },
+      }),
     });
     expect((await as(once, OWNER, "PUT", "/api/admin/settings", { userCapUsd: 5, orderCapUsd: 5 })).status).toBe(200);
 
     const always = makeHarness({
       env: ENV,
-      wrapStores: s => ({ ...s, settings: { get: s.settings.get, put: async () => { throw new ConflictError(); } } }),
+      wrapStores: (s) => ({
+        ...s,
+        settings: {
+          get: s.settings.get,
+          put: async () => {
+            throw new ConflictError();
+          },
+        },
+      }),
     });
     const r = await as(always, OWNER, "PUT", "/api/admin/settings", { userCapUsd: 5, orderCapUsd: 5 });
     expect(r.status).toBe(409);
@@ -363,7 +572,19 @@ describe("/api/admin/settings", () => {
     const sw = { fails: 0 };
     const h = makeHarness({
       env: ENV,
-      wrapStores: s => ({ ...s, accounts: { ...s.accounts, put: async a => { if (sw.fails > 0) { sw.fails--; throw new ConflictError(); } return s.accounts.put(a); } } }),
+      wrapStores: (s) => ({
+        ...s,
+        accounts: {
+          ...s.accounts,
+          put: async (a) => {
+            if (sw.fails > 0) {
+              sw.fails--;
+              throw new ConflictError();
+            }
+            return s.accounts.put(a);
+          },
+        },
+      }),
     });
     await addAccount(h, "u-dana", "dana@example.com");
     sw.fails = 1;
@@ -380,12 +601,16 @@ describe("stores that fail or change under an admin write", () => {
     const gone = { v: false, armed: false };
     const h = makeHarness({
       env: ENV,
-      wrapStores: s => ({
+      wrapStores: (s) => ({
         ...s,
         accounts: {
           ...s.accounts,
-          get: async id => (gone.v ? null : s.accounts.get(id)),
-          put: async a => { if (!gone.armed) return s.accounts.put(a); gone.v = true; throw new NotFoundError(); },
+          get: async (id) => (gone.v ? null : s.accounts.get(id)),
+          put: async (a) => {
+            if (!gone.armed) return s.accounts.put(a);
+            gone.v = true;
+            throw new NotFoundError();
+          },
         },
       }),
     });
@@ -400,7 +625,19 @@ describe("stores that fail or change under an admin write", () => {
     let first = true;
     const h = makeHarness({
       env: ENV,
-      wrapStores: s => ({ ...s, settings: { get: s.settings.get, put: async rec => { if (first) { first = false; throw new NotFoundError(); } return s.settings.put(rec); } } }),
+      wrapStores: (s) => ({
+        ...s,
+        settings: {
+          get: s.settings.get,
+          put: async (rec) => {
+            if (first) {
+              first = false;
+              throw new NotFoundError();
+            }
+            return s.settings.put(rec);
+          },
+        },
+      }),
     });
     expect((await as(h, OWNER, "PUT", "/api/admin/settings", { userCapUsd: 7, orderCapUsd: 4 })).status).toBe(200);
     expect(await h.stores.settings.get()).toMatchObject({ userCapUsd: 7, orderCapUsd: 4 });
@@ -410,7 +647,17 @@ describe("stores that fail or change under an admin write", () => {
     const boom = new Error("settings store is down");
     const h = makeHarness({
       env: { ...ENV, USER_CAP_USD: "14", FAMILY_ORDER_CAP: "9" },
-      wrapStores: s => ({ ...s, settings: { get: async () => { throw boom; }, put: async () => { throw boom; } } }),
+      wrapStores: (s) => ({
+        ...s,
+        settings: {
+          get: async () => {
+            throw boom;
+          },
+          put: async () => {
+            throw boom;
+          },
+        },
+      }),
     });
     const me = await as(h, OWNER, "GET", "/api/admin/me");
     expect(me.status).toBe(200);
@@ -433,17 +680,31 @@ describe("/api/admin/admins", () => {
   it("PUT lower-cases emails, keeps userIds exact, trims, drops repeats and never stores the owner", async () => {
     const h = makeHarness({ env: ENV });
     const r = await as(h, OWNER, "PUT", "/api/admin/admins", {
-      admins: ["  Noa@Example.COM ", "noa@example.com", "User-ID-Mixed", "User-ID-Mixed", "OWNER@example.com", OWNER_EMAIL, "dana@example.com"],
+      admins: [
+        "  Noa@Example.COM ",
+        "noa@example.com",
+        "User-ID-Mixed",
+        "User-ID-Mixed",
+        "OWNER@example.com",
+        OWNER_EMAIL,
+        "dana@example.com",
+      ],
     });
     expect(r.status).toBe(200);
     expect(r.json).toEqual({ owner: OWNER_EMAIL, admins: ["noa@example.com", "User-ID-Mixed", "dana@example.com"] });
-    expect((await as(h, OWNER, "GET", "/api/admin/admins")).json.admins).toEqual(["noa@example.com", "User-ID-Mixed", "dana@example.com"]);
+    expect((await as(h, OWNER, "GET", "/api/admin/admins")).json.admins).toEqual([
+      "noa@example.com",
+      "User-ID-Mixed",
+      "dana@example.com",
+    ]);
     expect((await h.stores.settings.get())!.admins).toEqual(["noa@example.com", "User-ID-Mixed", "dana@example.com"]);
   });
 
   it("an owner given as a userId is not stored either, and the owner stays admin after an empty list", async () => {
     const h = makeHarness({ env: { OWNER_EMAIL: "u-owner" } });
-    const r = await as(h, { who: "u-owner", email: null }, "PUT", "/api/admin/admins", { admins: ["u-owner", "x@example.com"] });
+    const r = await as(h, { who: "u-owner", email: null }, "PUT", "/api/admin/admins", {
+      admins: ["u-owner", "x@example.com"],
+    });
     expect(r.json.admins).toEqual(["x@example.com"]);
     await as(h, { who: "u-owner", email: null }, "PUT", "/api/admin/admins", { admins: [] });
     expect((await as(h, { who: "u-owner", email: null }, "GET", "/api/admin/me")).status).toBe(200);
@@ -460,8 +721,18 @@ describe("/api/admin/admins", () => {
 
   it("PUT rejects a body that is not a list of 1 to 200 character strings (400) and saves nothing", async () => {
     const h = makeHarness({ env: ENV });
-    const bad: unknown[] = [{}, { admins: "noa@example.com" }, { admins: [""] }, { admins: ["  "] }, { admins: [5] }, { admins: [null] }, { admins: ["a".repeat(201)] }, []];
-    for (const b of bad) expect((await as(h, OWNER, "PUT", "/api/admin/admins", b)).status, JSON.stringify(b)).toBe(400);
+    const bad: unknown[] = [
+      {},
+      { admins: "noa@example.com" },
+      { admins: [""] },
+      { admins: ["  "] },
+      { admins: [5] },
+      { admins: [null] },
+      { admins: ["a".repeat(201)] },
+      [],
+    ];
+    for (const b of bad)
+      expect((await as(h, OWNER, "PUT", "/api/admin/admins", b)).status, JSON.stringify(b)).toBe(400);
     expect(await h.stores.settings.get()).toBeNull();
     expect((await as(h, OWNER, "PUT", "/api/admin/admins", { admins: ["a".repeat(200)] })).status).toBe(200);
   });
@@ -504,7 +775,9 @@ describe("what an admin may read of another person's book", () => {
     expect(pdf.headers["content-type"]).toBe("application/pdf");
     expect(dec(pdf.body)).toBe("%PDF-1.4 test");
     for (const [what, p] of READS(id)) expect((await as(h, NOA, "GET", p)).status, what).toBe(200);
-    expect((await as(h, NOA, "GET", `/api/orders/${id}/files/images/p01.png`)).headers["content-type"]).toBe("image/png");
+    expect((await as(h, NOA, "GET", `/api/orders/${id}/files/images/p01.png`)).headers["content-type"]).toBe(
+      "image/png",
+    );
   });
 
   it("the book's owner reads all of it, and another signed-in person who is not an admin gets 404 for all of it", async () => {
@@ -530,7 +803,13 @@ describe("what an admin may read of another person's book", () => {
     const { h, id } = await setup();
     const before = await h.stores.orders.get(id);
     const writes: Array<[string, string, string, Record<string, unknown>, number]> = [
-      ["PUT family", "PUT", `/api/orders/${id}/family`, { json: { people: [{ id: "x", name: "X", role: "child", ageGroup: "child-6-9", mode: "described" }] } }, 404],
+      [
+        "PUT family",
+        "PUT",
+        `/api/orders/${id}/family`,
+        { json: { people: [{ id: "x", name: "X", role: "child", ageGroup: "child-6-9", mode: "described" }] } },
+        404,
+      ],
       ["PUT photo", "PUT", `/api/orders/${id}/photos/ima/2`, { type: "image/png", body: PNG }, 404],
       ["DELETE photo", "DELETE", `/api/orders/${id}/photos/ima/1`, {}, 404],
       ["PUT step", "PUT", `/api/orders/${id}/step`, { json: { step: "summary" } }, 404],
@@ -544,8 +823,8 @@ describe("what an admin may read of another person's book", () => {
     }
     expect(await h.stores.orders.get(id)).toEqual(before);
     expect(h.workflow.started).toEqual([]);
-    expect((await h.stores.files.get("photos", id, "ima/1.jpg"))).not.toBeNull();
-    expect((await h.stores.files.get("photos", id, "ima/2.png"))).toBeNull();
+    expect(await h.stores.files.get("photos", id, "ima/1.jpg")).not.toBeNull();
+    expect(await h.stores.files.get("photos", id, "ima/2.png")).toBeNull();
   });
 
   it("the admin's own books are still theirs: an admin can write to their own order", async () => {
@@ -563,7 +842,7 @@ describe("audit entries of admin writes", () => {
     await as(h, OWNER, "PUT", "/api/admin/people/u-dana/cap", { capUsd: 9 });
     await as(h, OWNER, "PUT", "/api/admin/settings", { userCapUsd: 9, orderCapUsd: 9 });
     await as(h, OWNER, "PUT", "/api/admin/admins", { admins: ["noa@example.com"] });
-    expect(h.audits.map(a => a.action)).toEqual(["admin.cap", "admin.settings", "admin.admins"]);
+    expect(h.audits.map((a) => a.action)).toEqual(["admin.cap", "admin.settings", "admin.admins"]);
     const hash = createHash("sha256").update(OWNER.who).digest("hex");
     for (const a of h.audits) {
       expect(a.orderId).toBeNull();

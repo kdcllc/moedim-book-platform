@@ -63,4 +63,6 @@ export function printColoring(file: string, title: string, bookTitle: string, on
 // `afterprint` is the usual signal; some mobile browsers skip it, so the print media query leaving
 // "print" also ends print mode.
 window.addEventListener("afterprint", finishPrinting);
-window.matchMedia?.("print").addEventListener?.("change", e => { if (!e.matches) finishPrinting(); });
+window.matchMedia?.("print").addEventListener?.("change", (e) => {
+  if (!e.matches) finishPrinting();
+});

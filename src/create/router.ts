@@ -74,7 +74,10 @@ export function runStep(until: "descriptions" | "sheets" | "book" | null): Wizar
 }
 
 /** True when `step` opens read-only: a run is going and this is not the step that shows it (start excepted). */
-export function pausedWhileRunning(step: WizardStep, run: { state: string; until: "descriptions" | "sheets" | "book" | null } | null | undefined): boolean {
+export function pausedWhileRunning(
+  step: WizardStep,
+  run: { state: string; until: "descriptions" | "sheets" | "book" | null } | null | undefined,
+): boolean {
   return !!run && run.state === "running" && step !== "start" && step !== runStep(run.until);
 }
 
@@ -82,15 +85,16 @@ export function pausedWhileRunning(step: WizardStep, run: { state: string; until
  * The step a history move (browser Back/Forward or a typed hash) opens: the hash's step when the step list could
  * open it, else the current step (a step not reached yet, or no step, stays where it is).
  */
-export function historyTarget(hashStep: WizardStep | null, current: WizardStep, furthest: WizardStep | null): WizardStep {
+export function historyTarget(
+  hashStep: WizardStep | null,
+  current: WizardStep,
+  furthest: WizardStep | null,
+): WizardStep {
   return hashStep && (hashStep === current || canOpen(hashStep, current, furthest)) ? hashStep : current;
 }
 
 /** The support pages: #support (list), #support/new[/<orderId>] (new message) and #support/<thread id>. */
-export type SupportRoute =
-  | { kind: "list" }
-  | { kind: "new"; orderId: string | null }
-  | { kind: "thread"; tid: string };
+export type SupportRoute = { kind: "list" } | { kind: "new"; orderId: string | null } | { kind: "thread"; tid: string };
 
 export function supportFromHash(hash: string = location.hash): SupportRoute | null {
   if (hash === "#support") return { kind: "list" };
@@ -101,7 +105,11 @@ export function supportFromHash(hash: string = location.hash): SupportRoute | nu
 }
 
 export function supportHash(route: SupportRoute): string {
-  return route.kind === "list" ? "#support"
-    : route.kind === "new" ? (route.orderId ? `#support/new/${route.orderId}` : "#support/new")
+  return route.kind === "list"
+    ? "#support"
+    : route.kind === "new"
+      ? route.orderId
+        ? `#support/new/${route.orderId}`
+        : "#support/new"
       : `#support/${route.tid}`;
 }

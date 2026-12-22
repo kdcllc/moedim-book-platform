@@ -67,14 +67,14 @@ export function pickMouseSpots(seed, pageNumbers) {
   const out = {};
   let previous = null;
   pages.forEach((n, i) => {
-    const allowed = MOUSE_REGIONS.filter(r => r.id !== previous);
+    const allowed = MOUSE_REGIONS.filter((r) => r.id !== previous);
     // Only the allowed regions with the most free objects: the pairs then run out evenly, never early.
-    const freeOf = r => MOUSE_HIDING_PLACES.filter(p => !used.has(`${r.id}|${p}`)).length;
+    const freeOf = (r) => MOUSE_HIDING_PLACES.filter((p) => !used.has(`${r.id}|${p}`)).length;
     const most = Math.max(...allowed.map(freeOf));
-    const open = most > 0 ? allowed.filter(r => freeOf(r) === most) : [];
+    const open = most > 0 ? allowed.filter((r) => freeOf(r) === most) : [];
     const regions = open.length ? open : allowed;
     const region = regions[pickIndex(`${key}|${i}|region`, regions.length)];
-    const free = MOUSE_HIDING_PLACES.filter(p => !used.has(`${region.id}|${p}`));
+    const free = MOUSE_HIDING_PLACES.filter((p) => !used.has(`${region.id}|${p}`));
     const places = free.length ? free : MOUSE_HIDING_PLACES;
     const place = places[pickIndex(`${key}|${i}|place`, places.length)];
     used.add(`${region.id}|${place}`);

@@ -22,8 +22,8 @@
 //   - every workflow has a top-level `permissions:`;
 //   - every third-party action (anything but actions/*) is pinned by a full commit SHA.
 
-import { readFileSync, readdirSync, existsSync } from "node:fs";
-import { dirname, join, basename, resolve } from "node:path";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const HELP = `Usage: node scripts/repo/check-workflows.mjs [--dir <workflows dir>] [--scopes <variable-scopes.json>] [--help]
@@ -35,7 +35,11 @@ Defaults: --dir .github/workflows and --scopes scripts/repo/variable-scopes.json
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 
 function parseArgs(argv) {
-  const opts = { dir: join(root, ".github/workflows"), scopes: join(root, "scripts/repo/variable-scopes.json"), help: false };
+  const opts = {
+    dir: join(root, ".github/workflows"),
+    scopes: join(root, "scripts/repo/variable-scopes.json"),
+    help: false,
+  };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--help" || a === "-h") opts.help = true;
@@ -54,7 +58,7 @@ const indentOf = (l) => l.length - l.trimStart().length;
 const isBlank = (l) => l.trim() === "";
 const isComment = (l) => l.trim().startsWith("#");
 const keyOf = (l) => {
-  const m = /^\s*(?:-\s+)?["']?([A-Za-z0-9_.\-]+)["']?\s*:(\s|$)/.exec(l);
+  const m = /^\s*(?:-\s+)?["']?([A-Za-z0-9_.-]+)["']?\s*:(\s|$)/.exec(l);
   return m ? m[1] : null;
 };
 
@@ -63,7 +67,10 @@ function blockFrom(lines, start, keyIndent) {
   const out = [lines[start]];
   for (let i = start + 1; i < lines.length; i++) {
     const l = lines[i];
-    if (isBlank(l)) { out.push(l); continue; }
+    if (isBlank(l)) {
+      out.push(l);
+      continue;
+    }
     if (indentOf(l) <= keyIndent && !isComment(l)) break;
     out.push(l);
   }
@@ -128,16 +135,28 @@ const ONLY_EVENT = /^github\.event_name\s*==\s*'(push|workflow_dispatch)'$/;
 function guardFacts(expr) {
   let i = 0;
   const src = expr.replace(/^\s*\$\{\{|\}\}\s*$/g, "").trim();
-  const ws = () => { while (i < src.length && /\s/.test(src[i])) i++; };
+  const ws = () => {
+    while (i < src.length && /\s/.test(src[i])) i++;
+  };
   function atomEnd() {
-    let depth = 0, q = null, j = i;
+    let depth = 0,
+      q = null,
+      j = i;
     for (; j < src.length; j++) {
       const c = src[j];
-      if (q) { if (c === q) q = null; continue; }
-      if (c === "'" || c === '"') { q = c; continue; }
+      if (q) {
+        if (c === q) q = null;
+        continue;
+      }
+      if (c === "'" || c === '"') {
+        q = c;
+        continue;
+      }
       if (c === "(") depth++;
-      else if (c === ")") { if (depth === 0) break; depth--; }
-      else if (depth === 0 && (src.startsWith("&&", j) || src.startsWith("||", j))) break;
+      else if (c === ")") {
+        if (depth === 0) break;
+        depth--;
+      } else if (depth === 0 && (src.startsWith("&&", j) || src.startsWith("||", j))) break;
     }
     return j;
   }
@@ -145,12 +164,18 @@ function guardFacts(expr) {
   const or = (a, b) => (a === null ? b : b === null ? a : new Set([...a].filter((x) => b.has(x))));
   function parseOr() {
     let v = parseAnd();
-    for (ws(); src.startsWith("||", i); ws()) { i += 2; v = or(v, parseAnd()); }
+    for (ws(); src.startsWith("||", i); ws()) {
+      i += 2;
+      v = or(v, parseAnd());
+    }
     return v;
   }
   function parseAnd() {
     let v = parseAtom();
-    for (ws(); src.startsWith("&&", i); ws()) { i += 2; v = and(v, parseAtom()); }
+    for (ws(); src.startsWith("&&", i); ws()) {
+      i += 2;
+      v = and(v, parseAtom());
+    }
     return v;
   }
   function parseAtom() {
@@ -194,21 +219,41 @@ function permsOf(block) {
   return m;
 }
 
-const refs = (text, ctx) => [...text.matchAll(new RegExp(`\\b${ctx}\\.([A-Za-z_][A-Za-z0-9_]*)`, "g"))].map((m) => m[1]);
+const refs = (text, ctx) =>
+  [...text.matchAll(new RegExp(`\\b${ctx}\\.([A-Za-z_][A-Za-z0-9_]*)`, "g"))].map((m) => m[1]);
 const allowedOnPr = (name) => name === "AZURE_LOCATION" || name.startsWith("TFSTATE_");
 
 function main() {
   const opts = parseArgs(process.argv.slice(2));
-  if (opts.error) { console.error(`check-workflows: ${opts.error}\n\n${HELP}`); return 2; }
-  if (opts.help) { console.log(HELP); return 0; }
-  if (!existsSync(opts.dir)) { console.error(`check-workflows: no such directory ${opts.dir}`); return 2; }
+  if (opts.error) {
+    console.error(`check-workflows: ${opts.error}\n\n${HELP}`);
+    return 2;
+  }
+  if (opts.help) {
+    console.log(HELP);
+    return 0;
+  }
+  if (!existsSync(opts.dir)) {
+    console.error(`check-workflows: no such directory ${opts.dir}`);
+    return 2;
+  }
   let scopes;
-  try { scopes = JSON.parse(readFileSync(opts.scopes, "utf8")); } catch (e) { console.error(`check-workflows: cannot read ${opts.scopes}: ${e.message}`); return 2; }
-  if (!Array.isArray(scopes)) { console.error("check-workflows: variable-scopes.json must be an array"); return 2; }
+  try {
+    scopes = JSON.parse(readFileSync(opts.scopes, "utf8"));
+  } catch (e) {
+    console.error(`check-workflows: cannot read ${opts.scopes}: ${e.message}`);
+    return 2;
+  }
+  if (!Array.isArray(scopes)) {
+    console.error("check-workflows: variable-scopes.json must be an array");
+    return 2;
+  }
   const secretScope = new Map(scopes.filter((s) => s.kind === "secret").map((s) => [s.name, s]));
   const varScope = new Map(scopes.filter((s) => s.kind === "variable").map((s) => [s.name, s]));
 
-  const files = readdirSync(opts.dir).filter((f) => /\.ya?ml$/.test(f)).sort();
+  const files = readdirSync(opts.dir)
+    .filter((f) => /\.ya?ml$/.test(f))
+    .sort();
   const wfs = new Map();
   for (const f of files) wfs.set(f, parseWorkflow(readFileSync(join(opts.dir, f), "utf8")));
 
@@ -234,13 +279,16 @@ function main() {
 
   // Workflows reached from an unguarded pull_request job, resolved through local reusable calls.
   const reachable = new Set(prTrigger);
-  for (let changed = true; changed;) {
+  for (let changed = true; changed; ) {
     changed = false;
     for (const [f, wf] of wfs) {
       if (!reachable.has(f)) continue;
       for (const job of wf.jobs) {
         const t = localTarget(job);
-        if (t && wfs.has(t) && !guarded(jobIf(job)) && !reachable.has(t)) { reachable.add(t); changed = true; }
+        if (t && wfs.has(t) && !guarded(jobIf(job)) && !reachable.has(t)) {
+          reachable.add(t);
+          changed = true;
+        }
       }
     }
   }
@@ -264,33 +312,50 @@ function main() {
       }
 
       // names missing from variable-scopes.json
-      for (const n of new Set(secretNames)) if (!secretScope.has(n)) add(f, job.name, `secret ${n} missing from variable-scopes.json`);
-      for (const n of new Set(varNames)) if (!varScope.has(n)) add(f, job.name, `variable ${n} missing from variable-scopes.json`);
+      for (const n of new Set(secretNames))
+        if (!secretScope.has(n)) add(f, job.name, `secret ${n} missing from variable-scopes.json`);
+      for (const n of new Set(varNames))
+        if (!varScope.has(n)) add(f, job.name, `variable ${n} missing from variable-scopes.json`);
 
       // environment-scoped secrets
       const hasEnv = Boolean(job.keys.environment);
       for (const n of new Set(secretNames)) {
-        if (secretScope.get(n)?.scope === "env" && !hasEnv) add(f, job.name, `environment-scoped secret ${n} used in a job without environment:`);
+        if (secretScope.get(n)?.scope === "env" && !hasEnv)
+          add(f, job.name, `environment-scoped secret ${n} used in a job without environment:`);
       }
       if (localTarget(job)) {
         for (const key of ["with", "secrets"]) {
           const blk = stripComments(job.keys[key] ?? []).join("\n");
           for (const n of new Set(refs(blk, "secrets").filter((x) => x !== "GITHUB_TOKEN"))) {
-            if (secretScope.get(n)?.scope === "env") add(f, job.name, `environment-scoped secret ${n} passed in a caller's ${key}:`);
+            if (secretScope.get(n)?.scope === "env")
+              add(f, job.name, `environment-scoped secret ${n} passed in a caller's ${key}:`);
           }
         }
       }
 
       // pull_request exposure
       if (prCapable) {
-        for (const n of new Set(secretNames)) add(f, job.name, `can run on pull_request and uses secret ${n} without the same-repo and Dependabot guard`);
-        for (const n of new Set(varNames)) if (!allowedOnPr(n)) add(f, job.name, `can run on pull_request and uses variable ${n} without the same-repo and Dependabot guard`);
-        if (/^\s*secrets:\s*inherit\b/m.test(body)) add(f, job.name, "can run on pull_request and uses secrets: inherit");
+        for (const n of new Set(secretNames))
+          add(f, job.name, `can run on pull_request and uses secret ${n} without the same-repo and Dependabot guard`);
+        for (const n of new Set(varNames))
+          if (!allowedOnPr(n))
+            add(
+              f,
+              job.name,
+              `can run on pull_request and uses variable ${n} without the same-repo and Dependabot guard`,
+            );
+        if (/^\s*secrets:\s*inherit\b/m.test(body))
+          add(f, job.name, "can run on pull_request and uses secrets: inherit");
         const t = localTarget(job);
         if (t && wfs.has(t)) {
           const envBody = stripComments(wfs.get(t).top.env ?? []).join("\n");
           const sec = refs(envBody, "secrets").filter((n) => n !== "GITHUB_TOKEN");
-          if (sec.length) add(f, job.name, `can run on pull_request and calls ${t}, whose workflow-level env uses secrets (${[...new Set(sec)].join(", ")})`);
+          if (sec.length)
+            add(
+              f,
+              job.name,
+              `can run on pull_request and calls ${t}, whose workflow-level env uses secrets (${[...new Set(sec)].join(", ")})`,
+            );
         }
       }
     }
@@ -298,12 +363,17 @@ function main() {
 
   // Workflow-level expressions (env and any other top-level key except jobs and on).
   for (const [f, wf] of wfs) {
-    const text = stripComments(Object.entries(wf.top).filter(([k]) => k !== "jobs" && k !== "on" && k !== "true").flatMap(([, b]) => b)).join("\n");
+    const text = stripComments(
+      Object.entries(wf.top)
+        .filter(([k]) => k !== "jobs" && k !== "on" && k !== "true")
+        .flatMap(([, b]) => b),
+    ).join("\n");
     const sec = [...new Set(refs(text, "secrets").filter((n) => n !== "GITHUB_TOKEN"))];
     const vs = [...new Set(refs(text, "vars"))];
     for (const n of sec) {
       if (!secretScope.has(n)) add(f, "*", `workflow-level secret ${n} missing from variable-scopes.json`);
-      if (secretScope.get(n)?.scope === "env") add(f, "*", `workflow-level use of environment-scoped secret ${n} (no environment: at workflow level)`);
+      if (secretScope.get(n)?.scope === "env")
+        add(f, "*", `workflow-level use of environment-scoped secret ${n} (no environment: at workflow level)`);
       if (reachable.has(f)) add(f, "*", `workflow-level secret ${n} reaches pull_request runs`);
     }
     for (const n of vs) {
@@ -323,7 +393,8 @@ function main() {
         const req = permsOf(cj.keys.permissions) ?? calleeTop ?? new Map();
         for (const [perm, level] of req) {
           const allowed = callerPerms.get(perm) ?? "none";
-          if (PERM_RANK[level] > PERM_RANK[allowed]) add(f, job.name, `nested job ${cj.name} requests ${perm}: ${level} but caller allows ${allowed}`);
+          if (PERM_RANK[level] > PERM_RANK[allowed])
+            add(f, job.name, `nested job ${cj.name} requests ${perm}: ${level} but caller allows ${allowed}`);
         }
       }
     }

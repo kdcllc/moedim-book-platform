@@ -10,11 +10,19 @@ import type {
   SupportThreadSummary,
   SupportThreadView,
 } from "../../../src/create/api-types.js";
-import { buildAdminNotice, buildCustomerNotice, siteUrlOf } from "../email/support.js";
 import type { EmailMessage, EmailSender } from "../email/ports.js";
-import { ConflictError, NotFoundError, type CoreRequest, type CoreResponse, type Principal, type Stores, type SupportThreadRecord } from "../ports.js";
+import { buildAdminNotice, buildCustomerNotice, siteUrlOf } from "../email/support.js";
+import {
+  ConflictError,
+  type CoreRequest,
+  type CoreResponse,
+  NotFoundError,
+  type Principal,
+  type Stores,
+  type SupportThreadRecord,
+} from "../ports.js";
 import { HttpError, isObject, jsonResponse } from "./http.js";
-import { type EffectiveSettings } from "./limits.js";
+import type { EffectiveSettings } from "./limits.js";
 import { readerUrlOf } from "./order-view.js";
 
 // Duplicates of SUPPORT_SUBJECT_MAX, SUPPORT_BODY_MAX and SUPPORT_THREAD_ID in src/create/api-types.ts: the API
@@ -50,7 +58,8 @@ const byNewest = (a: SupportThreadRecord, b: SupportThreadRecord) =>
 function cleanText(value: unknown, label: string, max: number): string {
   if (typeof value !== "string") throw new HttpError(400, `${label} must be text`);
   const v = value.replace(/\r\n/g, "\n").trim();
-  if (/[\u0000-\u0008\u000b-\u001f\u007f]/.test(v)) throw new HttpError(400, `${label} has characters that are not allowed`);
+  if (/[\u0000-\u0008\u000b-\u001f\u007f]/.test(v))
+    throw new HttpError(400, `${label} has characters that are not allowed`);
   if (v.length < 1 || v.length > max) throw new HttpError(400, `${label} must be 1 to ${max} characters`);
   return v;
 }
@@ -64,9 +73,9 @@ const bodyObject = (ctx: SupportContext, req: CoreRequest): Record<string, any> 
 // ------------------------------------------------------------ views
 
 const customerUnread = (t: SupportThreadRecord): boolean =>
-  t.entries.some(e => e.kind === "reply" && (t.customerReadAt === null || e.at > t.customerReadAt));
+  t.entries.some((e) => e.kind === "reply" && (t.customerReadAt === null || e.at > t.customerReadAt));
 const adminUnread = (t: SupportThreadRecord): boolean =>
-  t.entries.some(e => e.kind === "customer" && (t.adminReadAt === null || e.at > t.adminReadAt));
+  t.entries.some((e) => e.kind === "customer" && (t.adminReadAt === null || e.at > t.adminReadAt));
 
 const customerSummary = (t: SupportThreadRecord): SupportThreadSummary => ({
   id: t.id,
@@ -81,8 +90,13 @@ const customerSummary = (t: SupportThreadRecord): SupportThreadSummary => ({
 const customerView = (t: SupportThreadRecord): SupportThreadView => ({
   ...customerSummary(t),
   messages: t.entries
-    .filter(e => e.kind !== "note")
-    .map(e => ({ id: e.id, at: e.at, from: e.kind === "reply" ? ("support" as const) : ("customer" as const), body: e.body })),
+    .filter((e) => e.kind !== "note")
+    .map((e) => ({
+      id: e.id,
+      at: e.at,
+      from: e.kind === "reply" ? ("support" as const) : ("customer" as const),
+      body: e.body,
+    })),
 });
 
 const adminSummary = (t: SupportThreadRecord): AdminSupportThreadSummary => ({
@@ -91,7 +105,7 @@ const adminSummary = (t: SupportThreadRecord): AdminSupportThreadSummary => ({
   customerEmail: t.ownerEmail,
   userId: t.ownerId,
   assignee: t.assignee,
-  messageCount: t.entries.filter(e => e.kind !== "note").length,
+  messageCount: t.entries.filter((e) => e.kind !== "note").length,
 });
 
 async function adminView(ctx: SupportContext, t: SupportThreadRecord): Promise<AdminSupportThreadView> {
@@ -100,10 +114,16 @@ async function adminView(ctx: SupportContext, t: SupportThreadRecord): Promise<A
   let pdfUrl: string | null = null;
   if (t.orderId && ORDER_ID.test(t.orderId) && (await stores.orders.get(t.orderId))) {
     readerUrl = await readerUrlOf(stores.files, t.orderId);
-    const pdf = (await stores.files.list("pdf", t.orderId)).some(f => f.path === "book.pdf");
+    const pdf = (await stores.files.list("pdf", t.orderId)).some((f) => f.path === "book.pdf");
     pdfUrl = pdf ? `/api/orders/${t.orderId}/pdf` : null;
   }
-  const entries: AdminSupportEntry[] = t.entries.map(e => ({ id: e.id, at: e.at, kind: e.kind, author: e.kind === "customer" ? null : e.authorEmail, body: e.body }));
+  const entries: AdminSupportEntry[] = t.entries.map((e) => ({
+    id: e.id,
+    at: e.at,
+    kind: e.kind,
+    author: e.kind === "customer" ? null : e.authorEmail,
+    body: e.body,
+  }));
   return { ...adminSummary(t), entries, readerUrl, pdfUrl };
 }
 
@@ -155,7 +175,7 @@ async function adminAddresses(ctx: SupportContext): Promise<string[]> {
     ctx.reportError(e);
   }
   for (const a of [(ctx.env.OWNER_EMAIL ?? "").trim(), ...stored]) {
-    if (a.includes("@") && !out.some(x => x.toLowerCase() === a.toLowerCase())) out.push(a);
+    if (a.includes("@") && !out.some((x) => x.toLowerCase() === a.toLowerCase())) out.push(a);
   }
   return out;
 }
@@ -163,7 +183,10 @@ async function adminAddresses(ctx: SupportContext): Promise<string[]> {
 async function noticeAdmins(ctx: SupportContext, tid: string): Promise<void> {
   if (!ctx.email) return;
   const site = siteUrlOf(ctx.env);
-  await notify(ctx, (await adminAddresses(ctx)).map(to => buildAdminNotice(to, tid, site)));
+  await notify(
+    ctx,
+    (await adminAddresses(ctx)).map((to) => buildAdminNotice(to, tid, site)),
+  );
 }
 
 async function noticeCustomer(ctx: SupportContext, t: SupportThreadRecord): Promise<void> {
@@ -186,7 +209,12 @@ const full = () => new HttpError(409, "this conversation is full; start a new on
 // ------------------------------------------------------------ customer routes
 
 /** `rest` is the path after "/api/support" (so ["threads", ...]). */
-export async function handleSupport(ctx: SupportContext, req: CoreRequest, who: Principal, rest: string[]): Promise<CoreResponse> {
+export async function handleSupport(
+  ctx: SupportContext,
+  req: CoreRequest,
+  who: Principal,
+  rest: string[],
+): Promise<CoreResponse> {
   const method = req.method.toUpperCase();
   const { stores } = ctx;
   if (rest[0] !== "threads") throw new HttpError(404, "not found");
@@ -264,7 +292,7 @@ export async function handleSupport(ctx: SupportContext, req: CoreRequest, who: 
       const text = cleanText(bodyObject(ctx, req).body, "body", SUPPORT_BODY_MAX);
       if (cur.entries.length >= SUPPORT_MAX_ENTRIES) throw full();
       await checkRate(ctx, who.userId);
-      const { thread } = await change(ctx, tid, own, t => {
+      const { thread } = await change(ctx, tid, own, (t) => {
         if (t.entries.length >= SUPPORT_MAX_ENTRIES) throw full();
         const at = ctx.iso();
         t.entries.push({ id: newId(), at, kind: "customer", authorId: null, authorEmail: null, body: text });
@@ -278,7 +306,7 @@ export async function handleSupport(ctx: SupportContext, req: CoreRequest, who: 
     }
     if (rest[2] === "close" || rest[2] === "reopen") {
       const status: SupportStatus = rest[2] === "close" ? "closed" : "open";
-      const { thread, wrote } = await change(ctx, tid, own, t => {
+      const { thread, wrote } = await change(ctx, tid, own, (t) => {
         if (t.status === status) return false;
         t.status = status;
         t.updatedAt = ctx.iso();
@@ -307,8 +335,9 @@ export async function handleAdminSupport(
   if (rest.length === 0) {
     if (method !== "GET") throw new HttpError(404, "not found");
     const status = req.query.status ?? "open";
-    if (status !== "open" && status !== "closed" && status !== "all") throw new HttpError(400, "status must be open, closed or all");
-    const list = (await stores.support.listAll()).filter(t => status === "all" || t.status === status).sort(byNewest);
+    if (status !== "open" && status !== "closed" && status !== "all")
+      throw new HttpError(400, "status must be open, closed or all");
+    const list = (await stores.support.listAll()).filter((t) => status === "all" || t.status === status).sort(byNewest);
     list.sort((a, b) => Number(b.status === "open") - Number(a.status === "open")); // stable: open first, then newest
     return jsonResponse(200, list.map(adminSummary));
   }
@@ -334,10 +363,17 @@ export async function handleAdminSupport(
     const reply = rest[1] === "messages";
     if (!(await stores.support.get(tid))) throw new HttpError(404, "not found"); // thread first, then the body
     const text = cleanText(bodyObject(ctx, req).body, "body", SUPPORT_BODY_MAX);
-    const { thread } = await change(ctx, tid, any, t => {
+    const { thread } = await change(ctx, tid, any, (t) => {
       if (t.entries.length >= SUPPORT_MAX_ENTRIES) throw full();
       const at = ctx.iso();
-      t.entries.push({ id: newId(), at, kind: reply ? "reply" : "note", authorId: who.userId, authorEmail: who.email, body: text });
+      t.entries.push({
+        id: newId(),
+        at,
+        kind: reply ? "reply" : "note",
+        authorId: who.userId,
+        authorEmail: who.email,
+        body: text,
+      });
       // only a reply is customer-visible; it keeps a closed thread closed
       if (reply) t.updatedAt = at;
     });
@@ -351,18 +387,20 @@ export async function handleAdminSupport(
     const hasStatus = body.status !== undefined;
     const hasAssignee = body.assignee !== undefined;
     if (!hasStatus && !hasAssignee) throw new HttpError(400, "send a status or an assignee");
-    if (hasStatus && body.status !== "open" && body.status !== "closed") throw new HttpError(400, "status must be open or closed");
+    if (hasStatus && body.status !== "open" && body.status !== "closed")
+      throw new HttpError(400, "status must be open or closed");
     let assignee: string | null = null;
     if (hasAssignee && body.assignee !== null) {
       if (typeof body.assignee !== "string") throw new HttpError(400, "assignee must be an email or null");
       assignee = body.assignee.trim().toLowerCase();
       const owner = (ctx.env.OWNER_EMAIL ?? "").trim().toLowerCase();
-      const known = (owner && assignee === owner) || settings.admins.some(a => a.includes("@") && a.toLowerCase() === assignee);
+      const known =
+        (owner && assignee === owner) || settings.admins.some((a) => a.includes("@") && a.toLowerCase() === assignee);
       if (!assignee || !known) throw new HttpError(400, "the assignee must be an admin");
     }
     let statusChanged = false;
     let assigneeChanged = false;
-    const { thread } = await change(ctx, tid, any, t => {
+    const { thread } = await change(ctx, tid, any, (t) => {
       statusChanged = hasStatus && t.status !== body.status;
       assigneeChanged = hasAssignee && t.assignee !== assignee;
       if (!statusChanged && !assigneeChanged) return false;

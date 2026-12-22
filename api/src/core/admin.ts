@@ -7,10 +7,19 @@ import type {
   AdminPerson,
   AdminSettings,
 } from "../../../src/create/api-types.js";
-import { ConflictError, NotFoundError, type AccountRecord, type CoreRequest, type CoreResponse, type Principal, type SettingsRecord, type Stores } from "../ports.js";
 import { normalizeEmail } from "../auth/routes.js";
+import {
+  type AccountRecord,
+  ConflictError,
+  type CoreRequest,
+  type CoreResponse,
+  NotFoundError,
+  type Principal,
+  type SettingsRecord,
+  type Stores,
+} from "../ports.js";
 import { HttpError, isObject, jsonResponse } from "./http.js";
-import { envUserCap, isAdmin, isOwner, personCap, type EffectiveSettings } from "./limits.js";
+import { type EffectiveSettings, envUserCap, isAdmin, isOwner, personCap } from "./limits.js";
 import { envCap, readerUrlOf } from "./order-view.js";
 import { handleAdminSupport, type SupportContext } from "./support.js";
 
@@ -31,10 +40,16 @@ export interface AdminContext {
   support: SupportContext;
 }
 
-const validCap = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v > 0 && v <= MAX_ADMIN_CAP_USD;
+const validCap = (v: unknown): v is number =>
+  typeof v === "number" && Number.isFinite(v) && v > 0 && v <= MAX_ADMIN_CAP_USD;
 const capProblem = `must be a number above 0 and at most ${MAX_ADMIN_CAP_USD}`;
 
-export async function handleAdmin(ctx: AdminContext, req: CoreRequest, who: Principal, rest: string[]): Promise<CoreResponse> {
+export async function handleAdmin(
+  ctx: AdminContext,
+  req: CoreRequest,
+  who: Principal,
+  rest: string[],
+): Promise<CoreResponse> {
   const { stores, env } = ctx;
   const method = req.method.toUpperCase();
   const settings = await ctx.settingsNow();
@@ -114,7 +129,12 @@ export async function handleAdmin(ctx: AdminContext, req: CoreRequest, who: Prin
       a.capOverrideUsd = capUsd;
       try {
         const saved = await stores.accounts.put(a);
-        await stores.audit.add({ at: ctx.iso(), action: "admin.cap", orderId: null, userHash: ctx.userHash(who.userId) });
+        await stores.audit.add({
+          at: ctx.iso(),
+          action: "admin.cap",
+          orderId: null,
+          userHash: ctx.userHash(who.userId),
+        });
         return jsonResponse(200, await personOf(saved));
       } catch (e) {
         if (!(e instanceof ConflictError || e instanceof NotFoundError)) throw e;
@@ -133,16 +153,23 @@ export async function handleAdmin(ctx: AdminContext, req: CoreRequest, who: Prin
     for (let attempt = 0; ; attempt++) {
       const a = await stores.accounts.get(rest[1]);
       if (!a) throw new HttpError(404, "unknown person");
-      if (a.email !== null && a.email.includes("@")) throw new HttpError(409, "this person already has a sign-in email");
+      if (a.email !== null && a.email.includes("@"))
+        throw new HttpError(409, "this person already has a sign-in email");
       // absent findByEmail = code sign-in is not set up: nothing to compare with
       if (stores.accounts.findByEmail) {
         const other = await stores.accounts.findByEmail(email);
-        if (other && other.id !== a.id && other.orderIds.length > 0) throw new HttpError(409, "another account with books already uses this email");
+        if (other && other.id !== a.id && other.orderIds.length > 0)
+          throw new HttpError(409, "another account with books already uses this email");
       }
       a.email = email;
       try {
         const saved = await stores.accounts.put(a);
-        await stores.audit.add({ at: ctx.iso(), action: "admin.email", orderId: null, userHash: ctx.userHash(who.userId) });
+        await stores.audit.add({
+          at: ctx.iso(),
+          action: "admin.email",
+          orderId: null,
+          userHash: ctx.userHash(who.userId),
+        });
         return jsonResponse(200, await personOf(saved));
       } catch (e) {
         if (!(e instanceof ConflictError || e instanceof NotFoundError)) throw e;
@@ -160,10 +187,22 @@ export async function handleAdmin(ctx: AdminContext, req: CoreRequest, who: Prin
       const o = await stores.orders.get(id);
       const spentUsd = await stores.costs.sumByOrders([id]);
       if (!o) {
-        books.push({ orderId: id, createdAt: "", updatedAt: "", step: "", runState: "deleted", runStatus: null, spentUsd, capUsd: 0, pdfUrl: null, readerUrl: null, deleted: true });
+        books.push({
+          orderId: id,
+          createdAt: "",
+          updatedAt: "",
+          step: "",
+          runState: "deleted",
+          runStatus: null,
+          spentUsd,
+          capUsd: 0,
+          pdfUrl: null,
+          readerUrl: null,
+          deleted: true,
+        });
         continue;
       }
-      const pdf = (await stores.files.list("pdf", id)).some(f => f.path === "book.pdf");
+      const pdf = (await stores.files.list("pdf", id)).some((f) => f.path === "book.pdf");
       books.push({
         orderId: id,
         createdAt: o.createdAt,
@@ -179,15 +218,20 @@ export async function handleAdmin(ctx: AdminContext, req: CoreRequest, who: Prin
       });
     }
     // live books newest first, deleted ones after them
-    books.sort((x, y) => Number(x.deleted) - Number(y.deleted) || (x.createdAt < y.createdAt ? 1 : x.createdAt > y.createdAt ? -1 : 0));
+    books.sort(
+      (x, y) =>
+        Number(x.deleted) - Number(y.deleted) || (x.createdAt < y.createdAt ? 1 : x.createdAt > y.createdAt ? -1 : 0),
+    );
     return jsonResponse(200, books);
   }
 
   // GET /api/admin/books/{orderId}/costs
   if (key === "books" && rest.length === 3 && rest[2] === "costs" && method === "GET") {
     if (!ORDER_ID.test(rest[1])) throw new HttpError(400, "bad order id");
-    const entries = [...(await stores.costs.listByOrder(rest[1]))].sort((x, y) => (x.at < y.at ? -1 : x.at > y.at ? 1 : 0));
-    const out: AdminCost[] = entries.map(e => ({
+    const entries = [...(await stores.costs.listByOrder(rest[1]))].sort((x, y) =>
+      x.at < y.at ? -1 : x.at > y.at ? 1 : 0,
+    );
+    const out: AdminCost[] = entries.map((e) => ({
       at: e.at,
       kind: e.kind,
       model: e.model,
@@ -209,12 +253,26 @@ export async function handleAdmin(ctx: AdminContext, req: CoreRequest, who: Prin
       if (!isObject(body) || !validCap(body.userCapUsd) || !validCap(body.orderCapUsd)) {
         throw new HttpError(400, `userCapUsd and orderCapUsd ${capProblem}`);
       }
-      const saved = await changeSettings(rec => {
+      const saved = await changeSettings((rec) => {
         rec.userCapUsd = body.userCapUsd;
         rec.orderCapUsd = body.orderCapUsd;
       });
-      await stores.audit.add({ at: ctx.iso(), action: "admin.settings", orderId: null, userHash: ctx.userHash(who.userId) });
-      return jsonResponse(200, settingsView({ ...settings, userCapUsd: saved.userCapUsd, orderCapUsd: saved.orderCapUsd, source: "database", updatedAt: saved.updatedAt }));
+      await stores.audit.add({
+        at: ctx.iso(),
+        action: "admin.settings",
+        orderId: null,
+        userHash: ctx.userHash(who.userId),
+      });
+      return jsonResponse(
+        200,
+        settingsView({
+          ...settings,
+          userCapUsd: saved.userCapUsd,
+          orderCapUsd: saved.orderCapUsd,
+          source: "database",
+          updatedAt: saved.updatedAt,
+        }),
+      );
     }
   }
 
@@ -232,16 +290,22 @@ export async function handleAdmin(ctx: AdminContext, req: CoreRequest, who: Prin
       const list: string[] = [];
       for (const raw of body.admins) {
         const entry = typeof raw === "string" ? raw.trim() : "";
-        if (entry.length < 1 || entry.length > MAX_ADMIN_ENTRY) throw new HttpError(400, `each admin must be 1 to ${MAX_ADMIN_ENTRY} characters`);
+        if (entry.length < 1 || entry.length > MAX_ADMIN_ENTRY)
+          throw new HttpError(400, `each admin must be 1 to ${MAX_ADMIN_ENTRY} characters`);
         const value = entry.includes("@") ? entry.toLowerCase() : entry;
         // the owner is always admin and never stored
         if (owner && (value === owner || value.toLowerCase() === owner.toLowerCase())) continue;
         if (!list.includes(value)) list.push(value);
       }
-      const saved = await changeSettings(rec => {
+      const saved = await changeSettings((rec) => {
         rec.admins = list;
       });
-      await stores.audit.add({ at: ctx.iso(), action: "admin.admins", orderId: null, userHash: ctx.userHash(who.userId) });
+      await stores.audit.add({
+        at: ctx.iso(),
+        action: "admin.admins",
+        orderId: null,
+        userHash: ctx.userHash(who.userId),
+      });
       const out: AdminAdmins = { owner, admins: saved.admins };
       return jsonResponse(200, out);
     }

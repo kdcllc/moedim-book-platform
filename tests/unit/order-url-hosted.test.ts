@@ -1,8 +1,17 @@
 // The pure URL helpers behind the hosted reader (task 08): the order book and its pictures come through the API route
 // on the hosted site and from /orders/<id>/ locally. No DOM, no network.
-import { describe, expect, it } from "vitest";
-import { afterEach, vi } from "vitest";
-import { BookLoadError, ORDERS_VIA_API, assetUrl, bookUrlFor, loadBook, orderAssetUrl, orderBookUrl, shareAssetUrl, shareBookUrl } from "../../src/data";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  assetUrl,
+  BookLoadError,
+  bookUrlFor,
+  loadBook,
+  ORDERS_VIA_API,
+  orderAssetUrl,
+  orderBookUrl,
+  shareAssetUrl,
+  shareBookUrl,
+} from "../../src/data";
 
 const ID = "fam-1a2b3c4d";
 
@@ -21,12 +30,16 @@ describe("orderAssetUrl", () => {
   });
 
   it("the coloring URL (coloring.ts goes through assetUrl) is the API route when hosted", () => {
-    expect(orderAssetUrl(`orders/${ID}/coloring/coloring-03.png`, ID, true)).toBe(`/api/orders/${ID}/book/coloring/coloring-03.png`);
+    expect(orderAssetUrl(`orders/${ID}/coloring/coloring-03.png`, ID, true)).toBe(
+      `/api/orders/${ID}/book/coloring/coloring-03.png`,
+    );
   });
 
   it("local: every path stays a plain root path", () => {
     expect(orderAssetUrl(`orders/${ID}/images/p01.png`, ID, false)).toBe(`/orders/${ID}/images/p01.png`);
-    expect(orderAssetUrl(`/orders/${ID}/coloring/coloring-03.png`, ID, false)).toBe(`/orders/${ID}/coloring/coloring-03.png`);
+    expect(orderAssetUrl(`/orders/${ID}/coloring/coloring-03.png`, ID, false)).toBe(
+      `/orders/${ID}/coloring/coloring-03.png`,
+    );
     expect(orderAssetUrl("images/p01.jpg", ID, false)).toBe("/images/p01.jpg");
   });
 
@@ -58,17 +71,34 @@ describe("in the unit-test (not hosted production) environment", () => {
 });
 
 describe("shared books go through the share route in every build", () => {
-  const T = "aB3_-".repeat(7) + "xyz";   // 38 valid characters
-  const BOOK = { pages: [{ number: 0, image: { file: `orders/${ID}/images/p00.jpg` }, coloring: { file: `orders/${ID}/coloring/c00.png` } }, { number: 1, image: { file: "images/p01.jpg" } }], glossary: [] };
+  const T = "aB3_-".repeat(7) + "xyz"; // 38 valid characters
+  const BOOK = {
+    pages: [
+      {
+        number: 0,
+        image: { file: `orders/${ID}/images/p00.jpg` },
+        coloring: { file: `orders/${ID}/coloring/c00.png` },
+      },
+      { number: 1, image: { file: "images/p01.jpg" } },
+    ],
+    glossary: [],
+  };
   const fetched: string[] = [];
   const stubFetch = (res: { ok: boolean; status: number; body?: unknown; badJson?: boolean }) =>
     vi.stubGlobal("fetch", async (url: string) => {
       fetched.push(url);
-      return { ok: res.ok, status: res.status, json: async () => { if (res.badJson) throw new SyntaxError("bad"); return res.body; } };
+      return {
+        ok: res.ok,
+        status: res.status,
+        json: async () => {
+          if (res.badJson) throw new SyntaxError("bad");
+          return res.body;
+        },
+      };
     });
   afterEach(async () => {
     stubFetch({ ok: true, status: 200, body: { pages: [] } });
-    await loadBook(null);   // forget any open share or order
+    await loadBook(null); // forget any open share or order
     vi.unstubAllGlobals();
     fetched.length = 0;
   });
@@ -86,7 +116,10 @@ describe("shared books go through the share route in every build", () => {
     const loaded = await loadBook(ID, T);
     expect(fetched).toEqual([`/api/share/${T}/book/book.json`]);
     expect(loaded.files).toEqual([
-      `/api/share/${T}/book/book.json`, `/api/share/${T}/book/images/p00.jpg`, `/api/share/${T}/book/coloring/c00.png`, "/images/p01.jpg",
+      `/api/share/${T}/book/book.json`,
+      `/api/share/${T}/book/images/p00.jpg`,
+      `/api/share/${T}/book/coloring/c00.png`,
+      "/images/p01.jpg",
     ]);
     expect(assetUrl(`orders/${ID}/images/p00.jpg`)).toBe(`/api/share/${T}/book/images/p00.jpg`);
   });
@@ -101,7 +134,7 @@ describe("shared books go through the share route in every build", () => {
 
   it("an unavailable shared book fails with the status and never puts the token into the message", async () => {
     stubFetch({ ok: false, status: 404 });
-    const err = await loadBook(null, T).catch(e => e);
+    const err = await loadBook(null, T).catch((e) => e);
     expect(err).toBeInstanceOf(BookLoadError);
     expect(err.status).toBe(404);
     expect(err.message).toBe("shared book: 404");
@@ -110,7 +143,7 @@ describe("shared books go through the share route in every build", () => {
 
   it("a shared book that is not JSON fails without the token either", async () => {
     stubFetch({ ok: true, status: 200, badJson: true });
-    const err = await loadBook(null, T).catch(e => e);
+    const err = await loadBook(null, T).catch((e) => e);
     expect(err.message).toBe("shared book: book.json is not valid JSON");
     expect(err.message).not.toContain(T);
   });

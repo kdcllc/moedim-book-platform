@@ -3,13 +3,20 @@
 // served by the same dev server, so a shared book is opened there. Every test makes its own order; nothing leaves localhost.
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 
 // ---------------------------------------------------------------- helpers
 const TITLES: Record<string, string> = {
-  start: "Make your family's book", family: "Your family", photos: "Photos", describe: "Check the descriptions",
-  characters: "Meet the characters", dedication: "Title and dedication", summary: "Ready to make your book",
-  progress: "Making your book", review: "Look at your book", delivery: "Your book is ready",
+  start: "Make your family's book",
+  family: "Your family",
+  photos: "Photos",
+  describe: "Check the descriptions",
+  characters: "Meet the characters",
+  dedication: "Title and dedication",
+  summary: "Ready to make your book",
+  progress: "Making your book",
+  review: "Look at your book",
+  delivery: "Your book is ready",
 };
 const ORDER_STEPS = Object.keys(TITLES);
 const SLOW = { timeout: 45_000 };
@@ -20,26 +27,39 @@ const h1 = (page: Page, step: string) => page.getByRole("heading", { level: 1, n
 async function makePng(page: Page): Promise<Buffer> {
   const b64 = await page.evaluate(() => {
     const c = document.createElement("canvas");
-    c.width = 200; c.height = 150;
+    c.width = 200;
+    c.height = 150;
     const ctx = c.getContext("2d")!;
-    ctx.fillStyle = "#c08040"; ctx.fillRect(0, 0, 200, 150);
-    ctx.fillStyle = "#204080"; ctx.fillRect(50, 37, 100, 75);
+    ctx.fillStyle = "#c08040";
+    ctx.fillRect(0, 0, 200, 150);
+    ctx.fillStyle = "#204080";
+    ctx.fillRect(50, 37, 100, 75);
     return c.toDataURL("image/png").split(",")[1]!;
   });
   return Buffer.from(b64, "base64");
 }
 
 /** Walks the wizard from the start to `target`, calling `visit` on every step shown (including the last). */
-async function walkTo(page: Page, target: string, visit?: (step: string) => Promise<void>, beforeMaking?: () => Promise<void>): Promise<void> {
+async function walkTo(
+  page: Page,
+  target: string,
+  visit?: (step: string) => Promise<void>,
+  beforeMaking?: () => Promise<void>,
+): Promise<void> {
   const actions: Record<string, () => Promise<void>> = {
     start: async () => {
       await page.getByLabel("I am an adult").check();
       await page.getByLabel(/I have the right to use every photo/).check();
       await page.getByRole("button", { name: "Start" }).click();
     },
-    family: async () => { await page.getByLabel("First name").fill("Dana"); await page.getByRole("button", { name: "Next" }).click(); },
+    family: async () => {
+      await page.getByLabel("First name").fill("Dana");
+      await page.getByRole("button", { name: "Next" }).click();
+    },
     photos: async () => {
-      await page.getByLabel("Add photos of Dana").setInputFiles({ name: "dana.png", mimeType: "image/png", buffer: await makePng(page) });
+      await page
+        .getByLabel("Add photos of Dana")
+        .setInputFiles({ name: "dana.png", mimeType: "image/png", buffer: await makePng(page) });
       await expect(page.getByText("1 of 3 added")).toBeVisible();
       await page.getByRole("button", { name: "Check my photos" }).click();
     },
@@ -51,14 +71,20 @@ async function walkTo(page: Page, target: string, visit?: (step: string) => Prom
       await expect(page.getByRole("img", { name: "Dana, as drawn for the book" })).toBeVisible(SLOW);
       await page.getByRole("button", { name: "These look right" }).click();
     },
-    dedication: async () => { await page.getByRole("button", { name: "Next" }).click(); },
+    dedication: async () => {
+      await page.getByRole("button", { name: "Next" }).click();
+    },
     summary: async () => {
       await expect(page.getByText(/The pictures will cost about/)).toBeVisible(SLOW);
       await beforeMaking?.();
       await page.getByRole("button", { name: "Make my book" }).click();
     },
-    progress: async () => { await expect(h1(page, "review")).toBeVisible(SLOW); },
-    review: async () => { await page.getByRole("button", { name: "Looks good" }).click(); },
+    progress: async () => {
+      await expect(h1(page, "review")).toBeVisible(SLOW);
+    },
+    review: async () => {
+      await page.getByRole("button", { name: "Looks good" }).click();
+    },
   };
   for (const step of ORDER_STEPS) {
     if (step === "start") await page.goto("/create.html");
@@ -96,7 +122,7 @@ test("the making step's progressbar names real counts and its value rises as pic
       const orderId = (await page.evaluate(() => localStorage.getItem("create:orderId")))!;
       hold = join(root, "orders-work", orderId, "fake-hold-pages");
       mkdirSync(join(root, "orders-work", orderId), { recursive: true });
-      writeFileSync(hold, "");   // the fake runner waits after each page while this file exists
+      writeFileSync(hold, ""); // the fake runner waits after each page while this file exists
     });
     const bar = page.locator(".wait").getByRole("progressbar", { name: "Progress making the book" });
     await expect(bar).toBeVisible();
@@ -109,20 +135,24 @@ test("the making step's progressbar names real counts and its value rises as pic
     expect(first).toBeGreaterThanOrEqual(1);
     expect(first).toBeLessThanOrEqual(max);
     await expect(bar).toHaveAttribute("aria-valuetext", new RegExp(`^${first} of ${max} pictures drawn$`));
-    rmSync(hold, { force: true });   // let the run go on
+    rmSync(hold, { force: true }); // let the run go on
     // it rises within the drawing stage (the bar switches once, from steps to pictures, before this point)
-    await expect.poll(async () => {
-      if (!(await bar.count())) return max;   // the run finished and the bar is gone
-      const t = (await bar.getAttribute("aria-valuetext")) ?? "";
-      return /pictures drawn$/.test(t) ? num("aria-valuenow") : first;
-    }, SLOW).toBeGreaterThan(first);
+    await expect
+      .poll(async () => {
+        if (!(await bar.count())) return max; // the run finished and the bar is gone
+        const t = (await bar.getAttribute("aria-valuetext")) ?? "";
+        return /pictures drawn$/.test(t) ? num("aria-valuenow") : first;
+      }, SLOW)
+      .toBeGreaterThan(first);
     await expect(h1(page, "review")).toBeVisible(SLOW);
   } finally {
     if (hold) rmSync(hold, { force: true });
   }
 });
 
-test("the foundation book's cover offers 'Make your own family book' as a real link in the dev site", async ({ page }) => {
+test("the foundation book's cover offers 'Make your own family book' as a real link in the dev site", async ({
+  page,
+}) => {
   await page.goto("/");
   await expect(page.locator("#page-indicator")).toHaveText("Cover");
   const link = page.locator('.page[data-offset="0"]').getByRole("link", { name: "Make your own family book" });
@@ -130,7 +160,10 @@ test("the foundation book's cover offers 'Make your own family book' as a real l
   await expect(link).toHaveAttribute("href", "/create.html");
 });
 
-test("finish a book, create a link, read it in a fresh browser with no cookies, revoke it: the reader shows the notice", async ({ page, browser }, testInfo) => {
+test("finish a book, create a link, read it in a fresh browser with no cookies, revoke it: the reader shows the notice", async ({
+  page,
+  browser,
+}, testInfo) => {
   await walkTo(page, "delivery");
   const orderId = (await page.evaluate(() => localStorage.getItem("create:orderId")))!;
   const input = page.getByLabel("Link to the book");
@@ -165,7 +198,7 @@ test("finish a book, create a link, read it in a fresh browser with no cookies, 
     // the owner revokes
     await page.getByRole("button", { name: "Stop sharing" }).click();
     await expect(page.getByText("Stop sharing?")).toBeVisible();
-    expect((await fresh.request.get(`/api/share/${token}/book/book.json`)).status()).toBe(200);   // not before the confirm
+    expect((await fresh.request.get(`/api/share/${token}/book/book.json`)).status()).toBe(200); // not before the confirm
     await page.getByRole("button", { name: "Yes, stop sharing" }).click();
     await expect(page.getByRole("button", { name: "Create a link" })).toBeVisible();
     await expect(page.locator(".share-status")).toHaveText("Sharing stopped. The link no longer works.");
@@ -180,7 +213,10 @@ test("finish a book, create a link, read it in a fresh browser with no cookies, 
   }
 });
 
-test("a new link stops the old one; a bad or unknown ?share= shows the notice, not the foundation book", async ({ page, browser }, testInfo) => {
+test("a new link stops the old one; a bad or unknown ?share= shows the notice, not the foundation book", async ({
+  page,
+  browser,
+}, testInfo) => {
   await walkTo(page, "delivery");
   await page.getByRole("button", { name: "Create a link" }).click();
   const input = page.getByLabel("Link to the book");

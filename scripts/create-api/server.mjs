@@ -10,10 +10,20 @@
 // An order the wizard did not create has no marker and is invisible here.
 
 import { randomBytes } from "node:crypto";
-import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { basename, dirname, join, resolve, sep } from "node:path";
-import { orderPaths, personalizedPages, readerFileName, validateFamily } from "../family/order.mjs";
 import { redactKeys } from "../family/lib.mjs";
+import { orderPaths, personalizedPages, readerFileName, validateFamily } from "../family/order.mjs";
 import { PROGRESS_FILE, readRunCurrent } from "../family/progress-file.mjs";
 
 export const MAX_SHEET_REDOS = 3;
@@ -27,7 +37,18 @@ const PERSON_ID = /^[a-z][a-z0-9-]{0,23}$/;
 const FILE_NAME = /^[A-Za-z0-9._-]{1,80}$/;
 const KINDS = ["photos", "sheets", "images", "coloring", "masters"];
 const UNTILS = ["descriptions", "sheets", "book"];
-const STEPS = ["start", "family", "photos", "describe", "characters", "dedication", "summary", "progress", "review", "delivery"];
+const STEPS = [
+  "start",
+  "family",
+  "photos",
+  "describe",
+  "characters",
+  "dedication",
+  "summary",
+  "progress",
+  "review",
+  "delivery",
+];
 const MARKER = ".wizard.json";
 const SUPPORT_THREAD_ID = /^[a-z0-9]{20,40}$/;
 const SUPPORT_SUBJECT_MAX = 120;
@@ -39,7 +60,8 @@ const SHARE_TOKEN = /^[A-Za-z0-9_-]{32,64}$/;
 const BOOK_SEGMENT = /^[A-Za-z0-9._-]+$/;
 const TYPES = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png" };
 const BOOK_TYPES = { ...TYPES, json: "application/json", webp: "image/webp" };
-const ESTIMATE = /Estimated cost from scratch: \$([0-9]+(?:\.[0-9]+)?) \(worst case with redraws \$([0-9]+(?:\.[0-9]+)?)\); cap \$([0-9]+(?:\.[0-9]+)?)/;
+const ESTIMATE =
+  /Estimated cost from scratch: \$([0-9]+(?:\.[0-9]+)?) \(worst case with redraws \$([0-9]+(?:\.[0-9]+)?)\); cap \$([0-9]+(?:\.[0-9]+)?)/;
 
 class HttpError extends Error {
   constructor(status, message, problems) {
@@ -49,7 +71,7 @@ class HttpError extends Error {
   }
 }
 
-const isObject = v => v !== null && typeof v === "object" && !Array.isArray(v);
+const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 
 /** True when the path is strictly inside base (both resolved). */
 export function inside(base, target) {
@@ -104,7 +126,11 @@ function sendError(res, status, error, problems) {
 /** Serves one regular file (never a symlink) with its content type; no-store. Returns false when it is not a file. */
 export function serveFile(res, file, contentType, extraHeaders = {}) {
   let st;
-  try { st = lstatSync(file); } catch { return false; }
+  try {
+    st = lstatSync(file);
+  } catch {
+    return false;
+  }
   if (!st.isFile()) return false;
   const data = readFileSync(file);
   setCommon(res);
@@ -131,7 +157,7 @@ async function readBody(req, limit) {
   let total = 0;
   let over = false;
   await new Promise((done, fail) => {
-    req.on("data", chunk => {
+    req.on("data", (chunk) => {
       if (over) return;
       total += chunk.length;
       if (total > limit) {
@@ -152,21 +178,34 @@ async function readBody(req, limit) {
 }
 
 async function readJsonBody(req, limit = MAX_JSON_BYTES, tooBig = "the upload is too big") {
-  const type = String(req.headers["content-type"] ?? "").split(";")[0].trim().toLowerCase();
+  const type = String(req.headers["content-type"] ?? "")
+    .split(";")[0]
+    .trim()
+    .toLowerCase();
   if (type !== "application/json") {
     req.resume();
     throw new HttpError(415, "send the body as application/json");
   }
   let raw;
-  try { raw = await readBody(req, limit); } catch (e) {
+  try {
+    raw = await readBody(req, limit);
+  } catch (e) {
     if (e instanceof HttpError && e.status === 413) e.message = tooBig;
     throw e;
   }
-  try { return JSON.parse(raw.toString("utf8")); } catch { throw new HttpError(400, "the body is not valid JSON"); }
+  try {
+    return JSON.parse(raw.toString("utf8"));
+  } catch {
+    throw new HttpError(400, "the body is not valid JSON");
+  }
 }
 
 function readJsonFile(file, fallback) {
-  try { return JSON.parse(readFileSync(file, "utf8")); } catch { return fallback; }
+  try {
+    return JSON.parse(readFileSync(file, "utf8"));
+  } catch {
+    return fallback;
+  }
 }
 
 function writeJsonFile(file, value) {
@@ -178,7 +217,8 @@ function writeJsonFile(file, value) {
 
 function photoKind(buf) {
   if (buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return "jpg";
-  if (buf.length >= 8 && buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return "png";
+  if (buf.length >= 8 && buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])))
+    return "png";
   return null;
 }
 
@@ -191,8 +231,8 @@ export function createApiHandler({ repoRoot, runner, now = Date.now, env = proce
   const famRoot = join(root, "family-test");
   const workRoot = join(root, "orders-work");
   const pubRoot = join(root, "public", "orders");
-  const famDir = id => join(famRoot, id);
-  const markerFile = id => join(famDir(id), MARKER);
+  const famDir = (id) => join(famRoot, id);
+  const markerFile = (id) => join(famDir(id), MARKER);
   const urlOf = (id, tail) => `/api/orders/${id}/${tail}`;
   const secrets = () => [env.ANTHROPIC_FOUNDRY_API_KEY, env.AZURE_IMAGE_API_KEY];
 
@@ -203,11 +243,13 @@ export function createApiHandler({ repoRoot, runner, now = Date.now, env = proce
     const next = prev.catch(() => {}).then(fn);
     const tail = next.catch(() => {});
     locks.set(id, tail);
-    tail.then(() => { if (locks.get(id) === tail) locks.delete(id); });
+    tail.then(() => {
+      if (locks.get(id) === tail) locks.delete(id);
+    });
     return next;
   };
 
-  const readMarker = id => {
+  const readMarker = (id) => {
     const m = readJsonFile(markerFile(id), null);
     return isObject(m) ? m : null;
   };
@@ -215,7 +257,9 @@ export function createApiHandler({ repoRoot, runner, now = Date.now, env = proce
 
   const envCap = () => {
     const n = Number(env.FAMILY_ORDER_CAP);
-    return env.FAMILY_ORDER_CAP !== undefined && env.FAMILY_ORDER_CAP !== "" && Number.isFinite(n) && n > 0 ? n : DEFAULT_CAP_USD;
+    return env.FAMILY_ORDER_CAP !== undefined && env.FAMILY_ORDER_CAP !== "" && Number.isFinite(n) && n > 0
+      ? n
+      : DEFAULT_CAP_USD;
   };
 
   // ------------------------------------------------------------ views
@@ -230,10 +274,11 @@ export function createApiHandler({ repoRoot, runner, now = Date.now, env = proce
     else if (status === "done") kind = "done";
     else if (status.startsWith("stopped")) kind = "stopped";
     else if (status === "failed" || status === "validation failed" || status === "pdf failed") kind = "failed";
-    const lines = (runner.logTail(id, 20) ?? []).map(l => redactKeys(l, secrets()));
+    const lines = (runner.logTail(id, 20) ?? []).map((l) => redactKeys(l, secrets()));
     const startedAt = typeof marker.lastRun?.at === "string" ? marker.lastRun.at : null;
     // Stored steps are not used: they carry over from earlier runs and say "done" during a redo.
-    const current = kind === "running" ? readRunCurrent(readJsonFile(join(paths.workDir, PROGRESS_FILE), null), {}, startedAt) : null;
+    const current =
+      kind === "running" ? readRunCurrent(readJsonFile(join(paths.workDir, PROGRESS_FILE), null), {}, startedAt) : null;
     return {
       state: kind,
       status,
@@ -242,8 +287,10 @@ export function createApiHandler({ repoRoot, runner, now = Date.now, env = proce
       until: marker.lastRun?.until ?? null,
       startedAt,
       current,
-      redoPages: Array.isArray(marker.lastRun?.redo?.pages) && marker.lastRun.redo.pages.length
-        ? marker.lastRun.redo.pages.filter(n => Number.isInteger(n)) : null,
+      redoPages:
+        Array.isArray(marker.lastRun?.redo?.pages) && marker.lastRun.redo.pages.length
+          ? marker.lastRun.redo.pages.filter((n) => Number.isInteger(n))
+          : null,
     };
   }
 
@@ -252,11 +299,19 @@ export function createApiHandler({ repoRoot, runner, now = Date.now, env = proce
   function pagesTotal() {
     const file = join(root, "public", "book", "book.json");
     let st;
-    try { st = statSync(file); } catch { return null; }
+    try {
+      st = statSync(file);
+    } catch {
+      return null;
+    }
     if (st.mtimeMs !== foundationCache.mtimeMs) {
       const book = readJsonFile(file, null);
       let total = null;
-      try { total = isObject(book) ? personalizedPages(book).length : null; } catch { total = null; }
+      try {
+        total = isObject(book) ? personalizedPages(book).length : null;
+      } catch {
+        total = null;
+      }
       foundationCache = { mtimeMs: st.mtimeMs, total };
     }
     return foundationCache.total;
@@ -274,8 +329,16 @@ export function createApiHandler({ repoRoot, runner, now = Date.now, env = proce
           const m = /^([1-3])\.(jpg|png)$/.exec(f);
           if (!m) continue;
           let st;
-          try { st = statSync(join(dir, f)); } catch { continue; }
-          list.push({ n: Number(m[1]), url: urlOf(id, `files/photos/${p.id}-${m[1]}.${m[2]}?v=${Math.round(st.mtimeMs)}`), bytes: st.size });
+          try {
+            st = statSync(join(dir, f));
+          } catch {
+            continue;
+          }
+          list.push({
+            n: Number(m[1]),
+            url: urlOf(id, `files/photos/${p.id}-${m[1]}.${m[2]}?v=${Math.round(st.mtimeMs)}`),
+            bytes: st.size,
+          });
         }
       }
       out[p.id] = list;
@@ -286,7 +349,8 @@ export function createApiHandler({ repoRoot, runner, now = Date.now, env = proce
   function shareView(marker) {
     const s = marker?.share;
     return isObject(s) && typeof s.token === "string" && SHARE_TOKEN.test(s.token) && typeof s.createdAt === "string"
-      ? { url: `/?share=${s.token}`, createdAt: s.createdAt } : null;
+      ? { url: `/?share=${s.token}`, createdAt: s.createdAt }
+      : null;
   }
 
   function buildView(id) {
@@ -301,9 +365,17 @@ export function createApiHandler({ repoRoot, runner, now = Date.now, env = proce
       checks = {};
       for (const [pid, list] of Object.entries(rawChecks)) {
         if (!Array.isArray(list)) continue;
-        checks[pid] = list.flatMap(e => {
+        checks[pid] = list.flatMap((e) => {
           const m = /^([1-3])\.(jpg|png)$/.exec(basename(String(e?.file ?? "")));
-          return m ? [{ n: Number(m[1]), usable: e.usable === true, problems: Array.isArray(e.problems) ? e.problems.map(String) : [] }] : [];
+          return m
+            ? [
+                {
+                  n: Number(m[1]),
+                  usable: e.usable === true,
+                  problems: Array.isArray(e.problems) ? e.problems.map(String) : [],
+                },
+              ]
+            : [];
         });
       }
     }
@@ -313,7 +385,8 @@ export function createApiHandler({ repoRoot, runner, now = Date.now, env = proce
     if (isObject(rawDesc)) {
       descriptions = {};
       for (const [pid, d] of Object.entries(rawDesc)) {
-        if (isObject(d) && typeof d.description === "string") descriptions[pid] = { description: d.description, edited: d.edited === true };
+        if (isObject(d) && typeof d.description === "string")
+          descriptions[pid] = { description: d.description, edited: d.edited === true };
       }
     }
 
@@ -327,7 +400,8 @@ export function createApiHandler({ repoRoot, runner, now = Date.now, env = proce
         sheets ??= {};
         sheets[p.id] = {
           url: urlOf(id, `files/sheets/${p.id}.${ext}?v=${Math.round(statSync(file).mtimeMs)}`),
-          mode: meta.mode === "reference" ? "reference" : meta.mode === "described" ? "described" : (p.mode ?? "described"),
+          mode:
+            meta.mode === "reference" ? "reference" : meta.mode === "described" ? "described" : (p.mode ?? "described"),
           redos: Number(marker.sheetRedos?.[p.id]) || 0,
         };
         break;
@@ -337,37 +411,54 @@ export function createApiHandler({ repoRoot, runner, now = Date.now, env = proce
     let pages = null;
     const rawPages = readJsonFile(join(paths.workDir, "pages.json"), null);
     if (isObject(rawPages?.pages)) {
-      pages = Object.keys(rawPages.pages).filter(k => /^\d+$/.test(k)).map(Number).sort((a, b) => a - b).map(number => {
-        const rec = rawPages.pages[String(number)] ?? {};
-        const file = typeof rec.file === "string" && FILE_NAME.test(rec.file) ? rec.file : null;
-        let imageUrl = null;
-        let drawnAt = null;
-        if (file) {
-          // The reader copy (at most 400 KB) has its own name (a .png master gets a .jpg copy); else the master.
-          // A master newer than its reader copy (a page just drawn again, before the reader-copies stage) wins,
-          // served from the masters folder only (kind "masters"), so the new picture shows at once.
-          let readerName = null;
-          try { readerName = readerFileName("image", file); } catch { /* no extension: no reader copy */ }
-          const mtime = path => { try { return statSync(path).mtimeMs; } catch { return null; } };
-          const reader = [readerName, file].filter(Boolean).map(n => [n, mtime(join(paths.imagesDir, n))]).find(([, t]) => t !== null);
-          const masterTime = mtime(join(paths.masterImagesDir, file));
-          let hit = null;
-          if (reader && (masterTime === null || masterTime <= reader[1])) hit = ["images", reader[0], reader[1]];
-          else if (masterTime !== null) hit = [reader ? "masters" : "images", file, masterTime];
-          if (hit) {
-            imageUrl = urlOf(id, `files/${hit[0]}/${hit[1]}?v=${Math.round(hit[2])}`);
-            drawnAt = new Date(hit[2]).toISOString();
+      pages = Object.keys(rawPages.pages)
+        .filter((k) => /^\d+$/.test(k))
+        .map(Number)
+        .sort((a, b) => a - b)
+        .map((number) => {
+          const rec = rawPages.pages[String(number)] ?? {};
+          const file = typeof rec.file === "string" && FILE_NAME.test(rec.file) ? rec.file : null;
+          let imageUrl = null;
+          let drawnAt = null;
+          if (file) {
+            // The reader copy (at most 400 KB) has its own name (a .png master gets a .jpg copy); else the master.
+            // A master newer than its reader copy (a page just drawn again, before the reader-copies stage) wins,
+            // served from the masters folder only (kind "masters"), so the new picture shows at once.
+            let readerName = null;
+            try {
+              readerName = readerFileName("image", file);
+            } catch {
+              /* no extension: no reader copy */
+            }
+            const mtime = (path) => {
+              try {
+                return statSync(path).mtimeMs;
+              } catch {
+                return null;
+              }
+            };
+            const reader = [readerName, file]
+              .filter(Boolean)
+              .map((n) => [n, mtime(join(paths.imagesDir, n))])
+              .find(([, t]) => t !== null);
+            const masterTime = mtime(join(paths.masterImagesDir, file));
+            let hit = null;
+            if (reader && (masterTime === null || masterTime <= reader[1])) hit = ["images", reader[0], reader[1]];
+            else if (masterTime !== null) hit = [reader ? "masters" : "images", file, masterTime];
+            if (hit) {
+              imageUrl = urlOf(id, `files/${hit[0]}/${hit[1]}?v=${Math.round(hit[2])}`);
+              drawnAt = new Date(hit[2]).toISOString();
+            }
           }
-        }
-        return {
-          number,
-          imageUrl,
-          drawnAt,
-          needsHuman: rec.needsHuman === true,
-          problems: Array.isArray(rec.problems) ? rec.problems.map(String) : [],
-          redos: Number(marker.pageRedos?.[String(number)]) || 0,
-        };
-      });
+          return {
+            number,
+            imageUrl,
+            drawnAt,
+            needsHuman: rec.needsHuman === true,
+            problems: Array.isArray(rec.problems) ? rec.problems.map(String) : [],
+            redos: Number(marker.pageRedos?.[String(number)]) || 0,
+          };
+        });
     }
 
     const ledger = readJsonFile(join(paths.workDir, "ledger.json"), {});
@@ -386,7 +477,10 @@ export function createApiHandler({ repoRoot, runner, now = Date.now, env = proce
       pages,
       pagesTotal: pagesTotal(),
       run: runView(id, marker),
-      cost: { spentUsd: Number(ledger.spentUsd) || 0, capUsd: Number(marker.capUsd) > 0 ? Number(marker.capUsd) : envCap() },
+      cost: {
+        spentUsd: Number(ledger.spentUsd) || 0,
+        capUsd: Number(marker.capUsd) > 0 ? Number(marker.capUsd) : envCap(),
+      },
       readerUrl: existsSync(paths.bookFile) ? `/?order=${id}` : null,
       pdfUrl: existsSync(paths.pdfFile) ? urlOf(id, "pdf") : null,
       share: shareView(marker),
@@ -395,20 +489,22 @@ export function createApiHandler({ repoRoot, runner, now = Date.now, env = proce
 
   // ------------------------------------------------------------ helpers
 
-  const requireFamily = id => {
+  const requireFamily = (id) => {
     const fam = readJsonFile(join(famDir(id), "family.json"), null);
-    if (!isObject(fam) || !Array.isArray(fam.people) || fam.people.length === 0) throw new HttpError(400, "save the family first");
+    if (!isObject(fam) || !Array.isArray(fam.people) || fam.people.length === 0)
+      throw new HttpError(400, "save the family first");
     return fam;
   };
 
   const requirePerson = (id, personId) => {
     if (!PERSON_ID.test(personId)) throw new HttpError(400, "bad person id");
     const fam = readJsonFile(join(famDir(id), "family.json"), null);
-    if (!Array.isArray(fam?.people) || !fam.people.some(p => p?.id === personId)) throw new HttpError(404, "unknown person");
+    if (!Array.isArray(fam?.people) || !fam.people.some((p) => p?.id === personId))
+      throw new HttpError(404, "unknown person");
     return fam;
   };
 
-  const notRunning = id => {
+  const notRunning = (id) => {
     if (runner.isRunning(id)) throw new HttpError(409, "a run is in progress; wait for it to finish");
   };
 
@@ -417,8 +513,8 @@ export function createApiHandler({ repoRoot, runner, now = Date.now, env = proce
     const checksFile = join(paths.workDir, "photo-checks.json");
     const checks = readJsonFile(checksFile, null);
     if (isObject(checks) && Array.isArray(checks[personId])) {
-      const gone = new Set(files.map(f => resolve(f)));
-      checks[personId] = checks[personId].filter(e => !gone.has(resolve(String(e?.file ?? ""))));
+      const gone = new Set(files.map((f) => resolve(f)));
+      checks[personId] = checks[personId].filter((e) => !gone.has(resolve(String(e?.file ?? ""))));
       writeJsonFile(checksFile, checks);
     }
     if (dropDescription) {
@@ -445,13 +541,24 @@ export function createApiHandler({ repoRoot, runner, now = Date.now, env = proce
 
   async function createOrder(req, res) {
     const body = await readJsonBody(req);
-    if (!isObject(body) || body.consent !== true || body.adult !== true) throw new HttpError(400, "consent and adult must both be true");
+    if (!isObject(body) || body.consent !== true || body.adult !== true)
+      throw new HttpError(400, "consent and adult must both be true");
     mkdirSync(famRoot, { recursive: true });
     for (let tries = 0; tries < 20; tries++) {
       const id = `fam-${randomBytes(4).toString("hex")}`;
       if ([famDir(id), join(workRoot, id), join(pubRoot, id)].some(existsSync)) continue;
-      try { mkdirSync(famDir(id)); } catch { continue; }
-      writeMarker(id, { version: 1, createdAt: new Date(now()).toISOString(), step: "start", sheetRedos: {}, pageRedos: {} });
+      try {
+        mkdirSync(famDir(id));
+      } catch {
+        continue;
+      }
+      writeMarker(id, {
+        version: 1,
+        createdAt: new Date(now()).toISOString(),
+        step: "start",
+        sheetRedos: {},
+        pageRedos: {},
+      });
       return sendJson(res, 201, buildView(id));
     }
     throw new HttpError(500, "could not make an order id");
@@ -467,13 +574,14 @@ export function createApiHandler({ repoRoot, runner, now = Date.now, env = proce
     }
     const check = validateFamily(fam);
     if (!check.ok) throw new HttpError(400, "the family is not valid", check.problems);
-    const keep = new Set(fam.people.map(p => p.id));
+    const keep = new Set(fam.people.map((p) => p.id));
     const photoRoot = join(famDir(id), "photos");
     if (existsSync(photoRoot)) {
       for (const name of readdirSync(photoRoot)) {
         if (keep.has(name) || !PERSON_ID.test(name)) continue;
         const dir = resolve(photoRoot, name);
-        if (dirname(dir) === resolve(photoRoot) && inside(photoRoot, dir)) rmSync(dir, { recursive: true, force: true });
+        if (dirname(dir) === resolve(photoRoot) && inside(photoRoot, dir))
+          rmSync(dir, { recursive: true, force: true });
       }
     }
     writeJsonFile(join(famDir(id), "family.json"), fam);
@@ -494,7 +602,10 @@ export function createApiHandler({ repoRoot, runner, now = Date.now, env = proce
   async function readPhoto(req, id, personId, nText) {
     if (!/^[1-3]$/.test(nText)) throw new HttpError(400, "n must be 1, 2 or 3");
     requirePerson(id, personId);
-    const type = String(req.headers["content-type"] ?? "").split(";")[0].trim().toLowerCase();
+    const type = String(req.headers["content-type"] ?? "")
+      .split(";")[0]
+      .trim()
+      .toLowerCase();
     if (type !== "image/jpeg" && type !== "image/png") {
       req.resume();
       throw new HttpError(415, "send a JPEG or PNG photo");
@@ -526,7 +637,7 @@ export function createApiHandler({ repoRoot, runner, now = Date.now, env = proce
     requirePerson(id, personId);
     notRunning(id);
     const dir = safeJoin(join(famDir(id), "photos"), personId);
-    const files = ["jpg", "png"].map(ext => safeJoin(dir, `${nText}.${ext}`));
+    const files = ["jpg", "png"].map((ext) => safeJoin(dir, `${nText}.${ext}`));
     for (const f of files) rmSync(f, { force: true });
     removeEntriesFor(id, personId, files, true);
     sendJson(res, 200, buildView(id));
@@ -544,7 +655,12 @@ export function createApiHandler({ repoRoot, runner, now = Date.now, env = proce
     if (!UNTILS.includes(body.until)) throw new HttpError(400, `until must be one of ${UNTILS.join(", ")}`);
     let requestedCap;
     if (body.capUsd !== undefined) {
-      if (typeof body.capUsd !== "number" || !Number.isFinite(body.capUsd) || body.capUsd <= 0 || body.capUsd > MAX_CAP_USD) {
+      if (
+        typeof body.capUsd !== "number" ||
+        !Number.isFinite(body.capUsd) ||
+        body.capUsd <= 0 ||
+        body.capUsd > MAX_CAP_USD
+      ) {
         throw new HttpError(400, `capUsd must be a number above 0 and at most ${MAX_CAP_USD}`);
       }
       requestedCap = body.capUsd;
@@ -554,13 +670,19 @@ export function createApiHandler({ repoRoot, runner, now = Date.now, env = proce
     if (!isObject(redo)) throw new HttpError(400, "redo must be an object");
     const sheets = redo.sheets === undefined ? [] : redo.sheets;
     const pages = redo.pages === undefined ? [] : redo.pages;
-    if (!Array.isArray(sheets) || !sheets.every(s => typeof s === "string")) throw new HttpError(400, "redo.sheets must be a list of person ids");
-    if (!Array.isArray(pages) || !pages.every(n => Number.isInteger(n) && n >= 0)) throw new HttpError(400, "redo.pages must be a list of page numbers");
-    const known = new Set(fam.people.map(p => p.id));
-    for (const s of sheets) if (!PERSON_ID.test(s) || !known.has(s)) throw new HttpError(400, `redo.sheets: "${String(s).slice(0, 30)}" is not a person in this family`);
+    if (!Array.isArray(sheets) || !sheets.every((s) => typeof s === "string"))
+      throw new HttpError(400, "redo.sheets must be a list of person ids");
+    if (!Array.isArray(pages) || !pages.every((n) => Number.isInteger(n) && n >= 0))
+      throw new HttpError(400, "redo.pages must be a list of page numbers");
+    const known = new Set(fam.people.map((p) => p.id));
+    for (const s of sheets)
+      if (!PERSON_ID.test(s) || !known.has(s))
+        throw new HttpError(400, `redo.sheets: "${String(s).slice(0, 30)}" is not a person in this family`);
     const rawPages = readJsonFile(join(orderPaths(root, id).workDir, "pages.json"), null);
     const pageKeys = new Set(Object.keys(isObject(rawPages?.pages) ? rawPages.pages : {}));
-    for (const n of pages) if (!pageKeys.has(String(n))) throw new HttpError(400, `redo.pages: page ${n} is not a personalized page of this order`);
+    for (const n of pages)
+      if (!pageKeys.has(String(n)))
+        throw new HttpError(400, `redo.pages: page ${n} is not a personalized page of this order`);
     const sheetList = [...new Set(sheets)];
     const pageList = [...new Set(pages)].sort((a, b) => a - b);
     notRunning(id);
@@ -570,10 +692,12 @@ export function createApiHandler({ repoRoot, runner, now = Date.now, env = proce
     marker.sheetRedos = isObject(marker.sheetRedos) ? marker.sheetRedos : {};
     marker.pageRedos = isObject(marker.pageRedos) ? marker.pageRedos : {};
     for (const s of sheetList) {
-      if ((Number(marker.sheetRedos[s]) || 0) + 1 > MAX_SHEET_REDOS) throw new HttpError(422, `the sheet of "${s}" was already drawn again ${MAX_SHEET_REDOS} times`);
+      if ((Number(marker.sheetRedos[s]) || 0) + 1 > MAX_SHEET_REDOS)
+        throw new HttpError(422, `the sheet of "${s}" was already drawn again ${MAX_SHEET_REDOS} times`);
     }
     for (const n of pageList) {
-      if ((Number(marker.pageRedos[String(n)]) || 0) + 1 > MAX_PAGE_REDOS) throw new HttpError(422, `page ${n} was already drawn again ${MAX_PAGE_REDOS} times`);
+      if ((Number(marker.pageRedos[String(n)]) || 0) + 1 > MAX_PAGE_REDOS)
+        throw new HttpError(422, `page ${n} was already drawn again ${MAX_PAGE_REDOS} times`);
     }
 
     // The cap: a requested one wins and is stored; else the stored one; else the dry run tells it (book.mjs reads .env itself).
@@ -593,7 +717,12 @@ export function createApiHandler({ repoRoot, runner, now = Date.now, env = proce
 
     for (const s of sheetList) marker.sheetRedos[s] = (Number(marker.sheetRedos[s]) || 0) + 1;
     for (const n of pageList) marker.pageRedos[String(n)] = (Number(marker.pageRedos[String(n)]) || 0) + 1;
-    marker.lastRun = { until: body.until, redo: runPages.length ? { pages: runPages } : {}, capUsd, at: new Date(now()).toISOString() };
+    marker.lastRun = {
+      until: body.until,
+      redo: runPages.length ? { pages: runPages } : {},
+      capUsd,
+      at: new Date(now()).toISOString(),
+    };
     writeMarker(id, marker);
 
     // A sheet is drawn again by deleting its picture (the .json stays); the pipeline draws the missing one.
@@ -651,7 +780,11 @@ export function createApiHandler({ repoRoot, runner, now = Date.now, env = proce
 
   function getPdf(res, id) {
     const paths = orderPaths(root, id);
-    if (!serveFile(res, paths.pdfFile, "application/pdf", { "Content-Disposition": `attachment; filename="hanukkah-book-${id}.pdf"` })) {
+    if (
+      !serveFile(res, paths.pdfFile, "application/pdf", {
+        "Content-Disposition": `attachment; filename="hanukkah-book-${id}.pdf"`,
+      })
+    ) {
       throw new HttpError(404, "the PDF is not ready yet");
     }
   }
@@ -659,7 +792,11 @@ export function createApiHandler({ repoRoot, runner, now = Date.now, env = proce
   function deleteOrder(res, id) {
     if (!existsSync(markerFile(id))) throw new HttpError(403, "this order was not made in the wizard");
     notRunning(id);
-    for (const [parent, name] of [[famRoot, id], [workRoot, id], [pubRoot, id]]) {
+    for (const [parent, name] of [
+      [famRoot, id],
+      [workRoot, id],
+      [pubRoot, id],
+    ]) {
       const target = resolve(parent, name);
       if (dirname(target) !== resolve(parent) || basename(target) !== id || !inside(parent, target)) continue;
       rmSync(target, { recursive: true, force: true });
@@ -674,7 +811,8 @@ export function createApiHandler({ repoRoot, runner, now = Date.now, env = proce
   function postShare(res, id) {
     const marker = readMarker(id);
     if (!marker) throw new HttpError(404, "unknown order");
-    if (runner.isRunning(id) || !existsSync(orderPaths(root, id).bookFile)) throw new HttpError(409, "the book is not finished yet");
+    if (runner.isRunning(id) || !existsSync(orderPaths(root, id).bookFile))
+      throw new HttpError(409, "the book is not finished yet");
     marker.share = { token: randomBytes(24).toString("base64url"), createdAt: new Date(now()).toISOString() };
     writeMarker(id, marker);
     sendJson(res, 200, shareView(marker));
@@ -707,13 +845,18 @@ export function createApiHandler({ repoRoot, runner, now = Date.now, env = proce
     const id = orderOfToken(token);
     if (!id) throw new HttpError(404, "not found");
     if (parts.length < 1) throw new HttpError(404, "not found");
-    if (parts.length > 4 || parts.some(p => !BOOK_SEGMENT.test(p) || p === "." || p === "..")) throw new HttpError(400, "bad path");
+    if (parts.length > 4 || parts.some((p) => !BOOK_SEGMENT.test(p) || p === "." || p === ".."))
+      throw new HttpError(400, "bad path");
     const name = parts[parts.length - 1];
     const ext = name.includes(".") ? name.split(".").pop().toLowerCase() : "";
     const type = Object.hasOwn(BOOK_TYPES, ext) ? BOOK_TYPES[ext] : undefined;
     if (!type) throw new HttpError(404, "not found");
     const file = safeJoin(join(pubRoot, id), ...parts);
-    const headers = { "Cache-Control": "private, no-cache", "X-Robots-Tag": "noindex", "Referrer-Policy": "no-referrer" };
+    const headers = {
+      "Cache-Control": "private, no-cache",
+      "X-Robots-Tag": "noindex",
+      "Referrer-Policy": "no-referrer",
+    };
     if (!serveFile(res, file, type, headers)) throw new HttpError(404, "not found");
   }
 
@@ -723,31 +866,48 @@ export function createApiHandler({ repoRoot, runner, now = Date.now, env = proce
   // the folder out of the order list). The single "__support" lock serialises every write, so the rolling-hour count is safe.
   // The test-only reply route exists only when env.FAMILY_UX_FAKE === "1".
   const supportDir = join(famRoot, ".support");
-  const supportFile = tid => join(supportDir, `${tid}.json`);
-  const readThread = tid => {
+  const supportFile = (tid) => join(supportDir, `${tid}.json`);
+  const readThread = (tid) => {
     if (!SUPPORT_THREAD_ID.test(tid)) throw new HttpError(404, "not found");
     const t = readJsonFile(supportFile(tid), null);
     if (!isObject(t) || !Array.isArray(t.messages)) throw new HttpError(404, "not found");
     return t;
   };
-  const allThreads = () => !existsSync(supportDir) ? [] : readdirSync(supportDir)
-    .filter(f => f.endsWith(".json") && SUPPORT_THREAD_ID.test(f.slice(0, -5)))
-    .flatMap(f => { const t = readJsonFile(join(supportDir, f), null); return isObject(t) && Array.isArray(t.messages) ? [t] : []; });
-  const supportSummary = t => ({
-    id: t.id, subject: t.subject, orderId: t.orderId ?? null, status: t.status === "closed" ? "closed" : "open",
-    createdAt: t.createdAt, updatedAt: t.updatedAt, unread: t.unread === true,
+  const allThreads = () =>
+    !existsSync(supportDir)
+      ? []
+      : readdirSync(supportDir)
+          .filter((f) => f.endsWith(".json") && SUPPORT_THREAD_ID.test(f.slice(0, -5)))
+          .flatMap((f) => {
+            const t = readJsonFile(join(supportDir, f), null);
+            return isObject(t) && Array.isArray(t.messages) ? [t] : [];
+          });
+  const supportSummary = (t) => ({
+    id: t.id,
+    subject: t.subject,
+    orderId: t.orderId ?? null,
+    status: t.status === "closed" ? "closed" : "open",
+    createdAt: t.createdAt,
+    updatedAt: t.updatedAt,
+    unread: t.unread === true,
   });
-  const supportView = t => ({
+  const supportView = (t) => ({
     ...supportSummary(t),
-    messages: t.messages.map(m => ({ id: m.id, at: m.at, from: m.from === "support" ? "support" : "customer", body: m.body })),
+    messages: t.messages.map((m) => ({
+      id: m.id,
+      at: m.at,
+      from: m.from === "support" ? "support" : "customer",
+      body: m.body,
+    })),
   });
-  const newId = () => randomBytes(15).toString("hex");   // 30 lower-case hex characters
-  const supportNotice = text => console.log(`support notice: ${text}`);   // no address, no message text
+  const newId = () => randomBytes(15).toString("hex"); // 30 lower-case hex characters
+  const supportNotice = (text) => console.log(`support notice: ${text}`); // no address, no message text
 
   function cleanText(value, label, max) {
     if (typeof value !== "string") throw new HttpError(400, `${label} must be text`);
     const v = value.replace(/\r\n/g, "\n").trim();
-    if (/[\u0000-\u0008\u000b-\u001f\u007f]/.test(v)) throw new HttpError(400, `${label} has characters that are not allowed`);
+    if (/[\u0000-\u0008\u000b-\u001f\u007f]/.test(v))
+      throw new HttpError(400, `${label} has characters that are not allowed`);
     if (v.length < 1 || v.length > max) throw new HttpError(400, `${label} must be 1 to ${max} characters`);
     return v;
   }
@@ -756,7 +916,8 @@ export function createApiHandler({ repoRoot, runner, now = Date.now, env = proce
   function checkRate() {
     const since = now() - 60 * 60 * 1000;
     let n = 0;
-    for (const t of allThreads()) for (const m of t.messages) if (m.from === "customer" && Date.parse(m.at) > since) n++;
+    for (const t of allThreads())
+      for (const m of t.messages) if (m.from === "customer" && Date.parse(m.at) > since) n++;
     if (n >= SUPPORT_HOURLY_LIMIT) throw new HttpError(429, "too many messages; try again later");
   }
 
@@ -775,7 +936,13 @@ export function createApiHandler({ repoRoot, runner, now = Date.now, env = proce
     checkRate();
     const at = stamp();
     const t = {
-      id: newId(), subject, orderId, status: "open", createdAt: at, updatedAt: at, unread: false,
+      id: newId(),
+      subject,
+      orderId,
+      status: "open",
+      createdAt: at,
+      updatedAt: at,
+      unread: false,
       messages: [{ id: newId(), at, from: "customer", body: text }],
     };
     writeJsonFile(supportFile(t.id), t);
@@ -787,7 +954,8 @@ export function createApiHandler({ repoRoot, runner, now = Date.now, env = proce
     const t = readThread(tid);
     if (!isObject(body)) throw new HttpError(400, "the body must be a JSON object");
     const text = cleanText(body.body, "body", SUPPORT_BODY_MAX);
-    if (t.messages.length >= SUPPORT_MAX_ENTRIES) throw new HttpError(409, "this conversation is full; start a new one");
+    if (t.messages.length >= SUPPORT_MAX_ENTRIES)
+      throw new HttpError(409, "this conversation is full; start a new one");
     checkRate();
     const at = stamp();
     t.messages.push({ id: newId(), at, from: "customer", body: text });
@@ -800,23 +968,31 @@ export function createApiHandler({ repoRoot, runner, now = Date.now, env = proce
 
   function setSupportStatus(res, tid, status) {
     const t = readThread(tid);
-    if (t.status !== status) { t.status = status; t.updatedAt = stamp(); writeJsonFile(supportFile(tid), t); }
+    if (t.status !== status) {
+      t.status = status;
+      t.updatedAt = stamp();
+      writeJsonFile(supportFile(tid), t);
+    }
     sendJson(res, 200, supportView(t));
   }
 
   function getSupportThread(res, tid) {
     const t = readThread(tid);
-    if (t.unread === true) { t.unread = false; writeJsonFile(supportFile(tid), t); }
-    sendJson(res, 200, supportView(t));   // the state after marking it read
+    if (t.unread === true) {
+      t.unread = false;
+      writeJsonFile(supportFile(tid), t);
+    }
+    sendJson(res, 200, supportView(t)); // the state after marking it read
   }
 
   function fakeSupportReply(res, tid, body) {
     const t = readThread(tid);
     const text = cleanText(body?.body, "body", SUPPORT_BODY_MAX);
-    if (t.messages.length >= SUPPORT_MAX_ENTRIES) throw new HttpError(409, "this conversation is full; start a new one");
+    if (t.messages.length >= SUPPORT_MAX_ENTRIES)
+      throw new HttpError(409, "this conversation is full; start a new one");
     const at = stamp();
     t.messages.push({ id: newId(), at, from: "support", body: text });
-    t.updatedAt = at;   // an admin reply keeps a closed thread closed
+    t.updatedAt = at; // an admin reply keeps a closed thread closed
     t.unread = true;
     writeJsonFile(supportFile(tid), t);
     supportNotice(`reply on thread ${tid}`);
@@ -824,25 +1000,51 @@ export function createApiHandler({ repoRoot, runner, now = Date.now, env = proce
   }
 
   async function supportRoute(req, res, seg, method) {
-    const lock = fn => withLock("__support", fn);
+    const lock = (fn) => withLock("__support", fn);
     // The thread is looked up before the body is read, so an unknown thread is 404 whatever the body is (415/413/400 come after).
-    const bodyOf = async tid => {
-      if (tid !== undefined) { try { readThread(tid); } catch (e) { req.resume(); throw e; } }
+    const bodyOf = async (tid) => {
+      if (tid !== undefined) {
+        try {
+          readThread(tid);
+        } catch (e) {
+          req.resume();
+          throw e;
+        }
+      }
       return readJsonBody(req, SUPPORT_JSON_BYTES, "the body is too big");
     };
     if (seg.length === 2) {
-      if (method === "GET") return sendJson(res, 200, allThreads().sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)) || String(b.id).localeCompare(String(a.id))).map(supportSummary));
-      if (method === "POST") { const body = await bodyOf(); return lock(async () => postSupportThread(res, body)); }
+      if (method === "GET")
+        return sendJson(
+          res,
+          200,
+          allThreads()
+            .sort(
+              (a, b) =>
+                String(b.updatedAt).localeCompare(String(a.updatedAt)) || String(b.id).localeCompare(String(a.id)),
+            )
+            .map(supportSummary),
+        );
+      if (method === "POST") {
+        const body = await bodyOf();
+        return lock(async () => postSupportThread(res, body));
+      }
       throw new HttpError(404, "not found");
     }
     const tid = seg[2];
     if (!SUPPORT_THREAD_ID.test(tid)) throw new HttpError(404, "not found");
     if (seg.length === 3 && method === "GET") return lock(async () => getSupportThread(res, tid));
     if (seg.length === 4 && method === "POST") {
-      if (seg[3] === "messages") { const body = await bodyOf(tid); return lock(async () => postSupportMessage(res, tid, body)); }
+      if (seg[3] === "messages") {
+        const body = await bodyOf(tid);
+        return lock(async () => postSupportMessage(res, tid, body));
+      }
       if (seg[3] === "close") return lock(async () => setSupportStatus(res, tid, "closed"));
       if (seg[3] === "reopen") return lock(async () => setSupportStatus(res, tid, "open"));
-      if (seg[3] === "__fake-reply" && env.FAMILY_UX_FAKE === "1") { const body = await bodyOf(tid); return lock(async () => fakeSupportReply(res, tid, body)); }
+      if (seg[3] === "__fake-reply" && env.FAMILY_UX_FAKE === "1") {
+        const body = await bodyOf(tid);
+        return lock(async () => fakeSupportReply(res, tid, body));
+      }
     }
     throw new HttpError(404, "not found");
   }
@@ -852,7 +1054,11 @@ export function createApiHandler({ repoRoot, runner, now = Date.now, env = proce
   async function route(req, res, pathname) {
     const method = String(req.method ?? "GET").toUpperCase();
     let seg;
-    try { seg = pathname.slice("/api/".length).split("/").map(decodeURIComponent); } catch { throw pathname.startsWith("/api/share/") ? new HttpError(404, "not found") : new HttpError(400, "bad path"); }
+    try {
+      seg = pathname.slice("/api/".length).split("/").map(decodeURIComponent);
+    } catch {
+      throw pathname.startsWith("/api/share/") ? new HttpError(404, "not found") : new HttpError(400, "bad path");
+    }
     if (seg.at(-1) === "") seg.pop();
     if (seg[0] === "share" && seg[2] === "book" && method === "GET") return getShareBook(res, seg[1], seg.slice(3));
     if (seg[0] === "support" && seg[1] === "threads") return supportRoute(req, res, seg, method);
@@ -868,33 +1074,61 @@ export function createApiHandler({ repoRoot, runner, now = Date.now, env = proce
     if (!readMarker(id)) throw new HttpError(404, "unknown order");
     const key = rest[0];
     if (rest.length === 0 && method === "GET") return sendJson(res, 200, buildView(id));
-    if (key === "family" && rest.length === 1 && method === "PUT") { const body = await readJsonBody(req); return withLock(id, () => putFamily(res, id, body)); }
-    if (key === "step" && rest.length === 1 && method === "PUT") { const body = await readJsonBody(req); return withLock(id, () => putStep(res, id, body)); }
-    if (key === "photos" && rest.length === 3 && method === "PUT") { const photo = await readPhoto(req, id, rest[1], rest[2]); return withLock(id, () => putPhoto(res, id, rest[1], rest[2], photo)); }
-    if (key === "photos" && rest.length === 3 && method === "DELETE") return withLock(id, async () => deletePhoto(res, id, rest[1], rest[2]));
+    if (key === "family" && rest.length === 1 && method === "PUT") {
+      const body = await readJsonBody(req);
+      return withLock(id, () => putFamily(res, id, body));
+    }
+    if (key === "step" && rest.length === 1 && method === "PUT") {
+      const body = await readJsonBody(req);
+      return withLock(id, () => putStep(res, id, body));
+    }
+    if (key === "photos" && rest.length === 3 && method === "PUT") {
+      const photo = await readPhoto(req, id, rest[1], rest[2]);
+      return withLock(id, () => putPhoto(res, id, rest[1], rest[2], photo));
+    }
+    if (key === "photos" && rest.length === 3 && method === "DELETE")
+      return withLock(id, async () => deletePhoto(res, id, rest[1], rest[2]));
     if (key === "estimate" && rest.length === 1 && method === "GET") return withLock(id, () => getEstimate(res, id));
-    if (key === "run" && rest.length === 1 && method === "POST") { const body = await readJsonBody(req); return withLock(id, () => postRun(res, id, body)); }
-    if (key === "descriptions" && rest.length === 2 && method === "PUT") { const body = await readJsonBody(req); return withLock(id, () => putDescription(res, id, rest[1], body)); }
+    if (key === "run" && rest.length === 1 && method === "POST") {
+      const body = await readJsonBody(req);
+      return withLock(id, () => postRun(res, id, body));
+    }
+    if (key === "descriptions" && rest.length === 2 && method === "PUT") {
+      const body = await readJsonBody(req);
+      return withLock(id, () => putDescription(res, id, rest[1], body));
+    }
     if (key === "files" && rest.length === 3 && method === "GET") return getFile(res, id, rest[1], rest[2]);
     if (key === "pdf" && rest.length === 1 && method === "GET") return getPdf(res, id);
     if (key === "share" && rest.length === 1 && method === "POST") return withLock(id, async () => postShare(res, id));
-    if (key === "share" && rest.length === 1 && method === "DELETE") return withLock(id, async () => deleteShare(res, id));
+    if (key === "share" && rest.length === 1 && method === "DELETE")
+      return withLock(id, async () => deleteShare(res, id));
     throw new HttpError(404, "not found");
   }
 
   return function apiHandler(req, res, next) {
     let pathname;
-    try { pathname = new URL(req.url ?? "/", "http://localhost").pathname; } catch { return next?.(); }
+    try {
+      pathname = new URL(req.url ?? "/", "http://localhost").pathname;
+    } catch {
+      return next?.();
+    }
     if (!pathname.startsWith("/api/")) return next?.();
     // This runs before Vite's own host check and CORS, so the handler checks the host and origin itself.
     if (!isLocalRequest(req)) {
       req.resume?.();
       return sendError(res, 403, "this API answers only to localhost");
     }
-    route(req, res, pathname).catch(e => {
-      if (res.headersSent) { res.end(); return; }
+    route(req, res, pathname).catch((e) => {
+      if (res.headersSent) {
+        res.end();
+        return;
+      }
       if (e instanceof HttpError) {
-        if (e.destroy) { res.setHeader("Connection", "close"); req.pause(); res.once("finish", () => setTimeout(() => req.destroy(), 100)); }   // destroyed after the answer has left
+        if (e.destroy) {
+          res.setHeader("Connection", "close");
+          req.pause();
+          res.once("finish", () => setTimeout(() => req.destroy(), 100));
+        } // destroyed after the answer has left
         return sendError(res, e.status, e.message, e.problems);
       }
       sendError(res, 500, "internal error");

@@ -4,12 +4,19 @@
 import { describe, expect, it, vi } from "vitest";
 import type { SupportThreadSummary } from "../../src/create/api-types";
 import { supportFromHash, supportHash } from "../../src/create/router";
-import { POLL_MS, TOO_MANY, setBadge, unreadCount, unreadLabel } from "../../src/create/support";
+import { POLL_MS, setBadge, TOO_MANY, unreadCount, unreadLabel } from "../../src/create/support";
 
 const summary = (id: string, unread: boolean): SupportThreadSummary => ({
-  id, subject: id, orderId: null, status: "open", createdAt: "2026-12-01T12:00:00.000Z", updatedAt: "2026-12-01T12:00:00.000Z", unread,
+  id,
+  subject: id,
+  orderId: null,
+  status: "open",
+  createdAt: "2026-12-01T12:00:00.000Z",
+  updatedAt: "2026-12-01T12:00:00.000Z",
+  unread,
 });
-const apiWith = (list: () => Promise<unknown>) => ({ listSupportThreads: vi.fn(list) }) as unknown as Parameters<typeof unreadCount>[0];
+const apiWith = (list: () => Promise<unknown>) =>
+  ({ listSupportThreads: vi.fn(list) }) as unknown as Parameters<typeof unreadCount>[0];
 
 /** The few members of a badge element that setBadge touches. */
 function fakeBadge() {
@@ -17,8 +24,12 @@ function fakeBadge() {
   const el = {
     hidden: true,
     textContent: "stale",
-    setAttribute: (k: string, v: string) => { attrs.set(k, v); },
-    removeAttribute: (k: string) => { attrs.delete(k); },
+    setAttribute: (k: string, v: string) => {
+      attrs.set(k, v);
+    },
+    removeAttribute: (k: string) => {
+      attrs.delete(k);
+    },
   };
   return { el: el as unknown as HTMLElement, raw: el, attrs };
 }
@@ -38,19 +49,49 @@ describe("unreadCount", () => {
   });
 
   it("is 0 for no threads and for none unread", async () => {
-    expect(await unreadCount(apiWith(async () => []), new AbortController().signal)).toBe(0);
-    expect(await unreadCount(apiWith(async () => [summary("a", false)]), new AbortController().signal)).toBe(0);
+    expect(
+      await unreadCount(
+        apiWith(async () => []),
+        new AbortController().signal,
+      ),
+    ).toBe(0);
+    expect(
+      await unreadCount(
+        apiWith(async () => [summary("a", false)]),
+        new AbortController().signal,
+      ),
+    ).toBe(0);
   });
 
   it("is null, silently, when the request fails or the answer is not a list", async () => {
-    expect(await unreadCount(apiWith(async () => { throw new Error("503"); }), new AbortController().signal)).toBeNull();
-    expect(await unreadCount(apiWith(async () => ({ error: "x" })), new AbortController().signal)).toBeNull();
-    expect(await unreadCount(apiWith(async () => null), new AbortController().signal)).toBeNull();
+    expect(
+      await unreadCount(
+        apiWith(async () => {
+          throw new Error("503");
+        }),
+        new AbortController().signal,
+      ),
+    ).toBeNull();
+    expect(
+      await unreadCount(
+        apiWith(async () => ({ error: "x" })),
+        new AbortController().signal,
+      ),
+    ).toBeNull();
+    expect(
+      await unreadCount(
+        apiWith(async () => null),
+        new AbortController().signal,
+      ),
+    ).toBeNull();
   });
 
   it("is null when the view was left (signal aborted) before the answer came", async () => {
     const ac = new AbortController();
-    const api = apiWith(async () => { ac.abort(); return [summary("a", true)]; });
+    const api = apiWith(async () => {
+      ac.abort();
+      return [summary("a", true)];
+    });
     expect(await unreadCount(api, ac.signal)).toBeNull();
   });
 });
@@ -88,7 +129,12 @@ describe("constants and routes", () => {
 
   it("supportHash and supportFromHash round-trip the list, the new-message form (with and without a book) and a thread", () => {
     const tid = "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3";
-    for (const route of [{ kind: "list" }, { kind: "new", orderId: null }, { kind: "new", orderId: "fam-aaaaaaaa" }, { kind: "thread", tid }] as const) {
+    for (const route of [
+      { kind: "list" },
+      { kind: "new", orderId: null },
+      { kind: "new", orderId: "fam-aaaaaaaa" },
+      { kind: "thread", tid },
+    ] as const) {
       expect(supportFromHash(supportHash(route))).toEqual(route);
     }
     expect(supportHash({ kind: "list" })).toBe("#support");
@@ -97,7 +143,17 @@ describe("constants and routes", () => {
   });
 
   it("other hashes, and malformed support hashes, are not support routes", () => {
-    for (const hash of ["", "#", "#family", "#supportx", "#support/", "#support/UPPER", "#support/a/b/c", "#support/" + "a".repeat(41), "#support/new/BAD ID"]) {
+    for (const hash of [
+      "",
+      "#",
+      "#family",
+      "#supportx",
+      "#support/",
+      "#support/UPPER",
+      "#support/a/b/c",
+      "#support/" + "a".repeat(41),
+      "#support/new/BAD ID",
+    ]) {
       expect(supportFromHash(hash), hash).toBeNull();
     }
   });

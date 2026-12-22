@@ -38,7 +38,7 @@ function need<T extends HTMLElement>(id: string): T {
 }
 
 const points = document.getElementById("account-points");
-points?.replaceChildren(...ACCOUNT_POINTS.map(text => el("li", null, text)));
+points?.replaceChildren(...ACCOUNT_POINTS.map((text) => el("li", null, text)));
 
 const errorBox = need<HTMLDivElement>("signin-error");
 const emailForm = need<HTMLFormElement>("email-form");

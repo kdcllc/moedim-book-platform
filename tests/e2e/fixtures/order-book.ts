@@ -30,7 +30,7 @@ export interface OrderBookOptions {
 export function buildFixtureBook(opts: OrderBookOptions = {}): Record<string, unknown> {
   const orderId = opts.orderId ?? ORDER_ID;
   const book = structuredClone(foundation);
-  const page4 = book.pages.find(p => p.number === 4);
+  const page4 = book.pages.find((p) => p.number === 4);
   if (!page4) throw new Error("foundation book has no page 4");
   page4.image.file = `orders/${orderId}/images/page-04.png`;
   const personalization: Record<string, unknown> = {
@@ -59,11 +59,11 @@ export async function routeOrder(context: BrowserContext, opts: OrderBookOptions
   const orderId = opts.orderId ?? ORDER_ID;
   const served: string[] = [];
   const body = JSON.stringify(buildFixtureBook(opts));
-  await context.route(`**/orders/${orderId}/book.json`, route => {
+  await context.route(`**/orders/${orderId}/book.json`, (route) => {
     served.push(new URL(route.request().url()).pathname);
     return route.fulfill({ status: 200, contentType: "application/json", body });
   });
-  await context.route(`**/orders/${orderId}/images/page-04.png`, route => {
+  await context.route(`**/orders/${orderId}/images/page-04.png`, (route) => {
     served.push(new URL(route.request().url()).pathname);
     return route.fulfill({ status: 200, contentType: "image/png", body: PNG_BYTES });
   });

@@ -28,7 +28,7 @@ export function createWorkflow(client: DurableClient): Workflow {
         const s = await client.getStatus(instanceId);
         runtime = s?.runtimeStatus as string | undefined;
       } catch {
-        return "running";   // a transient error must not fail a run that may still be going
+        return "running"; // a transient error must not fail a run that may still be going
       }
       if (!runtime) return "unknown";
       if (RUNNING.has(runtime)) return "running";

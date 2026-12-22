@@ -15,7 +15,11 @@ export class HttpError extends Error {
 const COMMON = { "cache-control": "no-store", "x-content-type-options": "nosniff" };
 
 export function jsonResponse(status: number, body: unknown): CoreResponse {
-  return { status, headers: { ...COMMON, "content-type": "application/json; charset=utf-8" }, body: JSON.stringify(body) };
+  return {
+    status,
+    headers: { ...COMMON, "content-type": "application/json; charset=utf-8" },
+    body: JSON.stringify(body),
+  };
 }
 
 export function errorResponse(status: number, error: string, problems?: string[]): CoreResponse {
@@ -29,9 +33,15 @@ export function emptyResponse(status: number): CoreResponse {
 export function fileResponse(bytes: Uint8Array, contentType: string, extra: Record<string, string> = {}): CoreResponse {
   return {
     status: 200,
-    headers: { "x-content-type-options": "nosniff", "cache-control": "private, no-store", "content-type": contentType, ...extra },
+    headers: {
+      "x-content-type-options": "nosniff",
+      "cache-control": "private, no-store",
+      "content-type": contentType,
+      ...extra,
+    },
     body: bytes,
   };
 }
 
-export const isObject = (v: unknown): v is Record<string, any> => v !== null && typeof v === "object" && !Array.isArray(v);
+export const isObject = (v: unknown): v is Record<string, any> =>
+  v !== null && typeof v === "object" && !Array.isArray(v);

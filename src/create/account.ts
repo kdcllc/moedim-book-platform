@@ -35,7 +35,11 @@ export function safeNext(raw: string | null | undefined, origin: string = locati
 /** Asks the API who is signed in: their email, or null on any failure (dev server 404, offline, 401). */
 export async function loadAccount(fetchFn: typeof fetch = fetch): Promise<string | null> {
   try {
-    const res = await fetchFn("/api/auth/me", { headers: { accept: "application/json" }, credentials: "same-origin", cache: "no-store" });
+    const res = await fetchFn("/api/auth/me", {
+      headers: { accept: "application/json" },
+      credentials: "same-origin",
+      cache: "no-store",
+    });
     if (!res.ok || !(res.headers.get("content-type") ?? "").includes("json")) return null;
     const body = (await res.json()) as Partial<AuthMeView> | null;
     const email = typeof body?.email === "string" ? body.email.trim() : "";

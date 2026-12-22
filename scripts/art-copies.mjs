@@ -20,7 +20,7 @@ import { fileURLToPath } from "node:url";
 import { READER_MAX_BYTES, readerFileName } from "./family/order.mjs";
 import { makeReaderCopies, migrateMasters } from "./family/reader-copies.mjs";
 
-const sha256 = data => createHash("sha256").update(data).digest("hex");
+const sha256 = (data) => createHash("sha256").update(data).digest("hex");
 
 /** The folders art-copies works in; the shape reader-copies.mjs expects. */
 export function artPaths(repoRoot) {
@@ -35,8 +35,8 @@ export function artPaths(repoRoot) {
 }
 
 const GROUPS = {
-  images: { kind: "image", dir: p => p.imagesDir, masters: p => p.masterImagesDir },
-  coloring: { kind: "coloring", dir: p => p.coloringDir, masters: p => p.masterColoringDir },
+  images: { kind: "image", dir: (p) => p.imagesDir, masters: (p) => p.masterImagesDir },
+  coloring: { kind: "coloring", dir: (p) => p.coloringDir, masters: (p) => p.masterColoringDir },
 };
 
 function recordedFiles(paths) {
@@ -62,10 +62,12 @@ async function trialCopy(paths, group, masterDir, name, maxBytes) {
   const scratch = mkdtempSync(join(tmpdir(), "art-copies-"));
   try {
     const trial = {
-      imagesDir: join(scratch, "images"), coloringDir: join(scratch, "coloring"),
+      imagesDir: join(scratch, "images"),
+      coloringDir: join(scratch, "coloring"),
       masterImagesDir: group === "images" ? masterDir : paths.masterImagesDir,
       masterColoringDir: group === "coloring" ? masterDir : paths.masterColoringDir,
-      readerCopiesFile: join(scratch, "reader-copies.json"), workDir: scratch,
+      readerCopiesFile: join(scratch, "reader-copies.json"),
+      workDir: scratch,
     };
     const names = await makeReaderCopies({ paths: trial, [group]: { 1: name }, log: () => {}, maxBytes });
     return readFileSync(join(group === "images" ? trial.imagesDir : trial.coloringDir, names[group][1]));
@@ -108,9 +110,13 @@ export async function runArtCopies({ repoRoot, dryRun = false, log = console.log
     const name = key.slice(slash + 1);
     const g = GROUPS[group];
     try {
-      if (!g || !name || /[\\/]/.test(name) || name.includes("..")) throw new Error("is not a picture file in images/ or coloring/");
+      if (!g || !name || /[\\/]/.test(name) || name.includes(".."))
+        throw new Error("is not a picture file in images/ or coloring/");
       const readerName = readerFileName(g.kind, name);
-      if (readerName !== name) throw new Error(`its reader copy would be named ${readerName}; use a ${g.kind === "image" ? ".jpg" : ".png"} file name in book.json`);
+      if (readerName !== name)
+        throw new Error(
+          `its reader copy would be named ${readerName}; use a ${g.kind === "image" ? ".jpg" : ".png"} file name in book.json`,
+        );
       const action = await classify(paths, group, name, maxBytes);
       if (action === "not-made") {
         result.notMade.push(key);
@@ -118,7 +124,7 @@ export async function runArtCopies({ repoRoot, dryRun = false, log = console.log
       } else if (action === "replace") {
         log(`${dryRun ? "would replace" : "replacing"} the full-size picture ${key}: the public file is a new picture`);
         if (!dryRun) {
-          await trialCopy(paths, group, g.dir(paths), name, maxBytes);   // throws before anything moves when no copy fits
+          await trialCopy(paths, group, g.dir(paths), name, maxBytes); // throws before anything moves when no copy fits
           mkdirSync(g.masters(paths), { recursive: true });
           renameSync(join(g.dir(paths), name), join(g.masters(paths), name));
           log(`moved ${key} to the masters folder`);
@@ -143,11 +149,13 @@ export async function runArtCopies({ repoRoot, dryRun = false, log = console.log
 
 // ---------------------------------------------------------------- command line
 function help() {
-  console.log("Usage: node scripts/art-copies.mjs [--root <dir>] [--dry-run]\n"
-    + "Moves new full-size pictures of the book into art/ and makes the reader copies (400 KB or less) in public/.\n"
-    + "  --root <dir>  the project folder (default: this repository)\n"
-    + "  --dry-run     print what would happen, write nothing\n"
-    + "  -h, --help    this text");
+  console.log(
+    "Usage: node scripts/art-copies.mjs [--root <dir>] [--dry-run]\n" +
+      "Moves new full-size pictures of the book into art/ and makes the reader copies (400 KB or less) in public/.\n" +
+      "  --root <dir>  the project folder (default: this repository)\n" +
+      "  --dry-run     print what would happen, write nothing\n" +
+      "  -h, --help    this text",
+  );
 }
 
 async function main(argv) {
@@ -155,14 +163,26 @@ async function main(argv) {
   let dryRun = false;
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    if (a === "-h" || a === "--help") { help(); return 0; }
+    if (a === "-h" || a === "--help") {
+      help();
+      return 0;
+    }
     if (a === "--dry-run") dryRun = true;
     else if (a === "--root") {
-      if (i + 1 >= argv.length || argv[i + 1].startsWith("--")) { console.error("--root needs a folder"); return 2; }
+      if (i + 1 >= argv.length || argv[i + 1].startsWith("--")) {
+        console.error("--root needs a folder");
+        return 2;
+      }
       root = resolve(argv[++i]);
-    } else { console.error(`Unknown option ${a}. Try --help.`); return 2; }
+    } else {
+      console.error(`Unknown option ${a}. Try --help.`);
+      return 2;
+    }
   }
-  if (!existsSync(join(root, "public", "book", "book.json"))) { console.error(`Cannot find public/book/book.json in ${root}`); return 2; }
+  if (!existsSync(join(root, "public", "book", "book.json"))) {
+    console.error(`Cannot find public/book/book.json in ${root}`);
+    return 2;
+  }
   let result;
   try {
     result = await runArtCopies({ repoRoot: root, dryRun });
@@ -171,10 +191,18 @@ async function main(argv) {
     return 1;
   }
   for (const m of result.errors) console.error(`FAILED ${m}`);
-  console.log(`${dryRun ? "Dry run: nothing written. " : ""}${result.moved.length} moved, ${result.replaced.length} replaced, ${result.copied.length} checked, ${result.notMade.length} not made yet, ${result.errors.length} failed.`);
+  console.log(
+    `${dryRun ? "Dry run: nothing written. " : ""}${result.moved.length} moved, ${result.replaced.length} replaced, ${result.copied.length} checked, ${result.notMade.length} not made yet, ${result.errors.length} failed.`,
+  );
   return result.errors.length ? 1 : 0;
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  main(process.argv.slice(2)).then(code => process.exit(code), e => { console.error(e instanceof Error ? e.message : String(e)); process.exit(1); });
+  main(process.argv.slice(2)).then(
+    (code) => process.exit(code),
+    (e) => {
+      console.error(e instanceof Error ? e.message : String(e));
+      process.exit(1);
+    },
+  );
 }

@@ -2,13 +2,13 @@
 // Turns the foundation book or an order book into one print-ready PDF (8.75 x 8.75 in, 300 ppi pictures).
 
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
 import { artPaths } from "../art-copies.mjs";
 import { orderPaths } from "../family/order.mjs";
-import { PICTURE_BOXES, describePage, planPages } from "./layout.mjs";
+import { describePage, PICTURE_BOXES, planPages } from "./layout.mjs";
 import { renderPdf } from "./render.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -19,7 +19,8 @@ export const COLORING_COLOURS = 16;
 export const MAX_PDF_BYTES = 40 * 1024 * 1024;
 const ORDER_ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
 
-export const USAGE = "Usage: node scripts/pdf/book-pdf.mjs [--order <id>] [--out <file>] [--print-dir <folder>] [-h|--help]";
+export const USAGE =
+  "Usage: node scripts/pdf/book-pdf.mjs [--order <id>] [--out <file>] [--print-dir <folder>] [-h|--help]";
 
 function readJson(file) {
   return JSON.parse(readFileSync(file, "utf8"));
@@ -33,9 +34,13 @@ function readJson(file) {
 export function makePictureResolver({ repoRoot, orderId = null }) {
   const publicDir = join(repoRoot, "public");
   const art = artPaths(repoRoot);
-  const load = f => {
+  const load = (f) => {
     if (!existsSync(f)) return null;
-    try { return readJson(f).files ?? {}; } catch { return null; }
+    try {
+      return readJson(f).files ?? {};
+    } catch {
+      return null;
+    }
   };
   const artRecords = load(art.readerCopiesFile);
   let paths = null;
@@ -46,7 +51,9 @@ export function makePictureResolver({ repoRoot, orderId = null }) {
   }
   const pickMaster = (records, key, masterDir) => {
     const master = records?.[key]?.master;
-    return typeof master === "string" && master && !/[\\/]/.test(master) && existsSync(join(masterDir, master)) ? join(masterDir, master) : null;
+    return typeof master === "string" && master && !/[\\/]/.test(master) && existsSync(join(masterDir, master))
+      ? join(masterDir, master)
+      : null;
   };
   return function resolvePicture(file, kind, pageNumber) {
     const label = `page ${pageNumber}`;
@@ -58,7 +65,11 @@ export function makePictureResolver({ repoRoot, orderId = null }) {
     let path;
     let warning = null;
     if (own && file.startsWith(own)) {
-      const master = pickMaster(orderRecords, `${dirName}/${file.slice(own.length)}`, kind === "coloring" ? paths.masterColoringDir : paths.masterImagesDir);
+      const master = pickMaster(
+        orderRecords,
+        `${dirName}/${file.slice(own.length)}`,
+        kind === "coloring" ? paths.masterColoringDir : paths.masterImagesDir,
+      );
       path = master ?? join(publicDir, file);
       if (!master) warning = `${label}: no full-size master; the reader copy is printed`;
     } else if (file.startsWith(`${dirName}/`)) {
@@ -66,7 +77,9 @@ export function makePictureResolver({ repoRoot, orderId = null }) {
       path = master ?? join(publicDir, file);
       if (!master) warning = `${label}: no full-size master; the reader copy is printed`;
     } else {
-      throw new Error(`${label}: picture "${file}" is not a ${dirName}/ file${orderId ? ` or one of order ${orderId}` : ""}`);
+      throw new Error(
+        `${label}: picture "${file}" is not a ${dirName}/ file${orderId ? ` or one of order ${orderId}` : ""}`,
+      );
     }
     if (!existsSync(path)) throw new Error(`${label}: picture file ${file} not found (looked at ${path})`);
     return { path, warning };
@@ -97,9 +110,10 @@ async function preparePicture({ source, kind, box, printDir }) {
   if (!existsSync(target)) {
     mkdirSync(dirname(target), { recursive: true });
     let pipe = sharp(bytes).rotate().resize(pxW, pxH, { kernel: "lanczos3" });
-    pipe = kind === "coloring"
-      ? pipe.grayscale().png({ palette: true, colours: COLORING_COLOURS, compressionLevel: 9 })
-      : pipe.jpeg({ quality: JPEG_QUALITY, mozjpeg: true });
+    pipe =
+      kind === "coloring"
+        ? pipe.grayscale().png({ palette: true, colours: COLORING_COLOURS, compressionLevel: 9 })
+        : pipe.jpeg({ quality: JPEG_QUALITY, mozjpeg: true });
     const tmp = `${target}.tmp-${process.pid}`;
     await pipe.toFile(tmp);
     renameSync(tmp, target);
@@ -108,7 +122,13 @@ async function preparePicture({ source, kind, box, printDir }) {
   return { name, src: `pictures/${name}`, widthIn: Number(widthIn.toFixed(4)), heightIn: Number(heightIn.toFixed(4)) };
 }
 
-export async function buildBookPdf({ repoRoot, orderId = null, outFile = null, printDir = null, log = console.log } = {}) {
+export async function buildBookPdf({
+  repoRoot,
+  orderId = null,
+  outFile = null,
+  printDir = null,
+  log = console.log,
+} = {}) {
   if (!repoRoot) throw new Error("repoRoot is required");
   let bookFile;
   let defaultOut;
@@ -119,7 +139,8 @@ export async function buildBookPdf({ repoRoot, orderId = null, outFile = null, p
     defaultOut = join(repoRoot, "pdf", "foundation.pdf");
     defaultPrint = join(repoRoot, "pdf", "print-foundation");
   } else {
-    if (typeof orderId !== "string" || !ORDER_ID.test(orderId)) throw new Error(`invalid order id "${orderId}" (use ^[a-z0-9][a-z0-9-]{0,39}$)`);
+    if (typeof orderId !== "string" || !ORDER_ID.test(orderId))
+      throw new Error(`invalid order id "${orderId}" (use ^[a-z0-9][a-z0-9-]{0,39}$)`);
     const p = orderPaths(repoRoot, orderId);
     bookFile = p.bookFile;
     defaultOut = p.pdfFile;
@@ -161,7 +182,13 @@ export async function buildBookPdf({ repoRoot, orderId = null, outFile = null, p
       if (e.isFile() && !used.has(e.name) && OWN.test(e.name)) rmSync(join(cacheDir, e.name), { force: true });
     }
   }
-  return { file: out.file, pages: pages.length, bytes: out.bytes, warnings, coverPictureHeightIn: out.coverPictureHeightIn };
+  return {
+    file: out.file,
+    pages: pages.length,
+    bytes: out.bytes,
+    warnings,
+    coverPictureHeightIn: out.coverPictureHeightIn,
+  };
 }
 
 function parseArgs(argv) {
@@ -195,7 +222,9 @@ async function main() {
     return 2;
   }
   if (opts.help) {
-    console.log(`${USAGE}\n\nBuilds an 8.75 x 8.75 in print PDF (8.5 in trim plus 0.125 in bleed).\nDefault: the foundation book to pdf/foundation.pdf; with --order, public/orders/<id>/book.json to orders-work/<id>/book.pdf.`);
+    console.log(
+      `${USAGE}\n\nBuilds an 8.75 x 8.75 in print PDF (8.5 in trim plus 0.125 in bleed).\nDefault: the foundation book to pdf/foundation.pdf; with --order, public/orders/<id>/book.json to orders-work/<id>/book.pdf.`,
+    );
     return 0;
   }
   try {

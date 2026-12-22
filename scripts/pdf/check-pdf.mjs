@@ -36,21 +36,32 @@ export function checkPdf(file) {
 
   // page size
   const sizes = [...(info.out ?? "").matchAll(/^Page\s+(\d+)\s+size:\s+([\d.]+)\s+x\s+([\d.]+)\s+pts/gm)];
-  const wrong = sizes.filter(m => Math.abs(Number(m[2]) - SIZE_PT) > 0.5 || Math.abs(Number(m[3]) - SIZE_PT) > 0.5);
+  const wrong = sizes.filter((m) => Math.abs(Number(m[2]) - SIZE_PT) > 0.5 || Math.abs(Number(m[3]) - SIZE_PT) > 0.5);
   if (info.error) report("page size", info.error);
-  else if (sizes.length !== pages || pages === 0) report("page size", `read ${sizes.length} page sizes of ${pages} pages`);
-  else if (wrong.length) report("page size", `${wrong.length} page(s) are not ${SIZE_PT} x ${SIZE_PT} pts (page ${wrong[0][1]} is ${wrong[0][2]} x ${wrong[0][3]})`);
+  else if (sizes.length !== pages || pages === 0)
+    report("page size", `read ${sizes.length} page sizes of ${pages} pages`);
+  else if (wrong.length)
+    report(
+      "page size",
+      `${wrong.length} page(s) are not ${SIZE_PT} x ${SIZE_PT} pts (page ${wrong[0][1]} is ${wrong[0][2]} x ${wrong[0][3]})`,
+    );
   else report("page size", null);
   report("page count", pages > 0 && pages % 4 === 0 ? null : `${pages} pages is not a multiple of 4`);
 
   // fonts
   if (fonts.error) report("fonts", fonts.error);
   else {
-    const rows = (fonts.out ?? "").split("\n").slice(2).filter(l => l.trim());
+    const rows = (fonts.out ?? "")
+      .split("\n")
+      .slice(2)
+      .filter((l) => l.trim());
     const bad = [];
     for (const l of rows) {
       const m = /^(\S+)\s.*?\b(yes|no)\s+(yes|no)\s+(yes|no)\s+\d+\s+\d+\s*$/.exec(l);
-      if (!m) { bad.push(`unreadable line "${l.trim()}"`); continue; }
+      if (!m) {
+        bad.push(`unreadable line "${l.trim()}"`);
+        continue;
+      }
       if (m[2] !== "yes") bad.push(`${m[1]} is not embedded`);
       if (!m[1].includes("Literata")) bad.push(`${m[1]} is not a Literata face`);
     }
@@ -61,7 +72,10 @@ export function checkPdf(file) {
   // images
   if (images.error) report("image resolution", images.error);
   else {
-    const rows = (images.out ?? "").split("\n").slice(2).filter(l => l.trim());
+    const rows = (images.out ?? "")
+      .split("\n")
+      .slice(2)
+      .filter((l) => l.trim());
     const low = [];
     for (const l of rows) {
       const c = l.trim().split(/\s+/);

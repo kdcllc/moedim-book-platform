@@ -5,8 +5,8 @@ import { ApiRequestError } from "../../src/create/api";
 import {
   ALLOWANCE_USED_UP,
   ALLOWANCE_USED_UP_LINES,
-  FRIENDLY_SERVER_ERROR,
   allowanceUsedUp,
+  FRIENDLY_SERVER_ERROR,
   friendlyError,
   plainStatus,
   wizardText,
@@ -85,22 +85,32 @@ describe("wizardText(false), the local dev wording", () => {
 describe("friendlyError, hosted", () => {
   it("a server error (5xx) becomes one friendly sentence with no problems", () => {
     for (const status of [500, 502, 503, 599]) {
-      const e = new ApiRequestError(status, "TypeError at /srv/app/handler.js:12 key=abc", ["step 1 failed", "step 2 failed"]);
+      const e = new ApiRequestError(status, "TypeError at /srv/app/handler.js:12 key=abc", [
+        "step 1 failed",
+        "step 2 failed",
+      ]);
       expect(friendlyError(e, true), String(status)).toEqual({ message: FRIENDLY_SERVER_ERROR, problems: [] });
     }
   });
 
   it("a network error (TypeError) becomes the friendly sentence", () => {
-    expect(friendlyError(new TypeError("Failed to fetch"), true)).toEqual({ message: FRIENDLY_SERVER_ERROR, problems: [] });
+    expect(friendlyError(new TypeError("Failed to fetch"), true)).toEqual({
+      message: FRIENDLY_SERVER_ERROR,
+      problems: [],
+    });
   });
 
   it("other errors that are not messages for people become the friendly sentence", () => {
     expect(friendlyError(new SyntaxError("Unexpected token < in JSON"), true).message).toBe(FRIENDLY_SERVER_ERROR);
-    for (const v of ["boom", null, undefined, 42, {}]) expect(friendlyError(v, true), String(v)).toEqual({ message: FRIENDLY_SERVER_ERROR, problems: [] });
+    for (const v of ["boom", null, undefined, 42, {}])
+      expect(friendlyError(v, true), String(v)).toEqual({ message: FRIENDLY_SERVER_ERROR, problems: [] });
   });
 
   it("a plain Error written for people keeps its message", () => {
-    expect(friendlyError(new Error("Add at least one photo for Dana."), true)).toEqual({ message: "Add at least one photo for Dana.", problems: [] });
+    expect(friendlyError(new Error("Add at least one photo for Dana."), true)).toEqual({
+      message: "Add at least one photo for Dana.",
+      problems: [],
+    });
   });
 
   it("402 and 409 keep the server's plain-language message", () => {
@@ -124,7 +134,10 @@ describe("friendlyError, local", () => {
   });
 
   it("keeps an ordinary Error's message and falls back for other values", () => {
-    expect(friendlyError(new TypeError("Failed to fetch"), false)).toEqual({ message: "Failed to fetch", problems: [] });
+    expect(friendlyError(new TypeError("Failed to fetch"), false)).toEqual({
+      message: "Failed to fetch",
+      problems: [],
+    });
     expect(friendlyError("boom", false)).toEqual({ message: "Something went wrong.", problems: [] });
   });
 });
@@ -135,7 +148,8 @@ describe("plainStatus", () => {
     expect(plainStatus("", true)).toBe("The book did not finish this time.");
     expect(plainStatus("stopped: missing key", true)).toBe(wizardText(true).missingKey);
     expect(plainStatus("stopped: spend cap", true)).toContain("spending limit");
-    for (const s of ["failed", "validation failed", "pdf failed"]) expect(plainStatus(s, true)).toBe("Something went wrong while we were working on your book.");
+    for (const s of ["failed", "validation failed", "pdf failed"])
+      expect(plainStatus(s, true)).toBe("Something went wrong while we were working on your book.");
   });
 
   it("local keeps the status text", () => {

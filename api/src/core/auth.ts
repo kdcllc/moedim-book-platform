@@ -1,15 +1,19 @@
 // Sign-in readers. The hosted API reads the signed-in person from the __Host-fb_session cookie (a session in the
 // sessions store); local runs use one fixed dev user, accepted only from the local machine. The SWA principal header
 // is never read.
-import type { CoreRequest, Principal, Stores } from "../ports.js";
+
 import { readSessionCookie, sessionIdOf } from "../auth/sessions.js";
+import type { CoreRequest, Principal, Stores } from "../ports.js";
 
 export type PrincipalReader = (req: CoreRequest) => Principal | null | Promise<Principal | null>;
 
 const LOOPBACK = new Set(["127.0.0.1", "::1", "localhost"]);
 
 /** One fixed user, only for a request from this machine. `DEV_USER_EMAIL` (when set) is its email, so a local admin can be tested. */
-export function readDevPrincipal(req: CoreRequest, env: Record<string, string | undefined> = process.env): Principal | null {
+export function readDevPrincipal(
+  req: CoreRequest,
+  env: Record<string, string | undefined> = process.env,
+): Principal | null {
   const email = env.DEV_USER_EMAIL?.trim();
   return LOOPBACK.has(req.remoteHost.toLowerCase()) ? { userId: "dev-user", email: email ? email : null } : null;
 }
@@ -32,7 +36,11 @@ export function createSessionReader(stores: Stores, now: () => number = Date.now
 }
 
 /** AUTH_MODE=dev: the dev reader; anything else: the session reader. */
-export function selectPrincipalReader(env: Record<string, string | undefined>, stores: Stores, now: () => number = Date.now): PrincipalReader {
+export function selectPrincipalReader(
+  env: Record<string, string | undefined>,
+  stores: Stores,
+  now: () => number = Date.now,
+): PrincipalReader {
   if (env.AUTH_MODE === "dev") return (req: CoreRequest) => readDevPrincipal(req, env);
   return createSessionReader(stores, now);
 }

@@ -3,7 +3,7 @@
 // handler over fs stores, a fake workflow and no network.
 import { afterAll, describe, expect, it } from "vitest";
 import type { AccountRecord } from "../src/ports.js";
-import { cleanTempRoots, makeHarness, seedOrder, type Harness } from "./helpers.js";
+import { cleanTempRoots, type Harness, makeHarness, seedOrder } from "./helpers.js";
 
 afterAll(cleanTempRoots);
 
@@ -11,7 +11,16 @@ const MIN = 60_000;
 const RUN = { until: "book" } as const;
 
 async function spend(h: Harness, orderId: string, usd: number): Promise<void> {
-  await h.stores.costs.add({ orderId, at: "2026-12-01T11:00:00Z", kind: "image", model: null, images: 1, latencyMs: null, outcome: "ok", usd });
+  await h.stores.costs.add({
+    orderId,
+    at: "2026-12-01T11:00:00Z",
+    kind: "image",
+    model: null,
+    images: 1,
+    latencyMs: null,
+    outcome: "ok",
+    usd,
+  });
 }
 
 /** A finished earlier book of `who` that cost `usd`, made straight in the store (as the pipeline's cost log would show). */
@@ -20,7 +29,8 @@ async function earlierBook(h: Harness, id: string, usd: number, who = "alice"): 
   await spend(h, id, usd);
 }
 
-const run = (h: Harness, id: string, who = "alice", json: unknown = RUN) => h.call("POST", `/api/orders/${id}/run`, { who, json });
+const run = (h: Harness, id: string, who = "alice", json: unknown = RUN) =>
+  h.call("POST", `/api/orders/${id}/run`, { who, json });
 const stored = async (h: Harness, id: string) => (await h.stores.orders.get(id))!;
 const accountOf = async (h: Harness, who = "alice"): Promise<AccountRecord> => (await h.stores.accounts.get(who))!;
 
@@ -156,7 +166,7 @@ describe("one running book per person (409)", () => {
     const o = await stored(h, second);
     expect(o.run.state).toBe("idle");
     expect(o.run.instanceId).toBeNull();
-    expect(h.workflow.started.map(s => s.orderId)).toEqual([first]);
+    expect(h.workflow.started.map((s) => s.orderId)).toEqual([first]);
   });
 
   it("another person's running book does not block, and the second book runs once the first has ended", async () => {
@@ -205,12 +215,12 @@ describe("the account record", () => {
     expect(first.lastSeen).toBe(first.firstSeen);
     expect(first.email).toBeNull();
 
-    h.clock.t += 5 * MIN;   // exactly 5 minutes: not yet
+    h.clock.t += 5 * MIN; // exactly 5 minutes: not yet
     await h.call("GET", `/api/orders/${id}`, { email: "dana@example.com" });
     expect((await accountOf(h)).lastSeen).toBe(first.lastSeen);
     expect((await accountOf(h)).email).toBeNull();
 
-    h.clock.t += 1;   // just over 5 minutes
+    h.clock.t += 1; // just over 5 minutes
     await h.call("GET", `/api/orders/${id}`, { email: "dana@example.com" });
     const second = await accountOf(h);
     expect(second.lastSeen).toBe("2026-12-01T12:05:00.001Z");
@@ -227,9 +237,22 @@ describe("the account record", () => {
   it("an account failure does not fail the request and is reported to onError", async () => {
     const boom = new Error("accounts store is down");
     const h = makeHarness({
-      wrapStores: s => ({ ...s, accounts: { get: async () => { throw boom; }, put: async () => { throw boom; }, list: async () => { throw boom; } } }),
+      wrapStores: (s) => ({
+        ...s,
+        accounts: {
+          get: async () => {
+            throw boom;
+          },
+          put: async () => {
+            throw boom;
+          },
+          list: async () => {
+            throw boom;
+          },
+        },
+      }),
     });
-    const id = await h.makeOrder();   // creating still works
+    const id = await h.makeOrder(); // creating still works
     expect(h.errors.length).toBeGreaterThan(0);
     h.errors.length = 0;
     const r = await h.call("GET", `/api/orders/${id}`);
@@ -254,7 +277,7 @@ describe("limits saved in the database and per-person overrides", () => {
 
   it("a larger override lifts the allowance but the book cap still applies", async () => {
     const h = makeHarness({ env: { FAMILY_ORDER_CAP: "20" } });
-    await earlierBook(h, "fam-aaaaaaaa", 25);   // over the default $20
+    await earlierBook(h, "fam-aaaaaaaa", 25); // over the default $20
     const id = await h.makeFamilyOrder();
     expect((await run(h, id)).status).toBe(402);
     await h.stores.accounts.put({ ...(await accountOf(h)), capOverrideUsd: 100 });
@@ -270,7 +293,7 @@ describe("limits saved in the database and per-person overrides", () => {
     await earlierBook(h, "fam-aaaaaaaa", 15);
     const id = await h.makeFamilyOrder();
     expect((await run(h, id)).status).toBe(202);
-    expect(h.workflow.started[0]!.req.capUsd).toBe(5);   // cut to what was left
+    expect(h.workflow.started[0]!.req.capUsd).toBe(5); // cut to what was left
     expect((await stored(h, id)).run.capUsd).toBe(5);
     h.workflow.statusValue = "done";
     await h.putWork(id, "ledger.json", { spentUsd: 2 });
@@ -279,7 +302,7 @@ describe("limits saved in the database and per-person overrides", () => {
     await h.stores.accounts.put({ ...(await accountOf(h)), capOverrideUsd: 50 });
     const est = (await h.call("GET", `/api/orders/${id}/estimate`)).json;
     expect(est.allowanceLeftUsd).toBe(33);
-    expect(est.capUsd).toBe(20);   // the book cap, not the old $5
+    expect(est.capUsd).toBe(20); // the book cap, not the old $5
     expect((await run(h, id)).status).toBe(202);
     expect(h.workflow.started[1]!.req.capUsd).toBe(20);
     expect((await stored(h, id)).run.capUsd).toBe(20);
@@ -301,7 +324,14 @@ describe("limits saved in the database and per-person overrides", () => {
     let est = (await h.call("GET", `/api/orders/${id}/estimate`)).json;
     expect([est.allowanceLeftUsd, est.capUsd]).toEqual([30, 25]);
 
-    const rec = await h.stores.settings.put({ id: "global", userCapUsd: 6, orderCapUsd: 4, admins: [], updatedAt: "t", updatedBy: null });
+    const rec = await h.stores.settings.put({
+      id: "global",
+      userCapUsd: 6,
+      orderCapUsd: 4,
+      admins: [],
+      updatedAt: "t",
+      updatedBy: null,
+    });
     est = (await h.call("GET", `/api/orders/${id}/estimate`)).json;
     expect([est.allowanceLeftUsd, est.capUsd]).toEqual([6, 4]);
     expect((await h.call("GET", `/api/orders/${id}`)).json.cost.capUsd).toBe(4);
@@ -317,7 +347,17 @@ describe("limits saved in the database and per-person overrides", () => {
     const boom = new Error("settings store is down");
     const h = makeHarness({
       env: { USER_CAP_USD: "9", FAMILY_ORDER_CAP: "50" },
-      wrapStores: s => ({ ...s, settings: { get: async () => { throw boom; }, put: async () => { throw boom; } } }),
+      wrapStores: (s) => ({
+        ...s,
+        settings: {
+          get: async () => {
+            throw boom;
+          },
+          put: async () => {
+            throw boom;
+          },
+        },
+      }),
     });
     const id = await h.makeFamilyOrder();
     const est = await h.call("GET", `/api/orders/${id}/estimate`);

@@ -1,5 +1,5 @@
-import { expect, test, type BrowserContext, type Page } from "@playwright/test";
-import { PNG_BYTES, foundation } from "./fixtures/order-book";
+import { type BrowserContext, expect, type Page, test } from "@playwright/test";
+import { foundation, PNG_BYTES } from "./fixtures/order-book";
 
 // A synthetic family order book, built here and served by an inline route mock (nothing is written to disk):
 // the cover and page 4 are family pictures; the cover and page 4 hide the Maccabee mouse and carry a hint,
@@ -14,7 +14,7 @@ function mouseBook(): Record<string, unknown> {
   const book = structuredClone(foundation);
   const pages = book.pages as MousePage[];
   const byNum = (n: number): MousePage => {
-    const p = pages.find(q => q.number === n);
+    const p = pages.find((q) => q.number === n);
     if (!p) throw new Error(`foundation book has no page ${n}`);
     return p;
   };
@@ -29,21 +29,28 @@ function mouseBook(): Record<string, unknown> {
       { id: "dad", name: "Dad", role: "abba", ageGroup: "adult", mode: "described" },
       { id: "kid", name: "Kid", role: "child", ageGroup: "child-6-9", mode: "described" },
     ],
-    pages: [0, 4, 14].map(number => ({ number, members: ["dad", "kid"] })),
+    pages: [0, 4, 14].map((number) => ({ number, members: ["dad", "kid"] })),
   };
   return book;
 }
 
 async function routeMouseOrder(context: BrowserContext): Promise<void> {
   const body = JSON.stringify(mouseBook());
-  await context.route(`**/orders/${ORDER_ID}/book.json`, route => route.fulfill({ status: 200, contentType: "application/json", body }));
-  await context.route(`**/orders/${ORDER_ID}/images/*.png`, route => route.fulfill({ status: 200, contentType: "image/png", body: PNG_BYTES }));
+  await context.route(`**/orders/${ORDER_ID}/book.json`, (route) =>
+    route.fulfill({ status: 200, contentType: "application/json", body }),
+  );
+  await context.route(`**/orders/${ORDER_ID}/images/*.png`, (route) =>
+    route.fulfill({ status: 200, contentType: "image/png", body: PNG_BYTES }),
+  );
 }
 
 const current = (page: Page) => page.locator('.page[data-offset="0"]');
 const indicator = (page: Page) => page.locator("#page-indicator");
 
-test("a family page with a hidden mouse asks the question and reveals the hint on request", async ({ context, page }) => {
+test("a family page with a hidden mouse asks the question and reveals the hint on request", async ({
+  context,
+  page,
+}) => {
   await routeMouseOrder(context);
   await page.goto(`/?order=${ORDER_ID}#p=4`);
   await expect(indicator(page)).toHaveText(/^Page 4 of /);

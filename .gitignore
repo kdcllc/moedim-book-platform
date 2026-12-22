@@ -45,3 +45,4 @@ tfplan
 crash.log
 modules/**/.terraform.lock.hcl
 
+design/.preflight-*

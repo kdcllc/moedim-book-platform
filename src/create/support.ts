@@ -4,8 +4,8 @@
 import { ApiRequestError, type createApiClient } from "./api";
 import { SUPPORT_BODY_MAX, SUPPORT_SUBJECT_MAX, type SupportThreadSummary, type SupportThreadView } from "./api-types";
 import { HOSTED, wizardText } from "./hosted";
-import { supportHash, type SupportRoute } from "./router";
-import { button, errorBox, field, focusFirstInvalid, h, nextId, type Field } from "./ui";
+import { type SupportRoute, supportHash } from "./router";
+import { button, errorBox, type Field, field, focusFirstInvalid, h, nextId } from "./ui";
 
 export interface SupportDeps {
   api: ReturnType<typeof createApiClient>;
@@ -53,7 +53,9 @@ export function setBadge(badge: HTMLElement, n: number | null): void {
 
 function when(iso: string): HTMLElement {
   const d = new Date(iso);
-  const text = Number.isNaN(d.getTime()) ? iso : d.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+  const text = Number.isNaN(d.getTime())
+    ? iso
+    : d.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
   return h("time", { datetime: iso }, text);
 }
 
@@ -62,7 +64,11 @@ function backToList(): HTMLElement {
 }
 
 /** A textarea or input with a live "n of max" counter tied to it by aria-describedby. */
-function counted(label: string, control: HTMLInputElement | HTMLTextAreaElement, max: number): { f: Field; value(): string } {
+function counted(
+  label: string,
+  control: HTMLInputElement | HTMLTextAreaElement,
+  max: number,
+): { f: Field; value(): string } {
   const counterId = nextId("count");
   const counter = h("p", { class: "hint support-count", id: counterId });
   const f = field(label, control, undefined, [counterId]);
@@ -77,14 +83,21 @@ function counted(label: string, control: HTMLInputElement | HTMLTextAreaElement,
 }
 
 function check(text: string, label: string, max: number, f: Field): boolean {
-  if (!text) { f.setError(`${label} cannot be empty.`); return false; }
-  if (text.length > max) { f.setError(`${label} must be ${max} characters or fewer.`); return false; }
+  if (!text) {
+    f.setError(`${label} cannot be empty.`);
+    return false;
+  }
+  if (text.length > max) {
+    f.setError(`${label} must be ${max} characters or fewer.`);
+    return false;
+  }
   f.setError(null);
   return true;
 }
 
 function sendError(e: unknown): HTMLElement {
-  if (e instanceof ApiRequestError && e.status === 429) return h("div", { class: "error-box", role: "alert" }, [h("p", {}, TOO_MANY)]);
+  if (e instanceof ApiRequestError && e.status === 429)
+    return h("div", { class: "error-box", role: "alert" }, [h("p", {}, TOO_MANY)]);
   return errorBox(e);
 }
 
@@ -101,25 +114,40 @@ function listView(deps: SupportDeps): HTMLElement {
     ]),
     holder,
   );
-  void deps.api.listSupportThreads().then((list: SupportThreadSummary[]) => {
-    if (deps.signal.aborted) return;
-    if (!list.length) {
-      holder.replaceChildren(h("p", {}, "You have not sent any messages yet."));
-      return;
-    }
-    holder.replaceChildren(h("ul", { class: "support-list", "aria-label": "My messages" }, list.map((t) => h("li", {}, [
-      h("a", { class: "support-item", href: supportHash({ kind: "thread", tid: t.id }) }, [
-        h("span", { class: "support-subject" }, t.subject),
-        h("span", { class: "support-meta" }, [
-          h("span", { class: t.status === "open" ? "chip" : "chip closed" }, t.status === "open" ? "Open" : "Closed"),
-          t.unread ? h("span", { class: "chip new" }, "New reply") : null,
-          when(t.updatedAt),
-        ]),
-      ]),
-    ]))));
-  }).catch((e: unknown) => {
-    if (!deps.signal.aborted) holder.replaceChildren(errorBox(e));
-  });
+  void deps.api
+    .listSupportThreads()
+    .then((list: SupportThreadSummary[]) => {
+      if (deps.signal.aborted) return;
+      if (!list.length) {
+        holder.replaceChildren(h("p", {}, "You have not sent any messages yet."));
+        return;
+      }
+      holder.replaceChildren(
+        h(
+          "ul",
+          { class: "support-list", "aria-label": "My messages" },
+          list.map((t) =>
+            h("li", {}, [
+              h("a", { class: "support-item", href: supportHash({ kind: "thread", tid: t.id }) }, [
+                h("span", { class: "support-subject" }, t.subject),
+                h("span", { class: "support-meta" }, [
+                  h(
+                    "span",
+                    { class: t.status === "open" ? "chip" : "chip closed" },
+                    t.status === "open" ? "Open" : "Closed",
+                  ),
+                  t.unread ? h("span", { class: "chip new" }, "New reply") : null,
+                  when(t.updatedAt),
+                ]),
+              ]),
+            ]),
+          ),
+        ),
+      );
+    })
+    .catch((e: unknown) => {
+      if (!deps.signal.aborted) holder.replaceChildren(errorBox(e));
+    });
   return root;
 }
 
@@ -144,7 +172,9 @@ function newView(deps: SupportDeps, route: Extract<SupportRoute, { kind: "new" }
   const errHolder = h("div", {});
   const send = button("Send message", () => {}, { primary: true, type: "submit" });
   const form = h("form", { novalidate: true, class: "support-form" }, [
-    ...parts, errHolder, h("div", { class: "actions" }, [send]),
+    ...parts,
+    errHolder,
+    h("div", { class: "actions" }, [send]),
   ]);
   async function submit(): Promise<void> {
     errHolder.replaceChildren();
@@ -152,12 +182,17 @@ function newView(deps: SupportDeps, route: Extract<SupportRoute, { kind: "new" }
     const b = msg.value();
     const okS = check(s, "The subject", SUPPORT_SUBJECT_MAX, subj.f);
     const okB = check(b, "The message", SUPPORT_BODY_MAX, msg.f);
-    if (!okS || !okB) { focusFirstInvalid(form); return; }
+    if (!okS || !okB) {
+      focusFirstInvalid(form);
+      return;
+    }
     send.disabled = true;
     send.textContent = "Sending…";
     try {
       const orderId = about?.value || undefined;
-      const t = await deps.api.createSupportThread(orderId ? { subject: s, body: b, orderId } : { subject: s, body: b });
+      const t = await deps.api.createSupportThread(
+        orderId ? { subject: s, body: b, orderId } : { subject: s, body: b },
+      );
       if (deps.signal.aborted) return;
       deps.announce("Message sent.");
       deps.open({ kind: "thread", tid: t.id }, true);
@@ -168,7 +203,10 @@ function newView(deps: SupportDeps, route: Extract<SupportRoute, { kind: "new" }
       send.textContent = "Send message";
     }
   }
-  form.addEventListener("submit", (ev) => { ev.preventDefault(); void submit(); });
+  form.addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    void submit();
+  });
   root.append(form);
   return root;
 }
@@ -182,12 +220,15 @@ function threadView(deps: SupportDeps, tid: string): HTMLElement {
   root.append(holder);
   const { api, signal } = deps;
 
-  void api.getSupportThread(tid).then((first) => {
-    if (signal.aborted) return;
-    start(first);
-  }).catch((e: unknown) => {
-    if (!signal.aborted) holder.replaceChildren(errorBox(e));
-  });
+  void api
+    .getSupportThread(tid)
+    .then((first) => {
+      if (signal.aborted) return;
+      start(first);
+    })
+    .catch((e: unknown) => {
+      if (!signal.aborted) holder.replaceChildren(errorBox(e));
+    });
 
   function start(first: SupportThreadView): void {
     let view = first;
@@ -200,8 +241,14 @@ function threadView(deps: SupportDeps, tid: string): HTMLElement {
     const reply = h("textarea", { name: "reply", rows: "5", autocomplete: "off" });
     const rep = counted("Your reply", reply, SUPPORT_BODY_MAX);
     const send = button("Send reply", () => {}, { primary: true, type: "submit" });
-    const form = h("form", { novalidate: true, class: "support-form" }, [rep.f.root, h("div", { class: "actions" }, [send])]);
-    form.addEventListener("submit", (ev) => { ev.preventDefault(); void sendReply(); });
+    const form = h("form", { novalidate: true, class: "support-form" }, [
+      rep.f.root,
+      h("div", { class: "actions" }, [send]),
+    ]);
+    form.addEventListener("submit", (ev) => {
+      ev.preventDefault();
+      void sendReply();
+    });
 
     function paint(v: SupportThreadView): void {
       view = v;
@@ -212,10 +259,18 @@ function threadView(deps: SupportDeps, tid: string): HTMLElement {
       about.textContent = v.orderId ? "About your book." : "";
       about.hidden = !v.orderId;
       toggle.textContent = open ? "Close this conversation" : "Reopen this conversation";
-      list.replaceChildren(...v.messages.map((m) => h("li", { class: m.from === "support" ? "msg support" : "msg you" }, [
-        h("p", { class: "msg-meta" }, [h("strong", {}, m.from === "support" ? "Support" : "You"), " · ", when(m.at)]),
-        h("p", { class: "msg-body" }, m.body),
-      ])));
+      list.replaceChildren(
+        ...v.messages.map((m) =>
+          h("li", { class: m.from === "support" ? "msg support" : "msg you" }, [
+            h("p", { class: "msg-meta" }, [
+              h("strong", {}, m.from === "support" ? "Support" : "You"),
+              " · ",
+              when(m.at),
+            ]),
+            h("p", { class: "msg-body" }, m.body),
+          ]),
+        ),
+      );
     }
 
     async function run(work: () => Promise<SupportThreadView>, done: string): Promise<boolean> {
@@ -238,20 +293,30 @@ function threadView(deps: SupportDeps, tid: string): HTMLElement {
     async function flip(): Promise<void> {
       toggle.disabled = true;
       const closing = view.status === "open";
-      await run(() => (closing ? api.closeSupportThread(tid) : api.reopenSupportThread(tid)), closing ? "Conversation closed." : "Conversation reopened.");
+      await run(
+        () => (closing ? api.closeSupportThread(tid) : api.reopenSupportThread(tid)),
+        closing ? "Conversation closed." : "Conversation reopened.",
+      );
       toggle.disabled = false;
     }
 
     async function sendReply(): Promise<void> {
       errHolder.replaceChildren();
       const b = rep.value();
-      if (!check(b, "The reply", SUPPORT_BODY_MAX, rep.f)) { focusFirstInvalid(form); return; }
+      if (!check(b, "The reply", SUPPORT_BODY_MAX, rep.f)) {
+        focusFirstInvalid(form);
+        return;
+      }
       send.disabled = true;
       send.textContent = "Sending…";
       const ok = await run(() => api.postSupportMessage(tid, b), "Reply sent.");
       send.disabled = false;
       send.textContent = "Send reply";
-      if (ok) { reply.value = ""; reply.dispatchEvent(new Event("input")); reply.focus(); }
+      if (ok) {
+        reply.value = "";
+        reply.dispatchEvent(new Event("input"));
+        reply.focus();
+      }
     }
 
     async function poll(): Promise<void> {
@@ -264,18 +329,34 @@ function threadView(deps: SupportDeps, tid: string): HTMLElement {
           paint(v);
           if (grew && v.messages[v.messages.length - 1]?.from === "support") deps.announce("Support replied.");
         }
-      } catch { /* the next poll tries again */ }
+      } catch {
+        /* the next poll tries again */
+      }
     }
 
     paint(first);
-    holder.replaceChildren(status, about, list, h("div", { class: "actions" }, [toggle]), errHolder, h("h2", {}, "Reply"), form);
+    holder.replaceChildren(
+      status,
+      about,
+      list,
+      h("div", { class: "actions" }, [toggle]),
+      errHolder,
+      h("h2", {}, "Reply"),
+      form,
+    );
     const timer = window.setInterval(() => void poll(), POLL_MS);
-    const onVisible = () => { if (!document.hidden) void poll(); };
+    const onVisible = () => {
+      if (!document.hidden) void poll();
+    };
     document.addEventListener("visibilitychange", onVisible);
-    signal.addEventListener("abort", () => {
-      window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", onVisible);
-    }, { once: true });
+    signal.addEventListener(
+      "abort",
+      () => {
+        window.clearInterval(timer);
+        document.removeEventListener("visibilitychange", onVisible);
+      },
+      { once: true },
+    );
   }
   return root;
 }

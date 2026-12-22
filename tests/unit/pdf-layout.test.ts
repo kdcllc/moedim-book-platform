@@ -7,7 +7,7 @@ const { planPages, pageHtml, GLOSSARY_PAGE_BUDGET, escapeHtml } = layout;
 
 const book = JSON.parse(readFileSync("public/book/book.json", "utf8"));
 const orderBook = (personalization: any) => ({ ...structuredClone(book), personalization });
-const kinds = (pages: any[]) => pages.map(p => p.kind);
+const kinds = (pages: any[]) => pages.map((p) => p.kind);
 
 describe("planPages", () => {
   it("lays out the foundation book: cover, blank, title page, spreads, glossary, coloring, padding", () => {
@@ -16,8 +16,18 @@ describe("planPages", () => {
     expect(k.slice(0, 3)).toEqual(["cover", "blank", "title"]);
     const story = book.pages.filter((p: any) => p.number >= 1).length;
     expect(story).toBeGreaterThan(0);
-    expect(k.slice(3, 3 + 2 * story).filter((_, i) => i % 2 === 0).every(x => x === "picture")).toBe(true);
-    expect(k.slice(3, 3 + 2 * story).filter((_, i) => i % 2 === 1).every(x => x === "text")).toBe(true);
+    expect(
+      k
+        .slice(3, 3 + 2 * story)
+        .filter((_, i) => i % 2 === 0)
+        .every((x) => x === "picture"),
+    ).toBe(true);
+    expect(
+      k
+        .slice(3, 3 + 2 * story)
+        .filter((_, i) => i % 2 === 1)
+        .every((x) => x === "text"),
+    ).toBe(true);
     expect(k.indexOf("glossary")).toBe(3 + 2 * story);
     expect(pages[2].version).toBe(book.version);
     expect(pages.length % 4).toBe(0);
@@ -46,7 +56,9 @@ describe("planPages", () => {
       }
       if (p.kind === "text") expect((i + 1) % 2).toBe(1);
     });
-    expect(pages.filter((p: any) => p.kind === "text").map((p: any) => p.folio)).toEqual(book.pages.filter((p: any) => p.number >= 1).map((p: any) => p.number));
+    expect(pages.filter((p: any) => p.kind === "text").map((p: any) => p.folio)).toEqual(
+      book.pages.filter((p: any) => p.number >= 1).map((p: any) => p.number),
+    );
   });
 
   it("carries questions, references and titles on the text page", () => {
@@ -59,7 +71,10 @@ describe("planPages", () => {
     expect(html.match(/<li>/g)).toHaveLength(withQ.questions.length);
     const off = planPages({ ...book, showPageTitles: false }).find((p: any) => p.kind === "text");
     expect(off.title).toBe("");
-    const refs = planPages({ ...book, pages: [book.pages[0], { ...book.pages[1], references: ["Genesis 1", "Psalm 2"] }] }).find((p: any) => p.kind === "text");
+    const refs = planPages({
+      ...book,
+      pages: [book.pages[0], { ...book.pages[1], references: ["Genesis 1", "Psalm 2"] }],
+    }).find((p: any) => p.kind === "text");
     expect(refs.references).toBe("Genesis 1; Psalm 2");
   });
 
@@ -68,7 +83,10 @@ describe("planPages", () => {
     expect(pages[0].heading).toBe("Glossary");
     expect(pages.flatMap((p: any) => p.entries.map((e: any) => e.term))).toEqual(book.glossary.map((g: any) => g.term));
     pages.forEach((p: any, i: number) => {
-      const cost = p.entries.reduce((s: number, e: any) => s + e.term.length + e.definition.length + 40, i === 0 ? 200 : 0);
+      const cost = p.entries.reduce(
+        (s: number, e: any) => s + e.term.length + e.definition.length + 40,
+        i === 0 ? 200 : 0,
+      );
       expect(cost).toBeLessThanOrEqual(GLOSSARY_PAGE_BUDGET);
     });
     expect(pages.length).toBeGreaterThan(1);
@@ -94,7 +112,7 @@ describe("planPages", () => {
 
 describe("escaping", () => {
   it("escapes the family's title line and dedication", () => {
-    const pages = planPages(orderBook({ titleLine: "<b>x</b>", dedication: "<b>x</b> & \"y\"" }));
+    const pages = planPages(orderBook({ titleLine: "<b>x</b>", dedication: '<b>x</b> & "y"' }));
     const html = pages.map((p: any, i: number) => pageHtml(p, i)).join("\n");
     expect(html).toContain("&lt;b&gt;x&lt;/b&gt;");
     expect(html).toContain("&amp; &quot;y&quot;");

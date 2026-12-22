@@ -31,32 +31,45 @@ export function isChildAge(ageGroup) {
   return typeof ageGroup === "string" && (ageGroup.startsWith("child-") || ageGroup === "teen");
 }
 
-const isObject = v => v !== null && typeof v === "object" && !Array.isArray(v);
+const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 
 /** Validates a parsed family.json. Returns { ok, problems }; every problem names its path. */
 export function validateFamily(value) {
   const problems = [];
   if (!isObject(value)) return { ok: false, problems: ["family.json: must be a JSON object"] };
-  for (const k of Object.keys(value)) if (!TOP_KEYS.includes(k)) problems.push(`${k}: unknown key (allowed: ${TOP_KEYS.join(", ")})`);
-  if (value.consent !== true) problems.push("consent: must be exactly true (the family agrees to its photos being used for the book)");
-  if (value.titleLine !== undefined && (typeof value.titleLine !== "string" || value.titleLine.length > 80)) problems.push("titleLine: must be a string of at most 80 characters");
-  if (value.dedication !== undefined && (typeof value.dedication !== "string" || value.dedication.length > 300)) problems.push("dedication: must be a string of at most 300 characters");
-  if (value.orderId !== undefined && (typeof value.orderId !== "string" || !ORDER_ID.test(value.orderId))) problems.push("orderId: must match ^[a-z0-9][a-z0-9-]{0,39}$");
+  for (const k of Object.keys(value))
+    if (!TOP_KEYS.includes(k)) problems.push(`${k}: unknown key (allowed: ${TOP_KEYS.join(", ")})`);
+  if (value.consent !== true)
+    problems.push("consent: must be exactly true (the family agrees to its photos being used for the book)");
+  if (value.titleLine !== undefined && (typeof value.titleLine !== "string" || value.titleLine.length > 80))
+    problems.push("titleLine: must be a string of at most 80 characters");
+  if (value.dedication !== undefined && (typeof value.dedication !== "string" || value.dedication.length > 300))
+    problems.push("dedication: must be a string of at most 300 characters");
+  if (value.orderId !== undefined && (typeof value.orderId !== "string" || !ORDER_ID.test(value.orderId)))
+    problems.push("orderId: must match ^[a-z0-9][a-z0-9-]{0,39}$");
   if (!Array.isArray(value.people)) problems.push("people: must be an array of 1 to 8 people");
   else {
-    if (value.people.length < 1 || value.people.length > 8) problems.push(`people: must have 1 to 8 people (found ${value.people.length})`);
+    if (value.people.length < 1 || value.people.length > 8)
+      problems.push(`people: must have 1 to 8 people (found ${value.people.length})`);
     const seen = new Set();
     value.people.forEach((p, i) => {
       const at = `people[${i}]`;
-      if (!isObject(p)) { problems.push(`${at}: must be an object`); return; }
-      for (const k of Object.keys(p)) if (!PERSON_KEYS.includes(k)) problems.push(`${at}.${k}: unknown key (allowed: ${PERSON_KEYS.join(", ")})`);
-      if (typeof p.id !== "string" || !PERSON_ID.test(p.id)) problems.push(`${at}.id: must match ^[a-z][a-z0-9-]{0,23}$`);
+      if (!isObject(p)) {
+        problems.push(`${at}: must be an object`);
+        return;
+      }
+      for (const k of Object.keys(p))
+        if (!PERSON_KEYS.includes(k)) problems.push(`${at}.${k}: unknown key (allowed: ${PERSON_KEYS.join(", ")})`);
+      if (typeof p.id !== "string" || !PERSON_ID.test(p.id))
+        problems.push(`${at}.id: must match ^[a-z][a-z0-9-]{0,23}$`);
       else if (seen.has(p.id)) problems.push(`${at}.id: "${p.id}" is used twice`);
       else seen.add(p.id);
-      if (typeof p.name !== "string" || !p.name.trim() || p.name.length > 40) problems.push(`${at}.name: must be a non-empty string of at most 40 characters`);
+      if (typeof p.name !== "string" || !p.name.trim() || p.name.length > 40)
+        problems.push(`${at}.name: must be a non-empty string of at most 40 characters`);
       if (!ROLES.includes(p.role)) problems.push(`${at}.role: must be one of ${ROLES.join(", ")}`);
       if (!AGE_GROUPS.includes(p.ageGroup)) problems.push(`${at}.ageGroup: must be one of ${AGE_GROUPS.join(", ")}`);
-      if (p.mode !== undefined && !MODES.includes(p.mode)) problems.push(`${at}.mode: must be one of ${MODES.join(", ")}`);
+      if (p.mode !== undefined && !MODES.includes(p.mode))
+        problems.push(`${at}.mode: must be one of ${MODES.join(", ")}`);
     });
   }
   return { ok: problems.length === 0, problems };
@@ -73,7 +86,9 @@ export function readFamilyFolder(dir) {
   const file = join(root, "family.json");
   let family = null;
   if (!existsSync(file)) return { family: null, photos, problems: [`family.json: not found in ${root}`] };
-  try { family = JSON.parse(readFileSync(file, "utf8")); } catch (e) {
+  try {
+    family = JSON.parse(readFileSync(file, "utf8"));
+  } catch (e) {
     return { family: null, photos, problems: [`family.json: not valid JSON (${e.message})`] };
   }
   problems.push(...validateFamily(family).problems);
@@ -84,16 +99,20 @@ export function readFamilyFolder(dir) {
     let files = [];
     if (existsSync(pdir)) {
       files = readdirSync(pdir)
-        .filter(f => [".jpg", ".jpeg", ".png"].includes(extname(f).toLowerCase()))
+        .filter((f) => [".jpg", ".jpeg", ".png"].includes(extname(f).toLowerCase()))
         .sort()
-        .map(f => join(pdir, f));
+        .map((f) => join(pdir, f));
     }
     photos[p.id] = files;
     if (files.length === 0) problems.push(`photos/${p.id}: no photos found (add 1 to 3 .jpg or .png files)`);
     else if (files.length > 3) problems.push(`photos/${p.id}: ${files.length} photos found (use at most 3)`);
     for (const f of files) {
       let size = 0;
-      try { size = statSync(f).size; } catch { /* unreadable: reported by the pipeline */ }
+      try {
+        size = statSync(f).size;
+      } catch {
+        /* unreadable: reported by the pipeline */
+      }
       if (size > MAX_PHOTO_BYTES) problems.push(`${f}: ${(size / 1048576).toFixed(1)} MB; resize it to under 5 MB`);
     }
   }
@@ -102,7 +121,8 @@ export function readFamilyFolder(dir) {
 
 /** Folder layout of an order. Throws on an orderId that fails the pattern. */
 export function orderPaths(repoRoot, orderId) {
-  if (typeof orderId !== "string" || !ORDER_ID.test(orderId)) throw new Error(`invalid orderId "${orderId}" (use ^[a-z0-9][a-z0-9-]{0,39}$)`);
+  if (typeof orderId !== "string" || !ORDER_ID.test(orderId))
+    throw new Error(`invalid orderId "${orderId}" (use ^[a-z0-9][a-z0-9-]{0,39}$)`);
   const publicDir = join(repoRoot, "public");
   const orderDir = join(publicDir, "orders", orderId);
   const workDir = join(repoRoot, "orders-work", orderId);
@@ -148,13 +168,15 @@ export function orderFileUrl(orderId, kind, file) {
 /** Pages (sorted by number) whose image cast includes "family" or "modern". */
 export function personalizedPages(book) {
   return (book.pages ?? [])
-    .filter(p => (p.image?.cast ?? []).some(c => c === "family" || c === "modern"))
+    .filter((p) => (p.image?.cast ?? []).some((c) => c === "family" || c === "modern"))
     .sort((a, b) => a.number - b.number);
 }
 
 /** Numbers of the personalized pages whose cast includes "modern" (the family today, at the end of the book). */
 export function modernPageNumbers(book) {
-  return personalizedPages(book).filter(p => (p.image?.cast ?? []).includes("modern")).map(p => p.number);
+  return personalizedPages(book)
+    .filter((p) => (p.image?.cast ?? []).includes("modern"))
+    .map((p) => p.number);
 }
 
 /** Roles that appear only on the modern pages (with the whole family), never in the historical scenes. */
@@ -170,7 +192,7 @@ export function isGrandparent(person) {
  */
 function modernOnly(people, modernPages) {
   if (!Array.isArray(modernPages) || !modernPages.length) return [];
-  if (!people.some(p => !isGrandparent(p))) return [];
+  if (!people.some((p) => !isGrandparent(p))) return [];
   return people.filter(isGrandparent);
 }
 
@@ -187,12 +209,12 @@ export const MAX_MEMBERS = 8;
  * family together, grandparents included). Never above MAX_MEMBERS. Without people, the children count is 0.
  */
 export function pageBudgets(book, people = []) {
-  const kids = people.filter(p => isChildAge(p.ageGroup)).length;
-  const hasAdult = people.some(p => !isChildAge(p.ageGroup));
+  const kids = people.filter((p) => isChildAge(p.ageGroup)).length;
+  const hasAdult = people.some((p) => !isChildAge(p.ageGroup));
   const out = {};
   for (const p of personalizedPages(book)) {
     const cast = p.image?.cast ?? [];
-    const heroes = cast.filter(c => HERO_CAST_IDS.includes(c)).length;
+    const heroes = cast.filter((c) => HERO_CAST_IDS.includes(c)).length;
     let b = Math.max(1, 4 - heroes, kids);
     if (hasAdult && (heroes === 0 || cast.includes("modern"))) b = Math.max(b, kids + 1);
     if (heroes === 0 && cast.includes("modern")) b = Math.max(b, people.length);
@@ -201,15 +223,19 @@ export function pageBudgets(book, people = []) {
   return out;
 }
 
-const pad2 = n => String(n).padStart(2, "0");
+const pad2 = (n) => String(n).padStart(2, "0");
 
 /** family.orderId, else <first adult's ASCII name>-YYYY-MM-DD, else family-YYYY-MM-DD. */
 export function defaultOrderId(family, date) {
   if (family?.orderId) return family.orderId;
   const d = date instanceof Date ? date : new Date(date);
   const day = `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())}`;
-  const adult = (family?.people ?? []).find(p => !isChildAge(p.ageGroup));
-  const slug = String(adult?.name ?? "").normalize("NFKD").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 29);
+  const adult = (family?.people ?? []).find((p) => !isChildAge(p.ageGroup));
+  const slug = String(adult?.name ?? "")
+    .normalize("NFKD")
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "")
+    .slice(0, 29);
   return slug ? `${slug}-${day}` : `family-${day}`;
 }
 
@@ -226,15 +252,16 @@ function defaultBudget(kids) {
 export function checkPlan(people, pageNumbers, plan, budgets = {}, modernPages) {
   const problems = [];
   const grand = modernOnly(people, modernPages);
-  const grandIds = new Set(grand.map(p => p.id));
+  const grandIds = new Set(grand.map((p) => p.id));
   const modern = new Set((modernPages ?? []).map(Number));
-  const ids = new Set(people.map(p => p.id));
+  const ids = new Set(people.map((p) => p.id));
   const pages = new Set(pageNumbers.map(Number));
-  const count = Object.fromEntries(people.map(p => [p.id, 0]));
-  const kids = people.filter(p => isChildAge(p.ageGroup));
-  const adults = people.filter(p => !isChildAge(p.ageGroup));
+  const count = Object.fromEntries(people.map((p) => [p.id, 0]));
+  const kids = people.filter((p) => isChildAge(p.ageGroup));
+  const adults = people.filter((p) => !isChildAge(p.ageGroup));
   const dflt = defaultBudget(kids.length);
-  for (const key of Object.keys(plan ?? {})) if (!pages.has(Number(key))) problems.push(`page ${key}: not a personalized page`);
+  for (const key of Object.keys(plan ?? {}))
+    if (!pages.has(Number(key))) problems.push(`page ${key}: not a personalized page`);
   for (const n of pageNumbers) {
     const members = plan?.[n];
     const max = budgets[n] ?? dflt;
@@ -246,29 +273,45 @@ export function checkPlan(people, pageNumbers, plan, budgets = {}, modernPages) 
     for (const id of members) {
       if (!ids.has(id)) problems.push(`page ${n}: "${id}" is not a known person`);
       else if (seen.has(id)) problems.push(`page ${n}: "${id}" is listed twice`);
-      else { seen.add(id); count[id]++; }
+      else {
+        seen.add(id);
+        count[id]++;
+      }
     }
     for (const k of kids) if (!seen.has(k.id)) problems.push(`page ${n}: ${k.name ?? k.id} must be on every page`);
     if (!modern.has(Number(n))) {
-      for (const g of grand) if (seen.has(g.id)) problems.push(`page ${n}: ${g.name ?? g.id} is a grandparent and appears only on the modern pages (${[...modern].join(", ")}), not on a historical page`);
+      for (const g of grand)
+        if (seen.has(g.id))
+          problems.push(
+            `page ${n}: ${g.name ?? g.id} is a grandparent and appears only on the modern pages (${[...modern].join(", ")}), not on a historical page`,
+          );
     }
   }
   // Each parent (an adult who is not kept to the modern pages) needs 2 pages when the places allow it, else 1, else none.
-  const parents = adults.filter(p => !grandIds.has(p.id));
+  const parents = adults.filter((p) => !grandIds.has(p.id));
   const P = pageNumbers.length;
   const slots = pageNumbers.reduce((s, n) => {
     const taken = kids.length + (modern.has(Number(n)) ? grand.length : 0);
     return s + Math.min(Math.max(0, (budgets[n] ?? dflt) - taken), parents.length);
   }, 0);
   const need = slots >= Math.min(2, P) * parents.length ? Math.min(2, P) : slots >= parents.length ? 1 : 0;
-  for (const p of parents) if (count[p.id] < need) problems.push(`${p.name ?? p.id}: appears on ${count[p.id]} page(s), needs at least ${need}`);
+  for (const p of parents)
+    if (count[p.id] < need)
+      problems.push(`${p.name ?? p.id}: appears on ${count[p.id]} page(s), needs at least ${need}`);
   // Each grandparent kept to the modern pages appears on at least one of them.
-  if (pageNumbers.some(n => modern.has(Number(n)))) {
-    for (const g of grand) if (count[g.id] < 1) problems.push(`${g.name ?? g.id}: appears on 0 page(s), needs at least 1 of the modern pages (${[...modern].join(", ")})`);
+  if (pageNumbers.some((n) => modern.has(Number(n)))) {
+    for (const g of grand)
+      if (count[g.id] < 1)
+        problems.push(
+          `${g.name ?? g.id}: appears on 0 page(s), needs at least 1 of the modern pages (${[...modern].join(", ")})`,
+        );
   }
   if (kids.length && adults.length) {
-    const avg = list => list.reduce((s, p) => s + count[p.id], 0) / list.length;
-    if (avg(kids) < avg(adults)) problems.push(`children must appear at least as often as adults on average (children ${avg(kids).toFixed(2)}, adults ${avg(adults).toFixed(2)})`);
+    const avg = (list) => list.reduce((s, p) => s + count[p.id], 0) / list.length;
+    if (avg(kids) < avg(adults))
+      problems.push(
+        `children must appear at least as often as adults on average (children ${avg(kids).toFixed(2)}, adults ${avg(adults).toFixed(2)})`,
+      );
   }
   return problems;
 }
@@ -282,13 +325,16 @@ export function checkPlan(people, pageNumbers, plan, budgets = {}, modernPages) 
 export function fallbackPlan(people, pageNumbers, budgets = {}, modernPages) {
   const n = people.length;
   const P = pageNumbers.length;
-  const kids = people.filter(p => isChildAge(p.ageGroup)).map(p => p.id);
-  const grand = modernOnly(people, modernPages).map(p => p.id);
+  const kids = people.filter((p) => isChildAge(p.ageGroup)).map((p) => p.id);
+  const grand = modernOnly(people, modernPages).map((p) => p.id);
   const modern = new Set((modernPages ?? []).map(Number));
-  const adults = people.filter(p => !isChildAge(p.ageGroup) && !grand.includes(p.id)).map(p => p.id);
+  const adults = people.filter((p) => !isChildAge(p.ageGroup) && !grand.includes(p.id)).map((p) => p.id);
   const dflt = defaultBudget(kids.length);
-  const small = pageNumbers.find(num => (budgets[num] ?? dflt) < kids.length);
-  const fail = () => new Error(`too many people: ${n} people cannot fit on ${P} page(s) (${kids.length} children must be on every page${small === undefined ? "" : `, page ${small} has room for ${budgets[small] ?? dflt}`}; at most ${MAX_MEMBERS} people)`);
+  const small = pageNumbers.find((num) => (budgets[num] ?? dflt) < kids.length);
+  const fail = () =>
+    new Error(
+      `too many people: ${n} people cannot fit on ${P} page(s) (${kids.length} children must be on every page${small === undefined ? "" : `, page ${small} has room for ${budgets[small] ?? dflt}`}; at most ${MAX_MEMBERS} people)`,
+    );
   if (n < 1 || n > MAX_MEMBERS || small !== undefined) throw fail();
   const plan = {};
   let at = 0;
@@ -331,7 +377,7 @@ export function mouseHint(value) {
  */
 export function buildOrderBook(foundation, personalization, replaced = {}) {
   const book = structuredClone(foundation);
-  const allowed = new Set(personalizedPages(book).map(p => p.number));
+  const allowed = new Set(personalizedPages(book).map((p) => p.number));
   for (const key of Object.keys(replaced)) {
     if (!allowed.has(Number(key))) throw new Error(`page ${key} is not a personalized page`);
   }
@@ -353,9 +399,16 @@ export function makePersonalization({ orderId, foundation, family, plan, modes =
   const out = { orderId, foundationVersion: foundation.version, createdAt };
   if (family.titleLine) out.titleLine = family.titleLine;
   if (family.dedication) out.dedication = family.dedication;
-  out.people = family.people.map(p => ({
-    id: p.id, name: p.name, role: p.role, ageGroup: p.ageGroup, mode: modes[p.id] ?? p.mode ?? "described",
+  out.people = family.people.map((p) => ({
+    id: p.id,
+    name: p.name,
+    role: p.role,
+    ageGroup: p.ageGroup,
+    mode: modes[p.id] ?? p.mode ?? "described",
   }));
-  out.pages = Object.keys(plan).map(Number).sort((a, b) => a - b).map(number => ({ number, members: [...plan[number]] }));
+  out.pages = Object.keys(plan)
+    .map(Number)
+    .sort((a, b) => a - b)
+    .map((number) => ({ number, members: [...plan[number]] }));
   return out;
 }

@@ -8,18 +8,41 @@
 // description changed), exactly like the real pipeline.
 
 import { createHash } from "node:crypto";
-import { appendFileSync, closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, readSync, statSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { clearProgress, writeProgress } from "../family/progress-file.mjs";
 import {
-  buildOrderBook, fallbackPlan, makePersonalization, modernPageNumbers, orderFileUrl, orderPaths, pageBudgets, personalizedPages, readFamilyFolder,
+  appendFileSync,
+  closeSync,
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  readSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { dirname, join } from "node:path";
+import {
+  buildOrderBook,
+  fallbackPlan,
+  makePersonalization,
+  modernPageNumbers,
+  orderFileUrl,
+  orderPaths,
+  pageBudgets,
+  personalizedPages,
+  readFamilyFolder,
 } from "../family/order.mjs";
+import { clearProgress, writeProgress } from "../family/progress-file.mjs";
 
-const sha256 = text => createHash("sha256").update(text).digest("hex");
-const sleep = ms => new Promise(r => setTimeout(r, ms));
+const sha256 = (text) => createHash("sha256").update(text).digest("hex");
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function readOr(file, fallback) {
-  try { return JSON.parse(readFileSync(file, "utf8")); } catch { return fallback; }
+  try {
+    return JSON.parse(readFileSync(file, "utf8"));
+  } catch {
+    return fallback;
+  }
 }
 
 function writeJson(file, value) {
@@ -27,8 +50,8 @@ function writeJson(file, value) {
   writeFileSync(file, JSON.stringify(value, null, 2) + "\n");
 }
 
-const pageLabel = n => (n === 0 ? "the cover" : `Page ${n}`);
-const pad2 = n => String(n).padStart(2, "0");
+const pageLabel = (n) => (n === 0 ? "the cover" : `Page ${n}`);
+const pad2 = (n) => String(n).padStart(2, "0");
 
 /** A one-page PDF with correct cross-reference offsets. */
 export function tinyPdf(text) {
@@ -55,8 +78,8 @@ export function tinyPdf(text) {
 
 /** createFakeRunner({ repoRoot, delayMs }): { start, estimate, isRunning, logTail, whenIdle }. */
 export function createFakeRunner({ repoRoot, delayMs = 50 }) {
-  const running = new Map();   // order id -> promise of the run in progress
-  const logFile = id => join(orderPaths(repoRoot, id).workDir, "ux-run.log");
+  const running = new Map(); // order id -> promise of the run in progress
+  const logFile = (id) => join(orderPaths(repoRoot, id).workDir, "ux-run.log");
 
   function log(id, line) {
     mkdirSync(orderPaths(repoRoot, id).workDir, { recursive: true });
@@ -74,8 +97,16 @@ export function createFakeRunner({ repoRoot, delayMs = 50 }) {
     const len = Math.min(size, 64 * 1024);
     const buf = Buffer.alloc(len);
     const fd = openSync(file, "r");
-    try { readSync(fd, buf, 0, len, size - len); } finally { closeSync(fd); }
-    return buf.toString("utf8").split(/\r?\n/).filter(l => l.trim() !== "").slice(-n);
+    try {
+      readSync(fd, buf, 0, len, size - len);
+    } finally {
+      closeSync(fd);
+    }
+    return buf
+      .toString("utf8")
+      .split(/\r?\n/)
+      .filter((l) => l.trim() !== "")
+      .slice(-n);
   }
 
   async function estimate(id, { capUsd } = {}) {
@@ -87,9 +118,15 @@ export function createFakeRunner({ repoRoot, delayMs = 50 }) {
 
   async function start(id, { until, redo } = {}) {
     if (running.has(id)) throw Object.assign(new Error("a run is already in progress"), { code: "RUNNING" });
-    const run = runFake(id, { until, redo }).catch(e => {
-      try { log(id, `Stopped: ${e?.message ?? e}`); } catch { /* ignore */ }
-    }).finally(() => running.delete(id));
+    const run = runFake(id, { until, redo })
+      .catch((e) => {
+        try {
+          log(id, `Stopped: ${e?.message ?? e}`);
+        } catch {
+          /* ignore */
+        }
+      })
+      .finally(() => running.delete(id));
     running.set(id, run);
   }
 
@@ -109,7 +146,11 @@ export function createFakeRunner({ repoRoot, delayMs = 50 }) {
       draws[key] = (draws[key] ?? 0) + 1;
       writeJson(drawsFile, draws);
       const hex = sha256(`${id}:${key}:${draws[key]}`);
-      const background = { r: parseInt(hex.slice(0, 2), 16), g: parseInt(hex.slice(2, 4), 16), b: parseInt(hex.slice(4, 6), 16) };
+      const background = {
+        r: parseInt(hex.slice(0, 2), 16),
+        g: parseInt(hex.slice(2, 4), 16),
+        b: parseInt(hex.slice(4, 6), 16),
+      };
       const base = sharp({ create: { width: w, height: h, channels: 3, background } });
       mkdirSync(dirname(file), { recursive: true });
       writeFileSync(file, await (format === "png" ? base.png() : base.jpeg()).toBuffer());
@@ -125,8 +166,12 @@ export function createFakeRunner({ repoRoot, delayMs = 50 }) {
 
     const old = readOr(paths.stateFile, {});
     const state = {
-      version: 1, orderId: id, createdAt: old.createdAt ?? new Date().toISOString(), steps: { ...(old.steps ?? {}) },
-      status: "running", ...(old.redo ? { redo: old.redo } : {}),
+      version: 1,
+      orderId: id,
+      createdAt: old.createdAt ?? new Date().toISOString(),
+      steps: { ...(old.steps ?? {}) },
+      status: "running",
+      ...(old.redo ? { redo: old.redo } : {}),
     };
     const save = () => writeJson(paths.stateFile, { ...state, updatedAt: new Date().toISOString() });
     const step = async (name, work) => {
@@ -141,11 +186,29 @@ export function createFakeRunner({ repoRoot, delayMs = 50 }) {
     // The same progress.json the real pipeline writes (before each item), so the local wizard shows run.current.
     let progressFailed = false;
     const note = (stepName, index, total, label) => {
-      try { writeProgress(paths.workDir, { step: stepName, index, total, label, itemStartedAt: new Date().toISOString(), avgItemMs: null }); } catch (e) {
-        if (!progressFailed) { progressFailed = true; log(id, `The run's progress cannot be shown: ${e?.message ?? e}`); }
+      try {
+        writeProgress(paths.workDir, {
+          step: stepName,
+          index,
+          total,
+          label,
+          itemStartedAt: new Date().toISOString(),
+          avgItemMs: null,
+        });
+      } catch (e) {
+        if (!progressFailed) {
+          progressFailed = true;
+          log(id, `The run's progress cannot be shown: ${e?.message ?? e}`);
+        }
       }
     };
-    const unnote = () => { try { clearProgress(paths.workDir); } catch { /* ignore */ } };
+    const unnote = () => {
+      try {
+        clearProgress(paths.workDir);
+      } catch {
+        /* ignore */
+      }
+    };
     unnote();
 
     try {
@@ -160,7 +223,8 @@ export function createFakeRunner({ repoRoot, delayMs = 50 }) {
       const redoPages = Array.isArray(redo?.pages) ? [...redo.pages].sort((a, b) => a - b) : [];
       const key = redoPages.length ? `pages=${redoPages.join("+")}` : "";
       if (key && state.redo?.key !== key) {
-        for (const n of redoPages) pagesJson.pages[String(n)] = { refusedShas: pagesJson.pages[String(n)]?.refusedShas ?? [] };
+        for (const n of redoPages)
+          pagesJson.pages[String(n)] = { refusedShas: pagesJson.pages[String(n)]?.refusedShas ?? [] };
         writeJson(pagesFile, pagesJson);
         state.redo = { key };
         save();
@@ -173,8 +237,15 @@ export function createFakeRunner({ repoRoot, delayMs = 50 }) {
         let i = 0;
         for (const p of family.people) {
           note("photos", ++i, family.people.length, p.name || p.id);
-          next[p.id] = (photos[p.id] ?? []).map(file => (saved[p.id] ?? []).find(e => e.file === file)
-            ?? { file, usable: true, problems: [], ageGroupGuess: "adult" });
+          next[p.id] = (photos[p.id] ?? []).map(
+            (file) =>
+              (saved[p.id] ?? []).find((e) => e.file === file) ?? {
+                file,
+                usable: true,
+                problems: [],
+                ageGroupGuess: "adult",
+              },
+          );
         }
         writeJson(checksFile, next);
         charge(0.01);
@@ -183,10 +254,13 @@ export function createFakeRunner({ repoRoot, delayMs = 50 }) {
 
       await step("descriptions", async () => {
         const saved = readOr(paths.descriptionsFile, {});
-        const todo = family.people.filter(p => !saved[p.id]?.description);
+        const todo = family.people.filter((p) => !saved[p.id]?.description);
         for (const p of todo) {
           note("descriptions", todo.indexOf(p) + 1, todo.length, p.name || p.id);
-          saved[p.id] = { description: `${p.name} is a made-up person for a demo: friendly face, dark hair, a warm smile and simple clothes.`, edited: false };
+          saved[p.id] = {
+            description: `${p.name} is a made-up person for a demo: friendly face, dark hair, a warm smile and simple clothes.`,
+            edited: false,
+          };
         }
         writeJson(paths.descriptionsFile, saved);
         charge(0.01);
@@ -198,60 +272,97 @@ export function createFakeRunner({ repoRoot, delayMs = 50 }) {
       await step("sheets", async () => {
         const descriptions = readOr(paths.descriptionsFile, {});
         const checks = readOr(checksFile, {});
-        const sheetTodo = family.people.filter(p => !(existsSync(join(paths.sheetsDir, `${p.id}.png`))
-          && readOr(join(paths.sheetsDir, `${p.id}.json`), {}).descriptionSha === sha256(descriptions[p.id]?.description ?? "")));
+        const sheetTodo = family.people.filter(
+          (p) =>
+            !(
+              existsSync(join(paths.sheetsDir, `${p.id}.png`)) &&
+              readOr(join(paths.sheetsDir, `${p.id}.json`), {}).descriptionSha ===
+                sha256(descriptions[p.id]?.description ?? "")
+            ),
+        );
         for (const p of family.people) {
           const file = join(paths.sheetsDir, `${p.id}.png`);
           const metaFile = join(paths.sheetsDir, `${p.id}.json`);
           const meta = readOr(metaFile, {});
           const descriptionSha = sha256(descriptions[p.id]?.description ?? "");
-          const mode = p.mode !== "described" && (checks[p.id] ?? []).some(e => e.usable) ? "reference" : "described";
+          const mode = p.mode !== "described" && (checks[p.id] ?? []).some((e) => e.usable) ? "reference" : "described";
           modes[p.id] = mode;
           if (existsSync(file) && meta.descriptionSha === descriptionSha) continue;
           note("sheets", sheetTodo.indexOf(p) + 1, sheetTodo.length, p.name || p.id);
           await sleep(delayMs);
           await picture(file, `sheets/${p.id}`, 48, 64, "png");
-          writeJson(metaFile, { version: 1, descriptionSha, mode, requestedMode: mode, sheetSha: sha256(readFileSync(file)) });
+          writeJson(metaFile, {
+            version: 1,
+            descriptionSha,
+            mode,
+            requestedMode: mode,
+            sheetSha: sha256(readFileSync(file)),
+          });
           log(id, `Drew the character sheet of ${p.id}.`);
         }
         unnote();
       });
       if (until === "sheets") return stop("sheets");
 
-      const pageNumbers = personalizedPages(foundation).map(p => p.number);
+      const pageNumbers = personalizedPages(foundation).map((p) => p.number);
       let plan;
-      try { plan = fallbackPlan(family.people, pageNumbers, pageBudgets(foundation, family.people), modernPageNumbers(foundation)); } catch {
-        plan = Object.fromEntries(pageNumbers.map(n => [n, [family.people[0].id]]));
+      try {
+        plan = fallbackPlan(
+          family.people,
+          pageNumbers,
+          pageBudgets(foundation, family.people),
+          modernPageNumbers(foundation),
+        );
+      } catch {
+        plan = Object.fromEntries(pageNumbers.map((n) => [n, [family.people[0].id]]));
       }
-      await step("plan", async () => { writeJson(join(paths.workDir, "plan.json"), { version: 1, pages: plan }); });
+      await step("plan", async () => {
+        writeJson(join(paths.workDir, "plan.json"), { version: 1, pages: plan });
+      });
       await step("scenes", async () => {
         pageNumbers.forEach((n, i) => note("scenes", i + 1, pageNumbers.length, pageLabel(n)));
         unnote();
         writeJson(join(paths.workDir, "scenes.json"), {
           version: 1,
-          pages: Object.fromEntries(pageNumbers.map(n => [n, { prompt: `A fake scene for page ${n}.`, alt: `A made-up picture for page ${n}.`, members: plan[n] }])),
+          pages: Object.fromEntries(
+            pageNumbers.map((n) => [
+              n,
+              { prompt: `A fake scene for page ${n}.`, alt: `A made-up picture for page ${n}.`, members: plan[n] },
+            ]),
+          ),
         });
       });
 
-      const isFresh = n => {
+      const isFresh = (n) => {
         const rec = pagesJson.pages[String(n)];
-        const sheetDraws = Object.fromEntries(plan[n].map(pid => [pid, draws[`sheets/${pid}`] ?? 0]));
-        return Boolean(rec?.file && existsSync(join(paths.masterImagesDir, `page-${pad2(n)}.jpg`)) && JSON.stringify(rec.sheetDraws) === JSON.stringify(sheetDraws));
+        const sheetDraws = Object.fromEntries(plan[n].map((pid) => [pid, draws[`sheets/${pid}`] ?? 0]));
+        return Boolean(
+          rec?.file &&
+            existsSync(join(paths.masterImagesDir, `page-${pad2(n)}.jpg`)) &&
+            JSON.stringify(rec.sheetDraws) === JSON.stringify(sheetDraws),
+        );
       };
       const coloringFile = join(paths.workDir, "coloring.json");
       const coloringJson = readOr(coloringFile, { version: 1, pages: {} });
       await step("pages", async () => {
-        const pagesTodo = pageNumbers.filter(n => !isFresh(n));
+        const pagesTodo = pageNumbers.filter((n) => !isFresh(n));
         for (const n of pageNumbers) {
           const rec = pagesJson.pages[String(n)];
-          const sheetDraws = Object.fromEntries(plan[n].map(pid => [pid, draws[`sheets/${pid}`] ?? 0]));
+          const sheetDraws = Object.fromEntries(plan[n].map((pid) => [pid, draws[`sheets/${pid}`] ?? 0]));
           const file = `page-${pad2(n)}.jpg`;
           if (isFresh(n)) continue;
           note("pages", pagesTodo.indexOf(n) + 1, pagesTodo.length, pageLabel(n));
           await sleep(delayMs);
           await picture(join(paths.masterImagesDir, file), `images/${n}`, 96, 64, "jpeg");
           pagesJson.pages[String(n)] = {
-            file, format: "jpeg", attempts: 1, pass: true, needsHuman: false, problems: [], sheetDraws, refusedShas: rec?.refusedShas ?? [],
+            file,
+            format: "jpeg",
+            attempts: 1,
+            pass: true,
+            needsHuman: false,
+            problems: [],
+            sheetDraws,
+            refusedShas: rec?.refusedShas ?? [],
           };
           writeJson(pagesFile, pagesJson);
           const cfile = `coloring-${pad2(n)}.jpg`;
@@ -270,8 +381,13 @@ export function createFakeRunner({ repoRoot, delayMs = 50 }) {
         for (const n of pageNumbers) {
           mkdirSync(paths.imagesDir, { recursive: true });
           mkdirSync(paths.coloringDir, { recursive: true });
-          copyFileSync(join(paths.masterImagesDir, `page-${pad2(n)}.jpg`), join(paths.imagesDir, `page-${pad2(n)}.jpg`));
-          const png = await sharp(join(paths.masterColoringDir, `coloring-${pad2(n)}.jpg`)).png().toBuffer();
+          copyFileSync(
+            join(paths.masterImagesDir, `page-${pad2(n)}.jpg`),
+            join(paths.imagesDir, `page-${pad2(n)}.jpg`),
+          );
+          const png = await sharp(join(paths.masterColoringDir, `coloring-${pad2(n)}.jpg`))
+            .png()
+            .toBuffer();
           writeFileSync(join(paths.coloringDir, `coloring-${pad2(n)}.png`), png);
         }
       });
@@ -280,11 +396,22 @@ export function createFakeRunner({ repoRoot, delayMs = 50 }) {
         const replaced = {};
         for (const n of pageNumbers) {
           replaced[n] = {
-            image: { file: orderFileUrl(id, "image", `page-${pad2(n)}.jpg`), alt: `A made-up picture for page ${n}.`, prompt: `A fake scene for page ${n}.` },
+            image: {
+              file: orderFileUrl(id, "image", `page-${pad2(n)}.jpg`),
+              alt: `A made-up picture for page ${n}.`,
+              prompt: `A fake scene for page ${n}.`,
+            },
             coloring: { file: orderFileUrl(id, "coloring", `coloring-${pad2(n)}.png`) },
           };
         }
-        const personalization = makePersonalization({ orderId: id, foundation, family, plan, modes, createdAt: state.createdAt });
+        const personalization = makePersonalization({
+          orderId: id,
+          foundation,
+          family,
+          plan,
+          modes,
+          createdAt: state.createdAt,
+        });
         writeJson(paths.bookFile, buildOrderBook(foundation, personalization, replaced));
       });
 
@@ -297,7 +424,11 @@ export function createFakeRunner({ repoRoot, delayMs = 50 }) {
       log(id, "Done. The book is ready (fake run, no cost).");
     } catch (e) {
       state.status = "failed";
-      try { save(); } catch { /* ignore */ }
+      try {
+        save();
+      } catch {
+        /* ignore */
+      }
       log(id, `Stopped: ${e?.message ?? e}`);
     } finally {
       unnote();

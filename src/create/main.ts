@@ -1,16 +1,31 @@
 import "./create.css";
-import { createApiClient, ApiRequestError } from "./api";
-import { WIZARD_STEPS, type OrderView, type WizardStep } from "./api-types";
-import {
-  STEP_NAMES, bootStep, canOpen, historyTarget, isStep, laterStep, onChange, onPop, pausedWhileRunning, pushStep, replaceStep, runStep,
-  stepFromHash, stepIndex, supportFromHash, supportHash, type SupportRoute,
-} from "./router";
-import { clearOrderId, loadFurthest, loadOrderId, saveFurthest, saveOrderId } from "./store";
-import { HOSTED, wizardText } from "./hosted";
-import { button, errorBox, h, setHelpOrder, signInPanel, type StepContext, type StepModule } from "./ui";
-import { renderSupport, setBadge, unreadCount } from "./support";
-import { waitForRun } from "./run-wait";
 import { loadAccount, signOut } from "./account";
+import { ApiRequestError, createApiClient } from "./api";
+import { type OrderView, WIZARD_STEPS, type WizardStep } from "./api-types";
+import { HOSTED, wizardText } from "./hosted";
+import {
+  bootStep,
+  canOpen,
+  historyTarget,
+  isStep,
+  laterStep,
+  onChange,
+  onPop,
+  pausedWhileRunning,
+  pushStep,
+  replaceStep,
+  runStep,
+  STEP_NAMES,
+  type SupportRoute,
+  stepFromHash,
+  stepIndex,
+  supportFromHash,
+  supportHash,
+} from "./router";
+import { waitForRun } from "./run-wait";
+import { clearOrderId, loadFurthest, loadOrderId, saveFurthest, saveOrderId } from "./store";
+import { renderSupport, setBadge, unreadCount } from "./support";
+import { button, errorBox, h, type StepContext, type StepModule, setHelpOrder, signInPanel } from "./ui";
 
 const loaders: Record<WizardStep, () => Promise<{ step: StepModule }>> = {
   start: () => import("./steps/start"),
@@ -60,17 +75,25 @@ const body = h("div", { class: "wiz-body" });
 const account = h("div", { class: "wiz-account" });
 account.hidden = true;
 // A keyboard user can jump over the ten step buttons to the page's own content (a button, not "#…": the hash is the router's).
-const skip = button("Skip to this step", () => {
-  body.querySelector<HTMLElement>("h1")?.focus();
-}, { nav: true });
+const skip = button(
+  "Skip to this step",
+  () => {
+    body.querySelector<HTMLElement>("h1")?.focus();
+  },
+  { nav: true },
+);
 skip.classList.add("wiz-skip");
 app.append(skip, account, header, body, live);
 void loadAccount().then((email) => {
   if (!email) return;
-  const out = button("Sign out", () => {
-    out.disabled = true;
-    void signOut().then(() => location.assign("/signed-out.html"));
-  }, { nav: true });
+  const out = button(
+    "Sign out",
+    () => {
+      out.disabled = true;
+      void signOut().then(() => location.assign("/signed-out.html"));
+    },
+    { nav: true },
+  );
   out.className = "signout-link";
   account.replaceChildren(h("span", {}, `Signed in as ${email}`), out);
   account.hidden = false;
@@ -78,7 +101,9 @@ void loadAccount().then((email) => {
 
 function announce(msg: string): void {
   live.textContent = "";
-  window.setTimeout(() => { live.textContent = msg; }, 20);
+  window.setTimeout(() => {
+    live.textContent = msg;
+  }, 20);
 }
 
 let flashMessage: string | null = null;
@@ -131,12 +156,22 @@ function drawHeader(step: WizardStep, title: string): void {
     const label = `Step ${i + 1}, ${name}`;
     if (s === step) return h("li", {}, h("span", { class: "step-cur", "aria-current": "step" }, name));
     if (order && canOpen(s, step, furthest)) {
-      return h("li", {}, button(name, () => void go(s), { ariaLabel: label, nav: true }));
+      return h(
+        "li",
+        {},
+        button(name, () => void go(s), { ariaLabel: label, nav: true }),
+      );
     }
     // A plain span cannot carry an aria-label, so the number and the state are visually hidden text.
-    return h("li", {}, h("span", { class: "step-later" }, [
-      h("span", { class: "sr-only" }, `Step ${i + 1}, `), name, h("span", { class: "sr-only" }, ", not available yet"),
-    ]));
+    return h(
+      "li",
+      {},
+      h("span", { class: "step-later" }, [
+        h("span", { class: "sr-only" }, `Step ${i + 1}, `),
+        name,
+        h("span", { class: "sr-only" }, ", not available yet"),
+      ]),
+    );
   });
   // The same look as the per-step bar (.pbar-track / .pbar-fill); the visible label names it, and the value text
   // says where the person is. The width is set through the CSSOM: the hosted CSP blocks a style attribute.
@@ -147,10 +182,19 @@ function drawHeader(step: WizardStep, title: string): void {
       h("p", { class: "step-label", id: "step-label" }, `Step ${n} of ${total} — ${title}`),
       helpLink,
     ]),
-    h("div", {
-      class: "pbar-track step-bar", role: "progressbar", "aria-labelledby": "step-label",
-      "aria-valuemin": 1, "aria-valuemax": total, "aria-valuenow": n, "aria-valuetext": `Step ${n} of ${total}: ${STEP_NAMES[step]}`,
-    }, [fill]),
+    h(
+      "div",
+      {
+        class: "pbar-track step-bar",
+        role: "progressbar",
+        "aria-labelledby": "step-label",
+        "aria-valuemin": 1,
+        "aria-valuemax": total,
+        "aria-valuenow": n,
+        "aria-valuetext": `Step ${n} of ${total}: ${STEP_NAMES[step]}`,
+      },
+      [fill],
+    ),
     h("nav", { "aria-label": "Steps" }, h("ol", { class: "steps" }, items)),
   );
 }
@@ -158,8 +202,11 @@ function drawHeader(step: WizardStep, title: string): void {
 /** Disables every control in `root` that is not navigation (data-nav), now and as the step draws more. */
 function lockControls(root: HTMLElement, signal: AbortSignal): void {
   const lock = (el: ParentNode) => {
-    el.querySelectorAll<HTMLButtonElement | HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>("button, input, select, textarea")
-      .forEach((c) => { if (!c.closest("[data-nav]")) c.disabled = true; });
+    el.querySelectorAll<HTMLButtonElement | HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(
+      "button, input, select, textarea",
+    ).forEach((c) => {
+      if (!c.closest("[data-nav]")) c.disabled = true;
+    });
     el.querySelectorAll("label.btn").forEach((l) => l.classList.add("disabled"));
   };
   lock(root);
@@ -172,10 +219,12 @@ function lockControls(root: HTMLElement, signal: AbortSignal): void {
 function pauseStep(node: HTMLElement, step: WizardStep, token: number): void {
   if (!order) return;
   const home = runStep(order.run.until);
-  node.prepend(h("div", { class: "notice paused", role: "status" }, [
-    h("p", {}, PAUSED_NOTE),
-    button("See how it is going", () => void go(home), { nav: true }),
-  ]));
+  node.prepend(
+    h("div", { class: "notice paused", role: "status" }, [
+      h("p", {}, PAUSED_NOTE),
+      button("See how it is going", () => void go(home), { nav: true }),
+    ]),
+  );
   const signal = controller.signal;
   lockControls(node, signal);
   void waitForRun(ctx, { intervalMs: 2000 }).then((o) => {
@@ -186,20 +235,28 @@ function pauseStep(node: HTMLElement, step: WizardStep, token: number): void {
 
 const ctx: StepContext = {
   api,
-  get order() { return order; },
+  get order() {
+    return order;
+  },
   go,
   refresh,
   setOrder,
   resetOrder,
   announce,
   flash,
-  get signal() { return controller.signal; },
+  get signal() {
+    return controller.signal;
+  },
 };
 
 async function go(step: WizardStep): Promise<void> {
   if (signInShown) return;
   if (order) {
-    try { await api.putStep(order.orderId, step); } catch { /* the screen still works; the next change saves again */ }
+    try {
+      await api.putStep(order.orderId, step);
+    } catch {
+      /* the screen still works; the next change saves again */
+    }
   }
   pushStep(step);
   await show(step, false);
@@ -220,7 +277,10 @@ function onHistory(): void {
     void show(step, step !== current);
     return;
   }
-  if (step === current) { if (stepFromHash() !== current) replaceStep(current); return; }
+  if (step === current) {
+    if (stepFromHash() !== current) replaceStep(current);
+    return;
+  }
   void show(step, true);
 }
 
@@ -230,7 +290,10 @@ let supportKey: string | null = null;
 
 function openSupport(route: SupportRoute, replace = false): void {
   const hash = supportHash(route);
-  if (!replace) { location.hash = hash; return; }
+  if (!replace) {
+    location.hash = hash;
+    return;
+  }
   history.replaceState(null, "", hash);
   void showSupport(route);
 }
@@ -243,8 +306,16 @@ async function showSupport(route: SupportRoute): Promise<void> {
   controller = new AbortController();
   onSupport = true;
   supportKey = supportHash(route);
-  header.replaceChildren(h("p", { class: "wiz-top" }, [h("a", { class: "back-link", href: `#/${current}` }, "Back to my book")]));
-  const node = renderSupport(route, { api, signal: controller.signal, orderId: order?.orderId ?? null, announce, open: openSupport });
+  header.replaceChildren(
+    h("p", { class: "wiz-top" }, [h("a", { class: "back-link", href: `#/${current}` }, "Back to my book")]),
+  );
+  const node = renderSupport(route, {
+    api,
+    signal: controller.signal,
+    orderId: order?.orderId ?? null,
+    announce,
+    open: openSupport,
+  });
   body.replaceChildren(node);
   node.querySelector<HTMLElement>("h1")?.focus();
   window.scrollTo(0, 0);
@@ -255,7 +326,10 @@ async function show(requested: WizardStep, save = true): Promise<void> {
   onSupport = false;
   supportKey = null;
   let step = requested;
-  if (!order && step !== "start") { step = "start"; replaceStep(step); }
+  if (!order && step !== "start") {
+    step = "start";
+    replaceStep(step);
+  }
   if (signInShown) return;
   const token = ++renderToken;
   controller.abort();
@@ -263,7 +337,11 @@ async function show(requested: WizardStep, save = true): Promise<void> {
   current = step;
   try {
     if (order) {
-      try { setOrder(await api.getOrder(order.orderId)); } catch { /* show what we have */ }
+      try {
+        setOrder(await api.getOrder(order.orderId));
+      } catch {
+        /* show what we have */
+      }
       if (token !== renderToken) return;
       reach(step);
     }
@@ -272,7 +350,11 @@ async function show(requested: WizardStep, save = true): Promise<void> {
     drawHeader(step, mod.title);
     void refreshBadge(controller.signal);
     if (order && save) {
-      try { await api.putStep(order.orderId, step); } catch { /* the screen still works; the next change saves again */ }
+      try {
+        await api.putStep(order.orderId, step);
+      } catch {
+        /* the screen still works; the next change saves again */
+      }
     }
     const paused = pausedWhileRunning(step, order?.run);
     const node = await mod.render(ctx);
@@ -297,7 +379,7 @@ async function show(requested: WizardStep, save = true): Promise<void> {
 
 async function boot(): Promise<void> {
   const saved = loadOrderId();
-  const support = supportFromHash();   // a link to #support or #support/<id> opens that page after the step is set
+  const support = supportFromHash(); // a link to #support or #support/<id> opens that page after the step is set
   let step: WizardStep = stepFromHash() ?? "start";
   if (saved) {
     try {
@@ -315,11 +397,17 @@ async function boot(): Promise<void> {
         return;
       } else {
         const local = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
-        body.replaceChildren(h("div", { class: "error-box", role: "alert" }, [
-          h("p", {}, local
-            ? "The book maker is not reachable. Start the dev server and reload this page."
-            : "The book maker is not reachable right now. Please try again in a moment."),
-        ]));
+        body.replaceChildren(
+          h("div", { class: "error-box", role: "alert" }, [
+            h(
+              "p",
+              {},
+              local
+                ? "The book maker is not reachable. Start the dev server and reload this page."
+                : "The book maker is not reachable right now. Please try again in a moment.",
+            ),
+          ]),
+        );
         return;
       }
     }

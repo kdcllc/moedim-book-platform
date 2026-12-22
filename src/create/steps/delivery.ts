@@ -1,5 +1,5 @@
-import { HOSTED, wizardText } from "../hosted";
 import type { OrderView, ShareView } from "../api-types";
+import { HOSTED, wizardText } from "../hosted";
 import { askHelpLink, backButton, button, errorBox, field, h, type StepContext, type StepModule } from "../ui";
 
 /** The full link a person can send: the share path made absolute against this site. */
@@ -9,7 +9,7 @@ export function absoluteShareUrl(share: ShareView, origin: string = location.ori
 
 /** "Share with family": create, copy, replace and stop a read-only link; state comes from order.share. */
 function sharePanel(ctx: StepContext, o: OrderView): HTMLElement {
-  const signal = ctx.signal;   // this step's signal, captured now (ctx.signal is a getter for the current step)
+  const signal = ctx.signal; // this step's signal, captured now (ctx.signal is a getter for the current step)
   let share: ShareView | null = o.share ?? null;
   const body = h("div", {});
   const errHolder = h("div", {});
@@ -20,72 +20,110 @@ function sharePanel(ctx: StepContext, o: OrderView): HTMLElement {
   const say = (msg: string) => {
     status.textContent = msg;
     window.clearTimeout(copiedTimer);
-    if (msg) copiedTimer = window.setTimeout(() => { status.textContent = ""; }, 4000);
+    if (msg)
+      copiedTimer = window.setTimeout(() => {
+        status.textContent = "";
+      }, 4000);
   };
-  const remember = (next: ShareView | null) => { share = next; if (ctx.order) ctx.setOrder({ ...ctx.order, share: next }); };
+  const remember = (next: ShareView | null) => {
+    share = next;
+    if (ctx.order) ctx.setOrder({ ...ctx.order, share: next });
+  };
 
   async function run(btns: HTMLButtonElement[], work: () => Promise<void>): Promise<void> {
     errHolder.replaceChildren();
-    btns.forEach((b) => { b.disabled = true; });
+    btns.forEach((b) => {
+      b.disabled = true;
+    });
     try {
       await work();
     } catch (e) {
       if (signal.aborted) return;
       errHolder.replaceChildren(errorBox(e));
-      btns.forEach((b) => { b.disabled = false; });
+      btns.forEach((b) => {
+        b.disabled = false;
+      });
     }
   }
 
   function draw(): void {
     if (!share) {
-      const create = button("Create a link", () => void run([create], async () => {
-        const made = await ctx.api.createShare(o.orderId);
-        if (signal.aborted) return;
-        remember(made);
-        say("Link created.");
-        draw();
-        body.querySelector<HTMLInputElement>("input")?.focus();
-      }), { primary: true });
+      const create = button(
+        "Create a link",
+        () =>
+          void run([create], async () => {
+            const made = await ctx.api.createShare(o.orderId);
+            if (signal.aborted) return;
+            remember(made);
+            say("Link created.");
+            draw();
+            body.querySelector<HTMLInputElement>("input")?.focus();
+          }),
+        { primary: true },
+      );
       body.replaceChildren(h("div", { class: "actions" }, [create]));
       return;
     }
     const link = absoluteShareUrl(share);
-    const input = h("input", { type: "text", name: "share-link", autocomplete: "off", spellcheck: "false", readonly: true });
+    const input = h("input", {
+      type: "text",
+      name: "share-link",
+      autocomplete: "off",
+      spellcheck: "false",
+      readonly: true,
+    });
     input.value = link;
     const f = field("Link to the book", input, "Anyone with this link can read the book.");
-    const copy = button("Copy link", async () => {
-      try {
-        await navigator.clipboard.writeText(link);
-        if (!signal.aborted) say("Copied");
-      } catch {
-        if (signal.aborted) return;
-        input.focus();
-        input.select();
-        say("Select the link and copy it (Ctrl+C, or Cmd+C on a Mac).");
-      }
-    }, { primary: true });
-    const fresh = button("Make a new link", () => void run([fresh, stop, copy], async () => {
-      const made = await ctx.api.createShare(o.orderId);
-      if (signal.aborted) return;
-      remember(made);
-      say("New link made. The old link no longer works.");
-      draw();
-      body.querySelector<HTMLInputElement>("input")?.focus();   // draw() replaced the focused button
-    }));
+    const copy = button(
+      "Copy link",
+      async () => {
+        try {
+          await navigator.clipboard.writeText(link);
+          if (!signal.aborted) say("Copied");
+        } catch {
+          if (signal.aborted) return;
+          input.focus();
+          input.select();
+          say("Select the link and copy it (Ctrl+C, or Cmd+C on a Mac).");
+        }
+      },
+      { primary: true },
+    );
+    const fresh = button(
+      "Make a new link",
+      () =>
+        void run([fresh, stop, copy], async () => {
+          const made = await ctx.api.createShare(o.orderId);
+          if (signal.aborted) return;
+          remember(made);
+          say("New link made. The old link no longer works.");
+          draw();
+          body.querySelector<HTMLInputElement>("input")?.focus(); // draw() replaced the focused button
+        }),
+    );
     const stop = button("Stop sharing", () => {
       confirmBox.hidden = false;
       stop.disabled = true;
       no.focus();
     });
-    const yes = button("Yes, stop sharing", () => void run([yes, no], async () => {
-      await ctx.api.revokeShare(o.orderId);
-      if (signal.aborted) return;
-      remember(null);
-      say("Sharing stopped. The link no longer works.");
-      draw();
-      body.querySelector<HTMLButtonElement>("button")?.focus();   // draw() replaced the focused button
-    }), { primary: true });
-    const no = button("No, keep sharing", () => { confirmBox.hidden = true; stop.disabled = false; stop.focus(); });
+    const yes = button(
+      "Yes, stop sharing",
+      () =>
+        void run([yes, no], async () => {
+          await ctx.api.revokeShare(o.orderId);
+          if (signal.aborted) return;
+          remember(null);
+          say("Sharing stopped. The link no longer works.");
+          draw();
+          body.querySelector<HTMLButtonElement>("button")?.focus(); // draw() replaced the focused button
+        }),
+      { primary: true },
+    );
+    const no = button("No, keep sharing", () => {
+      confirmBox.hidden = true;
+      stop.disabled = false;
+      stop.focus();
+    });
     const confirmBox = h("div", { class: "confirm-box", role: "alertdialog", "aria-labelledby": "share-stop-title" }, [
       h("p", { id: "share-stop-title", class: "strong" }, "Stop sharing?"),
       h("p", {}, "The link will stop working for everyone who has it. You can make a new one any time."),
@@ -103,7 +141,11 @@ function sharePanel(ctx: StepContext, o: OrderView): HTMLElement {
   draw();
   return h("div", { class: "share-panel" }, [
     h("h2", {}, "Share with family"),
-    h("p", {}, "Anyone with the link can read the book, without signing in. They cannot change it or make a book of their own."),
+    h(
+      "p",
+      {},
+      "Anyone with the link can read the book, without signing in. They cannot change it or make a book of their own.",
+    ),
     body,
     status,
     errHolder,
@@ -115,11 +157,16 @@ export const step: StepModule = {
   render(ctx: StepContext) {
     const root = h("section", {}, [h("h1", { tabindex: "-1" }, "Your book is ready")]);
     const o = ctx.order;
-    if (!o) { root.append(errorBox(new Error("No order yet. Go back to the first step."))); return root; }
+    if (!o) {
+      root.append(errorBox(new Error("No order yet. Go back to the first step.")));
+      return root;
+    }
 
     const links: HTMLElement[] = [];
     if (o.readerUrl) {
-      links.push(h("a", { class: "btn primary", href: o.readerUrl, target: "_blank", rel: "noopener" }, "Read your book"));
+      links.push(
+        h("a", { class: "btn primary", href: o.readerUrl, target: "_blank", rel: "noopener" }, "Read your book"),
+      );
     }
     if (o.pdfUrl) {
       links.push(h("a", { class: "btn", href: o.pdfUrl, download: `${o.orderId}.pdf` }, "Download the print PDF"));
@@ -142,21 +189,25 @@ export const step: StepModule = {
       del.disabled = true;
       no.focus();
     });
-    const yes = button("Yes, delete everything", async () => {
-      yes.disabled = true;
-      no.disabled = true;
-      errHolder.replaceChildren();
-      try {
-        await ctx.api.deleteOrder(o.orderId);
-        ctx.resetOrder();
-        ctx.flash(wizardText(HOSTED).deleted);
-        await ctx.go("start");
-      } catch (e) {
-        errHolder.replaceChildren(errorBox(e));
-        yes.disabled = false;
-        no.disabled = false;
-      }
-    }, { primary: true });
+    const yes = button(
+      "Yes, delete everything",
+      async () => {
+        yes.disabled = true;
+        no.disabled = true;
+        errHolder.replaceChildren();
+        try {
+          await ctx.api.deleteOrder(o.orderId);
+          ctx.resetOrder();
+          ctx.flash(wizardText(HOSTED).deleted);
+          await ctx.go("start");
+        } catch (e) {
+          errHolder.replaceChildren(errorBox(e));
+          yes.disabled = false;
+          no.disabled = false;
+        }
+      },
+      { primary: true },
+    );
     const no = button("No, keep my book", () => {
       confirmBox.hidden = true;
       del.disabled = false;

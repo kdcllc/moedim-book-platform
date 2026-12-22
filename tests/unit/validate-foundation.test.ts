@@ -5,7 +5,10 @@ import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 const SCRIPT = resolve("scripts/validate-book.mjs");
-const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64");
+const PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+  "base64",
+);
 
 let root: string;
 let book: any;
@@ -21,11 +24,12 @@ beforeEach(() => {
   mkdirSync(join(root, "book"), { recursive: true });
   cpSync("public/book/book.json", join(root, "book", "book.json"));
   book = JSON.parse(readFileSync(join(root, "book", "book.json"), "utf8"));
-  for (const p of book.pages) for (const f of [p.image?.file, p.coloring?.file]) {
-    if (!f) continue;
-    mkdirSync(join(root, f, ".."), { recursive: true });
-    writeFileSync(join(root, f), PNG);
-  }
+  for (const p of book.pages)
+    for (const f of [p.image?.file, p.coloring?.file]) {
+      if (!f) continue;
+      mkdirSync(join(root, f, ".."), { recursive: true });
+      writeFileSync(join(root, f), PNG);
+    }
 });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 

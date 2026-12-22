@@ -1,0 +1,4 @@
+pre-push:
+  commands:
+    software-design:
+      run: g=".agents/skills/software-design/scripts/gate"; [ -f "$g" ] || exit 0; exec "$g" --scope full --harness git

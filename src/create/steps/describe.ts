@@ -20,32 +20,48 @@ export const step: StepModule = {
 
     async function load(): Promise<void> {
       dirty.clear();
-      if (otherRun(ctx.order)) { draw(ctx.order!); return; }
+      if (otherRun(ctx.order)) {
+        draw(ctx.order!);
+        return;
+      }
       const status = statusBlock("Checking photos and describing each person…", "describe", ctx.signal);
       const errHolder = h("div", {});
-      body.replaceChildren(status.root, errHolder, h("div", { class: "actions" }, [backButton(() => void ctx.go("photos"))]));
+      body.replaceChildren(
+        status.root,
+        errHolder,
+        h("div", { class: "actions" }, [backButton(() => void ctx.go("photos"))]),
+      );
       restoreFocus(root);
       if (ctx.order?.run.state === "running") status.update(ctx.order);
       const o = await waitForRun(ctx, {
         errorHolder: errHolder,
-        onTick: (ord) => { if (ord.run.state === "running") status.update(ord); },
+        onTick: (ord) => {
+          if (ord.run.state === "running") status.update(ord);
+        },
       });
       if (signal.aborted) return;
-      if (o.run.state === "running") { errHolder.replaceChildren(h("p", {}, "We lost touch with the book maker. Reload the page to check again.")); return; }
+      if (o.run.state === "running") {
+        errHolder.replaceChildren(h("p", {}, "We lost touch with the book maker. Reload the page to check again."));
+        return;
+      }
       draw(o);
     }
 
     function stopped(o: OrderView): HTMLElement {
-      const again = button("Try again", async () => {
-        again.disabled = true;
-        try {
-          await ctx.api.startRun(o.orderId, { until: "descriptions" });
-          await load();
-        } catch (e) {
-          holder.replaceChildren(errorBox(e));
-          again.disabled = false;
-        }
-      }, { primary: true });
+      const again = button(
+        "Try again",
+        async () => {
+          again.disabled = true;
+          try {
+            await ctx.api.startRun(o.orderId, { until: "descriptions" });
+            await load();
+          } catch (e) {
+            holder.replaceChildren(errorBox(e));
+            again.disabled = false;
+          }
+        },
+        { primary: true },
+      );
       const holder = h("div", {});
       return h("div", {}, [
         h("div", { class: "error-box", role: "alert" }, [
@@ -66,16 +82,34 @@ export const step: StepModule = {
       ta.value = desc?.description ?? "";
       const counter = h("p", { class: "hint", id: nextId("desc-count") }, "");
       const f = field(`How should we draw ${p.name}?`, ta, undefined, [counter.id]);
-      const saved = h("p", { class: "hint", role: "status", "aria-live": "polite" }, desc?.edited ? "Your edit is saved." : "");
+      const saved = h(
+        "p",
+        { class: "hint", role: "status", "aria-live": "polite" },
+        desc?.edited ? "Your edit is saved." : "",
+      );
       let last = ta.value;
-      const upd = () => { counter.textContent = `${ta.value.length} of ${MAX_DESC} characters`; };
+      const upd = () => {
+        counter.textContent = `${ta.value.length} of ${MAX_DESC} characters`;
+      };
       upd();
-      ta.addEventListener("input", () => { upd(); f.setError(null); saved.textContent = ""; });
+      ta.addEventListener("input", () => {
+        upd();
+        f.setError(null);
+        saved.textContent = "";
+      });
 
       async function save(): Promise<boolean> {
         const v = ta.value.trim();
-        if (!v) { f.setError("Write a short description (1 to 600 characters)."); ta.focus(); return false; }
-        if (v.length > MAX_DESC) { f.setError(`Use at most ${MAX_DESC} characters.`); ta.focus(); return false; }
+        if (!v) {
+          f.setError("Write a short description (1 to 600 characters).");
+          ta.focus();
+          return false;
+        }
+        if (v.length > MAX_DESC) {
+          f.setError(`Use at most ${MAX_DESC} characters.`);
+          ta.focus();
+          return false;
+        }
         if (ta.value === last) return true;
         try {
           ctx.setOrder(await ctx.api.putDescription(o.orderId, p.id, v));
@@ -83,7 +117,9 @@ export const step: StepModule = {
           saved.textContent = "Saved.";
           return true;
         } catch (e) {
-          f.setError(e instanceof ApiRequestError ? [e.error, ...e.problems].join(" ") : "The description could not be saved.");
+          f.setError(
+            e instanceof ApiRequestError ? [e.error, ...e.problems].join(" ") : "The description could not be saved.",
+          );
           return false;
         }
       }
@@ -91,9 +127,19 @@ export const step: StepModule = {
       const saveBtn = button("Save", () => void save(), { ariaLabel: `Save the description for ${p.name}` });
 
       const photoNotes = checks.length
-        ? h("ul", {}, checks.map((c) => h("li", {}, c.usable
-          ? `Photo ${c.n}: looks good.`
-          : `Photo ${c.n}: cannot be used${c.problems.length ? ` — ${c.problems.join(" ")}` : "."}`)))
+        ? h(
+            "ul",
+            {},
+            checks.map((c) =>
+              h(
+                "li",
+                {},
+                c.usable
+                  ? `Photo ${c.n}: looks good.`
+                  : `Photo ${c.n}: cannot be used${c.problems.length ? ` — ${c.problems.join(" ")}` : "."}`,
+              ),
+            ),
+          )
         : null;
 
       return h("fieldset", { class: "person" }, [
@@ -115,27 +161,44 @@ export const step: StepModule = {
     function drawInner(o: OrderView): void {
       if (o.run.state === "running" && !otherRun(o)) return;
       if (otherRun(o) && !o.descriptions) {
-        body.replaceChildren(h("p", {}, "The descriptions are not written yet."), h("div", { class: "actions" }, [backButton(() => void ctx.go("photos"))]));
+        body.replaceChildren(
+          h("p", {}, "The descriptions are not written yet."),
+          h("div", { class: "actions" }, [backButton(() => void ctx.go("photos"))]),
+        );
         return;
       }
-      if ((o.run.until === "descriptions" && runStoppedEarly(o)) || !o.descriptions) { body.replaceChildren(stopped(o)); return; }
+      if ((o.run.until === "descriptions" && runStoppedEarly(o)) || !o.descriptions) {
+        body.replaceChildren(stopped(o));
+        return;
+      }
       const errHolder = h("div", {});
-      const next = button("Draw the characters", async () => {
-        errHolder.replaceChildren();
-        next.disabled = true;
-        try {
-          for (const save of dirty.values()) {
-            if (!(await save())) { next.disabled = false; return; }
+      const next = button(
+        "Draw the characters",
+        async () => {
+          errHolder.replaceChildren();
+          next.disabled = true;
+          try {
+            for (const save of dirty.values()) {
+              if (!(await save())) {
+                next.disabled = false;
+                return;
+              }
+            }
+            await ctx.api.startRun(o.orderId, { until: "sheets" });
+            await ctx.go("characters");
+          } catch (e) {
+            errHolder.replaceChildren(errorBox(e));
+            next.disabled = false;
           }
-          await ctx.api.startRun(o.orderId, { until: "sheets" });
-          await ctx.go("characters");
-        } catch (e) {
-          errHolder.replaceChildren(errorBox(e));
-          next.disabled = false;
-        }
-      }, { primary: true });
+        },
+        { primary: true },
+      );
       body.replaceChildren(
-        h("p", {}, "Here is what we saw in each photo, and how we will describe each person to the artist. Change anything that is not right."),
+        h(
+          "p",
+          {},
+          "Here is what we saw in each photo, and how we will describe each person to the artist. Change anything that is not right.",
+        ),
         ...o.family.people.map((p) => personCard(p, o)),
         errHolder,
         h("div", { class: "actions" }, [backButton(() => void ctx.go("photos")), next]),

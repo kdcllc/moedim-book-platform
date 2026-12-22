@@ -24,7 +24,11 @@ export function parseReadSettings(raw: string | null | undefined): ReadAloudSett
   const out: ReadAloudSettings = { ...DEFAULT_READ_SETTINGS };
   if (!raw) return out;
   let data: unknown;
-  try { data = JSON.parse(raw); } catch { return out; }
+  try {
+    data = JSON.parse(raw);
+  } catch {
+    return out;
+  }
   if (typeof data !== "object" || data === null || Array.isArray(data)) return out;
   const o = data as Record<string, unknown>;
   if (typeof o.voiceURI === "string" && o.voiceURI !== "") out.voiceURI = o.voiceURI;
@@ -39,7 +43,7 @@ export function speechLang(bookLanguage: string | undefined): string {
 
 // Some browsers list voices with an empty or missing lang; those match no language.
 function primary(lang: string | undefined): string {
-  return ((lang ?? "").toLowerCase().replace(/_/g, "-").split("-")[0]) ?? "";
+  return (lang ?? "").toLowerCase().replace(/_/g, "-").split("-")[0] ?? "";
 }
 
 /**
@@ -72,9 +76,9 @@ export function resolveVoice<V extends { voiceURI: string }>(
   isOnline: boolean,
 ): { voice: V | undefined; fellBack: boolean } {
   if (voiceURI === null) return { voice: undefined, fellBack: false };
-  const d = device.find(v => v.voiceURI === voiceURI);
+  const d = device.find((v) => v.voiceURI === voiceURI);
   if (d) return { voice: d, fellBack: false };
-  const o = online.find(v => v.voiceURI === voiceURI);
+  const o = online.find((v) => v.voiceURI === voiceURI);
   if (o) return isOnline ? { voice: o, fellBack: false } : { voice: undefined, fellBack: true };
   return { voice: undefined, fellBack: false };
 }

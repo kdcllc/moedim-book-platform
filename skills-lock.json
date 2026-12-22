@@ -40,6 +40,13 @@
       "source": "alinaqi/maggy",
       "sourceType": "github"
     },
+    "software-design": {
+      "commit": "44ebfa4273a40aa76e5fc18b869c5930ad04fb8c",
+      "computedHash": "fda71eebab125667164f9e33de8befa5fe7ea7482845d76253d7ecc3574c4bd5",
+      "skillPath": "skills/software-design/SKILL.md",
+      "source": "kdcllc/skills",
+      "sourceType": "github"
+    },
     "terraform-azure": {
       "commit": "9c83939650a50ab3473c270cf1067ebcd161dc7e",
       "computedHash": "3a011774d1ef95e6bcdc5ed62f1b0af22dac9149ce7084542506211ca0bbf7f6",
