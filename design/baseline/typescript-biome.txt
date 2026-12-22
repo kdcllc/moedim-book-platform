@@ -11,6 +11,7 @@ biome|lint/complexity/useOptionalChain|scripts/validate-book.mjs|Change to an op
 biome|lint/complexity/useOptionalChain|src/admin/main.ts|Change to an optional chain.
 biome|lint/complexity/useOptionalChain|src/create/router.ts|Change to an optional chain.
 biome|lint/complexity/useOptionalChain|src/create/run-wait.ts|Change to an optional chain.
+biome|lint/correctness/noUnusedFunctionParameters|api/test/contract.test.ts|This parameter o is unused.
 biome|lint/correctness/noUnusedFunctionParameters|api/test/support.test.ts|This parameter op is unused.
 biome|lint/correctness/noUnusedFunctionParameters|scripts/family/book-people.mjs|This parameter photos is unused.
 biome|lint/correctness/noUnusedFunctionParameters|scripts/family/pages.mjs|This parameter first is unused.
@@ -91,13 +92,20 @@ biome|lint/style/noNonNullAssertion|tests/unit/write-prompts.test.ts|Forbidden n
 biome|lint/style/useConst|api/test/workflow.test.ts|This let declares a variable that is only assigned once.
 biome|lint/style/useNamingConvention|api/mock-foundry/server.mjs|This object property name should be in camelCase.
 biome|lint/style/useNamingConvention|api/src/adapters/blob.ts|Two consecutive uppercase characters are not allowed in camelCase because strictCase is set to `true`.
+biome|lint/style/useNamingConvention|api/src/adapters/fs.ts|This const name should be in camelCase or PascalCase.
+biome|lint/style/useNamingConvention|api/test/adapters-azure.test.ts|This const name should be in camelCase or PascalCase.
 biome|lint/style/useNamingConvention|api/test/adapters-azure.test.ts|This object property name should be in camelCase.
 biome|lint/style/useNamingConvention|api/test/adapters-azure.test.ts|Two consecutive uppercase characters are not allowed in camelCase because strictCase is set to `true`.
+biome|lint/style/useNamingConvention|api/test/adapters-fs.test.ts|This const name should be in camelCase or PascalCase.
+biome|lint/style/useNamingConvention|api/test/admin-link-email.test.ts|This const name should be in camelCase or PascalCase.
 biome|lint/style/useNamingConvention|api/test/admin-link-email.test.ts|This object property name should be in camelCase.
+biome|lint/style/useNamingConvention|api/test/admin.test.ts|This const name should be in camelCase or PascalCase.
 biome|lint/style/useNamingConvention|api/test/admin.test.ts|This object property name should be in camelCase.
 biome|lint/style/useNamingConvention|api/test/allowance.test.ts|This object property name should be in camelCase.
 biome|lint/style/useNamingConvention|api/test/auth-flow-e2e.test.ts|This object property name should be in camelCase.
+biome|lint/style/useNamingConvention|api/test/auth-routes.test.ts|This const name should be in camelCase or PascalCase.
 biome|lint/style/useNamingConvention|api/test/auth-routes.test.ts|This object property name should be in camelCase.
+biome|lint/style/useNamingConvention|api/test/auth-stores.test.ts|This const name should be in camelCase or PascalCase.
 biome|lint/style/useNamingConvention|api/test/auth.test.ts|This object property name should be in camelCase.
 biome|lint/style/useNamingConvention|api/test/email-sender.test.ts|This object property name should be in camelCase.
 biome|lint/style/useNamingConvention|api/test/email-settings.test.ts|This object property name should be in camelCase.
@@ -118,33 +126,44 @@ biome|lint/style/useNamingConvention|scripts/family/lib.mjs|This object property
 biome|lint/style/useNamingConvention|scripts/family/lib.mjs|Two consecutive uppercase characters are not allowed in camelCase because strictCase is set to `true`.
 biome|lint/style/useNamingConvention|scripts/family/pages.mjs|This object property name should be in camelCase.
 biome|lint/style/useNamingConvention|scripts/family/probe.mjs|This object property name should be in camelCase.
+biome|lint/style/useNamingConvention|scripts/pdf/book-pdf.mjs|This const name should be in camelCase or PascalCase.
 biome|lint/style/useNamingConvention|scripts/pdf/render.mjs|Two consecutive uppercase characters are not allowed in camelCase because strictCase is set to `true`.
 biome|lint/style/useNamingConvention|scripts/write-prompts.mjs|This object property name should be in camelCase.
 biome|lint/style/useNamingConvention|scripts/write-prompts.mjs|Two consecutive uppercase characters are not allowed in camelCase because strictCase is set to `true`.
 biome|lint/style/useNamingConvention|src/create/crop.ts|This object property name should be in camelCase.
+biome|lint/style/useNamingConvention|src/create/steps/crop-dialog.ts|This const name should be in camelCase or PascalCase.
 biome|lint/style/useNamingConvention|src/main.ts|Two consecutive uppercase characters are not allowed in camelCase because strictCase is set to `true`.
 biome|lint/style/useNamingConvention|src/readAloud.ts|Two consecutive uppercase characters are not allowed in camelCase because strictCase is set to `true`.
 biome|lint/style/useNamingConvention|tests/e2e/coloring.spec.ts|Two consecutive uppercase characters are not allowed in camelCase because strictCase is set to `true`.
+biome|lint/style/useNamingConvention|tests/e2e/layout.spec.ts|This const name should be in camelCase or PascalCase.
 biome|lint/style/useNamingConvention|tests/e2e/layout.spec.ts|Two consecutive uppercase characters are not allowed in camelCase because strictCase is set to `true`.
+biome|lint/style/useNamingConvention|tests/e2e/order.spec.ts|This const name should be in camelCase or PascalCase.
 biome|lint/style/useNamingConvention|tests/e2e/read-aloud.spec.ts|Two consecutive uppercase characters are not allowed in camelCase because strictCase is set to `true`.
 biome|lint/style/useNamingConvention|tests/e2e/share.create.spec.ts|Two consecutive uppercase characters are not allowed in camelCase because strictCase is set to `true`.
 biome|lint/style/useNamingConvention|tests/unit/art-copies.test.ts|This object property name should be in camelCase.
 biome|lint/style/useNamingConvention|tests/unit/check-identifiers.test.ts|This object property name should be in camelCase.
 biome|lint/style/useNamingConvention|tests/unit/check-lampstand.test.ts|This object property name should be in camelCase.
+biome|lint/style/useNamingConvention|tests/unit/create-api.test.ts|This const name should be in camelCase or PascalCase.
 biome|lint/style/useNamingConvention|tests/unit/create-api.test.ts|This object property name should be in camelCase.
 biome|lint/style/useNamingConvention|tests/unit/create-crop.test.ts|This object property name should be in camelCase.
+biome|lint/style/useNamingConvention|tests/unit/create-signin.test.ts|This const name should be in camelCase or PascalCase.
 biome|lint/style/useNamingConvention|tests/unit/create-signin.test.ts|This object property name should be in camelCase.
 biome|lint/style/useNamingConvention|tests/unit/cutover.test.ts|This object property name should be in camelCase.
+biome|lint/style/useNamingConvention|tests/unit/family-book-pages.test.ts|This const name should be in camelCase or PascalCase.
 biome|lint/style/useNamingConvention|tests/unit/family-book-pages.test.ts|This object property name should be in camelCase.
 biome|lint/style/useNamingConvention|tests/unit/family-book-pdf.test.ts|This object property name should be in camelCase.
 biome|lint/style/useNamingConvention|tests/unit/family-book-people.test.ts|This object property name should be in camelCase.
 biome|lint/style/useNamingConvention|tests/unit/family-book-progress.test.ts|This object property name should be in camelCase.
 biome|lint/style/useNamingConvention|tests/unit/family-book.test.ts|This object property name should be in camelCase.
+biome|lint/style/useNamingConvention|tests/unit/family-fixtures.test.ts|This const name should be in camelCase or PascalCase.
 biome|lint/style/useNamingConvention|tests/unit/family-fixtures.test.ts|This object property name should be in camelCase.
 biome|lint/style/useNamingConvention|tests/unit/family-lib.test.ts|This object property name should be in camelCase.
+biome|lint/style/useNamingConvention|tests/unit/family-pages.test.ts|This const name should be in camelCase or PascalCase.
 biome|lint/style/useNamingConvention|tests/unit/family-pages.test.ts|This object property name should be in camelCase.
 biome|lint/style/useNamingConvention|tests/unit/family-pages.test.ts|This property name should be in camelCase.
 biome|lint/style/useNamingConvention|tests/unit/family-probe.test.ts|This object property name should be in camelCase.
+biome|lint/style/useNamingConvention|tests/unit/order-url-hosted.test.ts|This const name should be in camelCase or PascalCase.
+biome|lint/style/useNamingConvention|tests/unit/order-url.test.ts|This const name should be in camelCase or PascalCase.
 biome|lint/style/useNamingConvention|tests/unit/pdf-render.test.ts|This object property name should be in camelCase.
 biome|lint/style/useNamingConvention|tests/unit/readAloud.test.ts|Two consecutive uppercase characters are not allowed in camelCase because strictCase is set to `true`.
 biome|lint/style/useNamingConvention|tests/unit/write-prompts.test.ts|This object property name should be in camelCase.
