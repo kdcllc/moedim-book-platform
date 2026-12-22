@@ -21,5 +21,6 @@
   { "match": "AccountKey=", "paths": ["scripts/repo/check-identifiers.mjs"], "reason": "the scanner names the marker it looks for" },
   { "match": "SharedAccessSignature", "paths": ["scripts/repo/check-identifiers.mjs"], "reason": "the scanner names the marker it looks for" },
   { "match": "sig=", "paths": ["scripts/repo/check-identifiers.mjs"], "reason": "the scanner names the marker it looks for" },
-  { "regex": "C:\\\\Users\\\\<name>\\\\", "paths": ["scripts/repo/check-identifiers.mjs"], "reason": "the scanner's usage text shows the path shape it looks for" }
+  { "regex": "C:\\\\Users\\\\<name>\\\\", "paths": ["scripts/repo/check-identifiers.mjs"], "reason": "the scanner's usage text shows the path shape it looks for" },
+  { "regex": "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]+", "paths": [".agents/skills/playwright-best-practices/**"], "reason": "made-up example email addresses in the third-party playwright-best-practices skill (currents-dev/playwright-best-practices-skill)" }
 ]

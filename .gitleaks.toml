@@ -24,3 +24,10 @@ description = "synthetic API keys in tests/unit/family-*.test.ts"
 condition = "AND"
 paths = ['''(?:^|/)tests/unit/family-[a-z-]+\.test\.ts$''']
 regexes = ['''(?:test|claude)-key-123456''', '''KEY(?:ONE|TWO)-12345''']
+
+# Sample token in the third-party playwright-best-practices skill's example code (path and value must both match).
+[[rules.allowlists]]
+description = "sample token in .agents/skills/playwright-best-practices example code"
+condition = "AND"
+paths = ['''^\.agents/skills/playwright-best-practices/advanced/authentication-flows\.md$''']
+regexes = ['''test-verification-abc123''']
