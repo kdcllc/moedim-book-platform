@@ -91,7 +91,7 @@ export interface Personalization {
 export interface Book {
   title: string;
   subtitle?: string;
-  /** Same as "version" in package.json (written by scripts/sync-book-version.mjs); shown to readers. */
+  /** The book's own version (x.y.z), set when it is published; shown to readers. */
   version?: string;
   /** Who publishes the book; shown on the cover and in the contents drawer. */
   publisher?: Publisher;

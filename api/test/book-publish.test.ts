@@ -449,7 +449,7 @@ describe("restore", () => {
 });
 
 describe("from-published", () => {
-  const hanukkah = readFileSync(path.join(REPO, "public", "book", "book.json"), "utf8");
+  const hanukkah = readFileSync(path.join(REPO, "tests", "fixtures", "books", "hanukkah", "book.json"), "utf8");
 
   async function seedHanukkah(stores: Stores) {
     const book = JSON.parse(hanukkah);

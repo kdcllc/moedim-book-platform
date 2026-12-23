@@ -30,7 +30,9 @@ export function cleanTempRoots(): void {
   for (const d of tempRoots.splice(0)) rmSync(d, { recursive: true, force: true });
 }
 
-export const foundation = JSON.parse(readFileSync(path.join(REPO, "public", "book", "book.json"), "utf8"));
+export const foundation = JSON.parse(
+  readFileSync(path.join(REPO, "tests", "fixtures", "books", "hanukkah", "book.json"), "utf8"),
+);
 
 /** The version the seeded Hanukkah base book is stored under. */
 export const FOUNDATION_VERSION: string = foundation.version;

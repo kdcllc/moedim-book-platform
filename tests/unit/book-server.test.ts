@@ -10,7 +10,9 @@ const root = process.cwd();
 const sample = JSON.parse(readFileSync(join(root, "tests/fixtures/books/sample/book.json"), "utf8")) as {
   version: string;
 };
-const hanukkah = JSON.parse(readFileSync(join(root, "public/book/book.json"), "utf8")) as { version: string };
+const hanukkah = JSON.parse(readFileSync(join(root, "tests/fixtures/books/hanukkah/book.json"), "utf8")) as {
+  version: string;
+};
 
 interface Answer {
   status: number;
@@ -58,7 +60,7 @@ describe("book-server middleware", () => {
     const c = ask("/api/books/sample/coloring/p01.png?x=1");
     expect(c.status).toBe(200);
     expect(c.headers["content-type"]).toBe("image/png");
-    const page = JSON.parse(readFileSync(join(root, "public/book/book.json"), "utf8")).pages[1];
+    const page = JSON.parse(readFileSync(join(root, "tests/fixtures/books/hanukkah/book.json"), "utf8")).pages[1];
     const file = page.image.file as string;
     expect(ask(`/api/books/hanukkah/${file}`).status).toBe(200);
   });

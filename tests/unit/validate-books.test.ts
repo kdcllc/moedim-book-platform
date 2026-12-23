@@ -33,7 +33,7 @@ beforeEach(() => {
   repo = mkdtempSync(join(tmpdir(), "books-"));
   writeFileSync(join(repo, "package.json"), JSON.stringify({ name: "x", version: PKG.version }));
   mkdirSync(join(repo, "public", "book"), { recursive: true });
-  cpSync("public/book/book.json", join(repo, "public", "book", "book.json"));
+  cpSync("tests/fixtures/books/hanukkah/book.json", join(repo, "public", "book", "book.json"));
   cpSync(FIXTURE, sampleFile(), { recursive: true });
   editSample((b) => {
     b.version = PKG.version;

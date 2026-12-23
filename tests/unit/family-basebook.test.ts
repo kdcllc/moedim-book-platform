@@ -41,7 +41,7 @@ let calls: number;
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), "family-basebook-"));
   mkdirSync(join(root, "public", "book"), { recursive: true });
-  cpSync(join(REAL, "public", "book", "book.json"), join(root, "public", "book", "book.json"));
+  cpSync(join(REAL, "tests", "fixtures", "books", "hanukkah", "book.json"), join(root, "public", "book", "book.json"));
   cpSync(join(REAL, "tests", "fixtures", "books", "sample"), join(root, "public", "books", "sample"), {
     recursive: true,
   });

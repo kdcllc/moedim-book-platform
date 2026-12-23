@@ -42,7 +42,8 @@ async function mockCatalogAndSample(page: Page): Promise<void> {
     const [, id = "", ...rest] = new URL(route.request().url()).pathname.replace("/api/books/", "/").split("/");
     const path = rest.join("/");
     if (path === "book.json") {
-      const file = id === "sample" ? join(FIX, path) : join(process.cwd(), "public", "book", "book.json");
+      const file =
+        id === "sample" ? join(FIX, path) : join(process.cwd(), "tests", "fixtures", "books", "hanukkah", "book.json");
       return route.fulfill({ contentType: "application/json", body: readFileSync(file) });
     }
     return route.fulfill({ contentType: "image/png", body: PNG });

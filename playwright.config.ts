@@ -13,7 +13,11 @@ if (!process.env.TEST_WORKER_INDEX) {
   process.env.FAMILY_UX_ROOT = dir; // workers inherit it, so tests can write state files into the fake root
   process.once("exit", () => rmSync(dir, { recursive: true, force: true }));
   mkdirSync(join(dir, "public", "book"), { recursive: true });
-  copyFileSync(join(process.cwd(), "public", "book", "book.json"), join(dir, "public", "book", "book.json"));
+  // No book is kept in the repo: the wizard reads the small test copy of Hanukkah.
+  copyFileSync(
+    join(process.cwd(), "tests", "fixtures", "books", "hanukkah", "book.json"),
+    join(dir, "public", "book", "book.json"),
+  );
 }
 
 // Browser tests of the built reader (service worker active in preview, not in dev), and of the wizard (dev server).

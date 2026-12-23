@@ -1,7 +1,17 @@
 // The book-pdf command line: exit codes, messages, and that --out/--print-dir keep the output out of the repo's pdf/ folder.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "@playwright/test";
@@ -23,6 +33,23 @@ const mk = () => {
 
 const cli = (args: string[], timeout = 60_000) =>
   spawnSync(process.execPath, [CLI, ...args], { cwd: REPO, encoding: "utf8", timeout });
+
+/**
+ * A temp copy of the repository's tooling holding the test copy of Hanukkah as its foundation book (the repo keeps
+ * no book): the CLI works out its repository root from its own location, so it must run from this copy.
+ */
+function repoWithBook(): string {
+  const dir = mk();
+  cpSync(join(REPO, "scripts"), join(dir, "scripts"), { recursive: true });
+  cpSync(join(REPO, "package.json"), join(dir, "package.json"));
+  symlinkSync(join(REPO, "node_modules"), join(dir, "node_modules"), "dir");
+  const fx = join(REPO, "tests", "fixtures", "books", "hanukkah");
+  mkdirSync(join(dir, "public", "book"), { recursive: true });
+  cpSync(join(fx, "book.json"), join(dir, "public", "book", "book.json"));
+  cpSync(join(fx, "images"), join(dir, "public", "images"), { recursive: true });
+  cpSync(join(fx, "coloring"), join(dir, "public", "coloring"), { recursive: true });
+  return dir;
+}
 
 /** Every file under the repo's pdf/ folder with its size and hash (empty when the folder is absent). */
 function snapshot(dir: string, base = dir): Record<string, string> {
@@ -94,23 +121,31 @@ describe("book-pdf command line", () => {
   });
 
   it(
-    "--out and --print-dir write only there, and the repo's pdf/ folder is not created or changed",
+    "--out and --print-dir write only there, and the repo's pdf/ folder is not created",
     (ctx) => {
       if (!chromiumOk) return ctx.skip(skipReason);
       const dir = mk();
+      const repo = repoWithBook();
+      const repoPdf = join(repo, "pdf");
       const out = join(dir, "f.pdf");
       const print = join(dir, "print");
-      const before = snapshot(REPO_PDF);
-      const hadPdfDir = existsSync(REPO_PDF);
-      const r = cli(["--out", out, "--print-dir", print], 280_000);
+      const r = spawnSync(
+        process.execPath,
+        [join(repo, "scripts", "pdf", "book-pdf.mjs"), "--out", out, "--print-dir", print],
+        {
+          cwd: repo,
+          encoding: "utf8",
+          timeout: 280_000,
+        },
+      );
       expect(r.status, r.stderr).toBe(0);
       expect(r.stdout).toContain(`file: ${out}`);
       expect(r.stdout).toMatch(/pages: \d+/);
       expect(readFileSync(out).subarray(0, 5).toString()).toBe("%PDF-");
       expect(existsSync(join(print, "pictures"))).toBe(true);
       expect(readdirSync(dir).sort()).toEqual(["f.pdf", "print"]);
-      expect(existsSync(REPO_PDF)).toBe(hadPdfDir);
-      expect(snapshot(REPO_PDF)).toEqual(before);
+      expect(existsSync(repoPdf)).toBe(false);
+      expect(snapshot(repoPdf)).toEqual({});
     },
     T,
   );

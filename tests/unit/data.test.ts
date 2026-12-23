@@ -5,7 +5,7 @@ import { assetUrl, bookAssetUrl, catalogKey, loadBook, pageKey, store } from "..
 import { referenceUrl } from "../../src/links";
 import type { Book } from "../../src/types";
 
-const book = JSON.parse(readFileSync(join(__dirname, "../../public/book/book.json"), "utf8")) as Book;
+const book = JSON.parse(readFileSync(join(__dirname, "../fixtures/books/hanukkah/book.json"), "utf8")) as Book;
 
 describe("book.json", () => {
   it("has a cover and story pages numbered in order without gaps", () => {

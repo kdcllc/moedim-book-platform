@@ -13,7 +13,9 @@ export const DEDICATION = "For Noa, who lit the first candle.";
 const PNG_BASE64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
 export const PNG_BYTES = Buffer.from(PNG_BASE64, "base64");
 
-export const foundation = JSON.parse(readFileSync(join(process.cwd(), "public", "book", "book.json"), "utf8")) as {
+export const foundation = JSON.parse(
+  readFileSync(join(process.cwd(), "tests", "fixtures", "books", "hanukkah", "book.json"), "utf8"),
+) as {
   version: string;
   title: string;
   pages: { number: number; image: { file: string } }[];

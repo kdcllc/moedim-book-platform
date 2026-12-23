@@ -1,6 +1,7 @@
 // One whole order through runStage (descriptions, sheets, book) on fs stores against the local Foundry mock
 // (api/mock-foundry/server.mjs, in this process on 127.0.0.1, port chosen by the OS). Generated PNG photos, invented
 // names, illustrated-only children. The PDF step needs Playwright Chromium: without it this file is skipped.
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
@@ -34,26 +35,31 @@ if (!hasChromium)
 
 const ID = "fam-e2e00001";
 
-/** Stores the repo's Hanukkah book as a stored base (version, pool pictures, masters, record), as a publish would. */
+/**
+ * Stores the test copy of Hanukkah (tests/fixtures/books/hanukkah) as a stored base (version, pool pictures, masters,
+ * record), as a publish would. The masters and the record are built here: each master is the picture itself.
+ */
 async function seedHanukkahBase(stores: Stores): Promise<string> {
   const version: string = foundation.version;
+  const fx = path.join(REPO, "tests", "fixtures", "books", "hanukkah");
   const put = async (rel: string, bytes: Uint8Array, type: string) =>
     stores.files.put("books", "hanukkah", rel, bytes, type);
-  await put(`v/${version}/book.json`, readFileSync(path.join(REPO, "public", "book", "book.json")), "application/json");
-  const record = JSON.parse(readFileSync(path.join(REPO, "art", "reader-copies.json"), "utf8"));
+  const sha = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
+  await put(`v/${version}/book.json`, readFileSync(path.join(fx, "book.json")), "application/json");
+  const record: { version: number; files: Record<string, unknown> } = { version: 1, files: {} };
   const type = (f: string) => (f.endsWith(".png") ? "image/png" : "image/jpeg");
   for (const page of foundation.pages as Array<{ image?: { file: string }; coloring?: { file: string } }>) {
     for (const rel of [page.image?.file, page.coloring?.file]) {
       if (!rel) continue;
-      await put(`pool/${rel}`, readFileSync(path.join(REPO, "public", ...rel.split("/"))), type(rel));
-      const master: string | undefined = record.files?.[rel]?.master;
+      const bytes = readFileSync(path.join(fx, ...rel.split("/")));
+      await put(`pool/${rel}`, bytes, type(rel));
       const group = rel.slice(0, rel.indexOf("/"));
-      const masterFile = master ? path.join(REPO, "art", group, master) : "";
-      if (master && existsSync(masterFile))
-        await put(`pool/art/${group}/${master}`, readFileSync(masterFile), type(master));
+      const master = rel.slice(rel.indexOf("/") + 1);
+      await put(`pool/art/${group}/${master}`, bytes, type(master));
+      record.files[rel] = { master, masterSha: sha(bytes), readerSha: sha(bytes), bytes: bytes.length };
     }
   }
-  await put("pool/reader-copies.json", readFileSync(path.join(REPO, "art", "reader-copies.json")), "application/json");
+  await put("pool/reader-copies.json", Buffer.from(JSON.stringify(record, null, 2)), "application/json");
   return version;
 }
 const SETTINGS = (port: number): Record<string, string> => ({

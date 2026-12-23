@@ -2,15 +2,19 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 
-const { version } = JSON.parse(readFileSync(join(process.cwd(), "package.json"), "utf8")) as { version: string };
-const book = JSON.parse(readFileSync(join(process.cwd(), "public", "book", "book.json"), "utf8")) as {
+const book = JSON.parse(
+  readFileSync(join(process.cwd(), "tests", "fixtures", "books", "hanukkah", "book.json"), "utf8"),
+) as {
   version?: string;
   publisher?: { name: string; url: string };
   pages: { number: number; image: { file: string }; coloring?: { file: string } }[];
 };
 
-test("book.json carries the app version", () => {
-  expect(book.version).toBe(version);
+// The book's own version (it is stored and published on its own; it no longer follows package.json).
+const version = book.version ?? "";
+
+test("the test copy of Hanukkah carries a book version", () => {
+  expect(version).toMatch(/^\d+\.\d+\.\d+$/);
 });
 
 test("the cover names the publisher with a link to its site", async ({ page }) => {

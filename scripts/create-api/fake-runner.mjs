@@ -21,7 +21,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
-import { bookPaths, DEFAULT_BOOK_ID } from "../book-paths.mjs";
+import { DEFAULT_BOOK_ID, localBookFile } from "../book-paths.mjs";
 import {
   buildOrderBook,
   fallbackPlan,
@@ -214,7 +214,7 @@ export function createFakeRunner({ repoRoot, delayMs = 50 }) {
 
     try {
       const { family, photos, problems } = readFamilyFolder(join(repoRoot, "family-test", id));
-      const baseFile = bookPaths(repoRoot, family?.baseBook ?? DEFAULT_BOOK_ID).bookFile;
+      const baseFile = localBookFile(repoRoot, family?.baseBook ?? DEFAULT_BOOK_ID);
       const foundation = readOr(baseFile, null);
       if (!foundation) throw new Error(`cannot read the foundation book ${baseFile}`);
       if (problems.length) throw new Error(`the family folder has problems: ${problems.join("; ")}`);

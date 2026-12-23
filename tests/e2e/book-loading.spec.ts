@@ -314,7 +314,7 @@ test("a picture that fails is asked for twice more, then a Reload button is offe
 test("the old site's offline copy moves to the new addresses and keeps the reading position", async ({ page }) => {
   // A same-origin file that does not start the worker: leave what the old site kept, then open the reader.
   await page.goto("/manifest.webmanifest");
-  const book = JSON.parse(readFileSync(join(process.cwd(), "public/book/book.json"), "utf8")) as {
+  const book = JSON.parse(readFileSync(join(process.cwd(), "tests/fixtures/books/hanukkah/book.json"), "utf8")) as {
     pages: { number: number; image: { file: string } }[];
   };
   const first = book.pages.find((p) => p.number === 1)?.image.file ?? "";
@@ -411,7 +411,7 @@ test("a storage failure while saving ends in a plain message and leaves no saved
 });
 
 test("the moved old copy opens offline with the reading position kept", async ({ context, page }) => {
-  const book = JSON.parse(readFileSync(join(process.cwd(), "public/book/book.json"), "utf8")) as {
+  const book = JSON.parse(readFileSync(join(process.cwd(), "tests/fixtures/books/hanukkah/book.json"), "utf8")) as {
     pages: { number: number; image: { file: string }; coloring?: { file: string } }[];
   };
   const files = book.pages.flatMap((p) => [p.image.file, p.coloring?.file ?? ""]).filter(Boolean);

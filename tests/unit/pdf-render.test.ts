@@ -479,9 +479,4 @@ describe("makePictureResolver masters in art/ (B4 consumer)", () => {
     expect(resolve("images/p00.jpg", "image", 0).path).toBe(join(root, "art/images/p00.jpg"));
     expect(resolve("images/p02.jpg", "image", 2).warning).toMatch(/no full-size master/);
   });
-
-  it("resolves the real repository's cover to art/images", () => {
-    const resolve = makePictureResolver({ repoRoot: process.cwd() });
-    expect(resolve("images/p00.jpg", "image", 0).path).toBe(join(process.cwd(), "art/images/p00.jpg"));
-  });
 });

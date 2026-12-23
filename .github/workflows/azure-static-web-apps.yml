@@ -17,9 +17,8 @@ permissions:
 
 jobs:
   # Every pull request gets a new version number: when the pull request has not raised
-  # "version" in package.json above the base branch, this job raises the patch number (which also
-  # updates book.json through the "version" npm script) and pushes a "Version x.y.z" commit to the
-  # pull request branch. The new version names fresh offline caches, so every device updates.
+  # "version" in package.json above the base branch, this job raises the patch number and pushes a
+  # "Version x.y.z" commit to the pull request branch (the repo holds no book file). The new version names fresh offline caches, so every device updates.
   # Pull requests from forks cannot be pushed to; raise the version there by hand.
   version:
     if: >-
@@ -56,8 +55,7 @@ jobs:
           else
             npm version patch --no-git-tag-version
             NEW_VERSION=$(node -p 'require("./package.json").version')
-            shopt -s nullglob
-            git add package.json package-lock.json public/book/book.json public/books/*/book.json
+            git add package.json package-lock.json
             git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
               commit -m "Version $NEW_VERSION"
             git push origin "HEAD:$HEAD_REF"
@@ -90,8 +88,16 @@ jobs:
       - name: Install
         run: if [ -f package-lock.json ]; then npm ci; else npm install; fi
 
+      # The books live in storage, not in the repo: the content check runs on the small test copy of Hanukkah, and
+      # on any book pulled into public/ (npm run book:pull).
       - name: Check the book content
-        run: npm run validate
+        run: |
+          npm run validate
+          fx=$(mktemp -d)
+          mkdir -p "$fx/public/book"
+          cp tests/fixtures/books/hanukkah/book.json "$fx/public/book/book.json"
+          cp -R tests/fixtures/books/hanukkah/images tests/fixtures/books/hanukkah/coloring "$fx/public/"
+          node scripts/validate-book.mjs "$fx/public"
 
       - name: Type-check and build
         run: npm run build

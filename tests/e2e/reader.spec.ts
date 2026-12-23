@@ -24,7 +24,7 @@ test("contents drawer opens, lists the pages and the ancient books, and closes",
 });
 
 test("a story page links its references to the text online", async ({ page }) => {
-  const book = JSON.parse(readFileSync(join(process.cwd(), "public/book/book.json"), "utf8")) as {
+  const book = JSON.parse(readFileSync(join(process.cwd(), "tests/fixtures/books/hanukkah/book.json"), "utf8")) as {
     pages: { number: number; references?: unknown[] }[];
   };
   const withRefs = book.pages.find((p) => p.number !== 0 && Array.isArray(p.references) && p.references.length > 0);
@@ -60,7 +60,7 @@ test("a new version removes the caches of older versions", async ({ page }) => {
 });
 
 test("a page turn is announced as the page number and title, not the whole page", async ({ page }) => {
-  const book = JSON.parse(readFileSync(join(process.cwd(), "public/book/book.json"), "utf8")) as {
+  const book = JSON.parse(readFileSync(join(process.cwd(), "tests/fixtures/books/hanukkah/book.json"), "utf8")) as {
     pages: { number: number; title: string }[];
   };
   const first = book.pages.find((p) => p.number === 1);
@@ -132,7 +132,7 @@ test("the first Tab stop is the Skip to the story link, and it moves focus to th
 });
 
 test("the page indicator stays on one line on a narrow phone", async ({ page }) => {
-  const book = JSON.parse(readFileSync(join(process.cwd(), "public/book/book.json"), "utf8")) as {
+  const book = JSON.parse(readFileSync(join(process.cwd(), "tests/fixtures/books/hanukkah/book.json"), "utf8")) as {
     pages: { number: number }[];
   };
   const last = Math.max(...book.pages.map((p) => p.number));

@@ -22,7 +22,7 @@ const referenced = () => book.pages.find((p: any) => p.image?.file).image.file a
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), "validate-foundation-"));
   mkdirSync(join(root, "book"), { recursive: true });
-  cpSync("public/book/book.json", join(root, "book", "book.json"));
+  cpSync("tests/fixtures/books/hanukkah/book.json", join(root, "book", "book.json"));
   book = JSON.parse(readFileSync(join(root, "book", "book.json"), "utf8"));
   for (const p of book.pages)
     for (const f of [p.image?.file, p.coloring?.file]) {

@@ -58,7 +58,7 @@ const KEY_C = "claude-key-123456";
 const KEY_I = "image-key-123456";
 const REFUSED = '{"error":{"code":"content_policy_violation","message":"rejected by the safety system"}}';
 const ID = "levi-test";
-const REAL_BOOK = join(__dirname, "..", "..", "public", "book", "book.json");
+const REAL_BOOK = join(__dirname, "..", "fixtures", "books", "hanukkah", "book.json");
 
 const FAMILY = {
   consent: true,

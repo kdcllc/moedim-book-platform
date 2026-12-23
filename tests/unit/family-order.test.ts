@@ -26,7 +26,7 @@ const {
   GRANDPARENT_ROLES,
 } = order;
 
-const book = JSON.parse(readFileSync("public/book/book.json", "utf8"));
+const book = JSON.parse(readFileSync("tests/fixtures/books/hanukkah/book.json", "utf8"));
 
 const person = (id: string, ageGroup = "adult", extra: Record<string, unknown> = {}) => ({
   id,

@@ -1,6 +1,8 @@
-// Node-side book resolver: where each catalog book's files live. Hanukkah keeps its original paths.
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+// Node-side book resolver: where each catalog book's files live. Hanukkah keeps its original paths; the folders are
+// git-ignored and filled by `npm run book:pull`.
+import { existsSync, readdirSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 export const DEFAULT_BOOK_ID = "hanukkah";
 export const BOOK_ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
@@ -67,28 +69,14 @@ export function parseBookArg(value) {
   return { id: checkBookId(value) };
 }
 
-export function builtInCatalogEntry(repoRoot) {
-  const entry = {
-    id: DEFAULT_BOOK_ID,
-    title: "The Story of Hanukkah",
-    language: "en",
-    version: "0.0.0",
-    status: "published",
-    sortOrder: 0,
-    personalizable: true,
-    bundle: { kind: "static", bookUrl: "/book/book.json" },
-    updatedAt: "1970-01-01T00:00:00.000Z",
-  };
-  try {
-    const book = JSON.parse(readFileSync(bookPaths(repoRoot).bookFile, "utf8"));
-    if (typeof book.title === "string") entry.title = book.title;
-    if (typeof book.subtitle === "string") entry.subtitle = book.subtitle;
-    entry.language = typeof book.language === "string" ? book.language : "en";
-    if (typeof book.version === "string") entry.version = book.version;
-    const cover = book.pages?.[0]?.image?.file;
-    if (typeof cover === "string" && cover) entry.coverImage = `/${cover}`;
-  } catch {
-    // unreadable: keep the defaults
-  }
-  return entry;
+/**
+ * The book file of a book for the local wizard: the pulled one, else (Hanukkah only) the small test copy in
+ * tests/fixtures/books/hanukkah, so the wizard works on a fresh clone with nothing pulled.
+ */
+export function localBookFile(repoRoot, id = DEFAULT_BOOK_ID) {
+  const file = bookPaths(repoRoot, id).bookFile;
+  if (id !== DEFAULT_BOOK_ID || existsSync(file)) return file;
+  const here = dirname(fileURLToPath(import.meta.url));
+  const fixture = join(here, "..", "tests", "fixtures", "books", "hanukkah", "book.json");
+  return existsSync(fixture) ? fixture : file;
 }

@@ -8,6 +8,18 @@ vi.mock("../../scripts/book-utils.mjs", async (importOriginal) => ({
   loadDotEnv: () => {},
 }));
 
+// The repository holds no book: the probe's read of public/book/book.json gets the test copy of Hanukkah instead.
+vi.mock("../../scripts/family/lib.mjs", async (importOriginal) => {
+  const fs = await import("node:fs");
+  const path = await import("node:path");
+  const copy = path.resolve(__dirname, "..", "fixtures", "books", "hanukkah", "book.json");
+  const repoBook = path.join("public", "book", "book.json");
+  return {
+    ...(await importOriginal<Record<string, unknown>>()),
+    readJson: (file: string) => JSON.parse(fs.readFileSync(String(file).endsWith(repoBook) ? copy : file, "utf8")),
+  };
+});
+
 // @ts-expect-error plain .mjs script, no type declarations
 const { runProbes } = (await import("../../scripts/family/probe.mjs")) as Record<string, any>;
 // biome-ignore format: @ts-expect-error must stay on the line it covers

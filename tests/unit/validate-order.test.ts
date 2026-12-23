@@ -62,7 +62,7 @@ function makeOrder(
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), "validate-order-"));
   mkdirSync(join(root, "book"), { recursive: true });
-  cpSync("public/book/book.json", join(root, "book", "book.json"));
+  cpSync("tests/fixtures/books/hanukkah/book.json", join(root, "book", "book.json"));
   foundation = JSON.parse(readFileSync(join(root, "book", "book.json"), "utf8"));
   // the foundation's own pictures: 1-pixel files so only missing-file warnings stay quiet
   for (const p of foundation.pages)

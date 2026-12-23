@@ -4,6 +4,11 @@ api/node_modules
 family-test
 orders-work
 public/orders
+public/book
+public/books
+public/images
+public/coloring
+art
 pdf
 dist
 api/dist

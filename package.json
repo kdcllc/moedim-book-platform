@@ -13,7 +13,6 @@
     "images": "bash scripts/generate-images.sh",
     "book": "node scripts/build-book.mjs",
     "prompts": "node scripts/write-prompts.mjs",
-    "catalog:seed": "node scripts/catalog/seed.mjs",
     "book:import": "node scripts/books/import.mjs",
     "book:pull": "node scripts/books/pull.mjs",
     "test": "vitest run",

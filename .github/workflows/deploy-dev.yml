@@ -2,7 +2,9 @@
 #
 # plan:  builds the API image and the dev site, and plans the container-apps stack.
 # apply: pushes the image, optionally sets the Key Vault secret values, applies the container-apps stack with the
-#        new image tag, looks up the dev site and publishes it. Azure steps run in the protected "dev" environment.
+#        new image tag, checks that the API serves the Hanukkah book and its cover picture (the books live in
+#        storage, not in the site), looks up the dev site and publishes it. Azure steps run in the protected "dev"
+#        environment. A failed check leaves the old site up.
 #        Run terraform-dev-all (apply) once before the first deploy.
 #
 # Reads: environment (dev, dev-plan) secrets AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID, FOUNDRY_API_KEY, AZURE_IMAGE_API_KEY;
@@ -135,9 +137,64 @@ jobs:
       extra_var_args: -var=foundry_resource=${{ vars.FOUNDRY_RESOURCE }} -var=image_endpoint=${{ vars.IMAGE_ENDPOINT }} -var=image_tag=dev-${{ github.run_number }} -var=admin_owner=${{ vars.ADMIN_OWNER }} -var=site_url=${{ vars.SITE_URL }}
     secrets: inherit
 
+  # The site holds no book: readers load every book from the API. Publish the site only when the API serves the
+  # book and its cover, so a site never goes out in front of an empty library. Apply only; plan builds the site.
+  check:
+    name: Check that the API serves the Hanukkah book
+    needs: api
+    if: ${{ !failure() && !cancelled() }}
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.action == 'apply' && 'dev' || 'dev-plan' }}
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - name: Skip on plan
+        if: ${{ inputs.action != 'apply' }}
+        run: echo "Plan only: the book check runs on apply."
+
+      - name: Azure Login
+        if: ${{ inputs.action == 'apply' }}
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Ask the API for the book and its cover picture
+        if: ${{ inputs.action == 'apply' }}
+        run: |
+          set -uo pipefail
+          host=$(az containerapp list -g rg-famb-fbook-dev --query '[0].properties.configuration.ingress.fqdn' -o tsv)
+          test -n "$host" || { echo "::error::No API address found (apply container-apps first)"; exit 1; }
+          echo "::add-mask::$host"
+          base="https://$host/api/books/hanukkah"
+          work=$(mktemp -d)
+          # One try: 0 when the book answers 200 as JSON and its cover answers 200 as an image. Nothing here prints the address.
+          try_once() {
+            local code type cover
+            read -r code type < <(curl -s -o "$work/book.json" -w '%{http_code} %{content_type}\n' --max-time 30 "$base/book.json" 2>/dev/null || echo "000 none")
+            [ "$code" = "200" ] || { echo "book.json answered $code"; return 1; }
+            case "$type" in application/json*) ;; *) echo "book.json has content type $type"; return 1 ;; esac
+            cover=$(node -e 'const b=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));const f=b.pages&&b.pages[0]&&b.pages[0].image&&b.pages[0].image.file;if(typeof f!=="string"||!/^images\/[a-z0-9][a-z0-9-]*\.(jpg|png)$/.test(f))process.exit(1);console.log(f)' "$work/book.json") || { echo "book.json names no cover picture"; return 1; }
+            read -r code type < <(curl -s -o /dev/null -w '%{http_code} %{content_type}\n' --max-time 30 "$base/$cover" 2>/dev/null || echo "000 none")
+            [ "$code" = "200" ] || { echo "the cover picture answered $code"; return 1; }
+            case "$type" in image/*) ;; *) echo "the cover picture has content type $type"; return 1 ;; esac
+          }
+          # A scaled-to-zero API takes about a minute to wake: retry for up to 5 minutes.
+          deadline=$((SECONDS + 300))
+          until try_once; do
+            if [ "$SECONDS" -ge "$deadline" ]; then
+              echo "::error::The API does not serve the Hanukkah book and its cover picture; the site is not published (import the book first)"
+              exit 1
+            fi
+            sleep 10
+          done
+          echo "The API serves the Hanukkah book and its cover picture."
+
   site:
     name: Build and publish the dev site
-    needs: api
+    needs: [api, check]
     if: ${{ !failure() && !cancelled() }}
     runs-on: ubuntu-latest
     # Plan only builds the site; apply publishes it in the protected environment.
