@@ -90,7 +90,7 @@ export interface Personalization {
 }
 
 /** The facts a family book of this book is drawn from (scripts/family/profile.mjs); never read by the reader. */
-export interface FamilyProfile {
+interface FamilyProfile {
   setting: string;
   clothing: string;
   /** Cast ids shown with a face. */

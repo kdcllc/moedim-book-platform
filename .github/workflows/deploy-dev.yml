@@ -151,7 +151,7 @@ jobs:
     steps:
       - name: Skip on plan
         if: ${{ inputs.action != 'apply' }}
-        run: echo "Plan only: the book check runs on apply."
+        run: 'echo "Plan only, the book check runs on apply."'
 
       - name: Azure Login
         if: ${{ inputs.action == 'apply' }}

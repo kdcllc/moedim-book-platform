@@ -46,7 +46,6 @@ export const RETRY_MS = 5000;
 export const GIVE_UP_MS = 120_000;
 /** One try is cut off after this long: longer than an answer needs, short enough that a 50 s cold start still ends well inside the limit. */
 export const TRY_TIMEOUT_MS = 20_000;
-export const LOADING_LINE = "Loading…";
 export const WAKING_LINE = "Waking up the library. This can take a minute.";
 export type WaitState = "loading" | "waking";
 

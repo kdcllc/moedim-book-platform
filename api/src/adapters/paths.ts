@@ -4,7 +4,7 @@ import type { FileArea } from "../ports.js";
 const ORDER_ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const SEGMENT = /^[A-Za-z0-9._-]+$/;
 
-export const FILE_AREAS: readonly FileArea[] = ["photos", "work", "orders", "pdf", "books"];
+const FILE_AREAS: readonly FileArea[] = ["photos", "work", "orders", "pdf", "books"];
 /** The areas `deleteOrder` clears: every area except `books`. */
 export const ORDER_AREAS: readonly FileArea[] = FILE_AREAS.filter((a) => a !== "books");
 

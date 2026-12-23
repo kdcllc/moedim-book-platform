@@ -108,7 +108,7 @@ describe(".github/workflows/deploy-dev.yml: the book check", () => {
   it("runs on apply only: plan prints a skip message and the site is still built", () => {
     const check = job("check");
     expect(check).toMatch(
-      /Skip on plan[\s\S]*?if: \$\{\{ inputs\.action != 'apply' \}\}[\s\S]*?Plan only: the book check runs on apply/,
+      /Skip on plan[\s\S]*?if: \$\{\{ inputs\.action != 'apply' \}\}[\s\S]*?Plan only, the book check runs on apply/,
     );
     for (const step of ["Azure Login", "Ask the API for the book and its cover picture"])
       expect(check).toMatch(new RegExp(`name: ${step}\\n\\s+if: \\$\\{\\{ inputs\\.action == 'apply' \\}\\}`));

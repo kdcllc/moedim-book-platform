@@ -7,8 +7,8 @@
 //   area pdf     book.pdf                <-  orders-work/<id>/book.pdf                     (persist only)
 //   family.json                          <-  order.family (consent: true), never persisted
 //   the base book (area books, the order's pinned version): its book.json, the pool pictures it names and their masters,
-//   written to the bookPaths layout (public/book/book.json, public/images, art/images ... for Hanukkah;
-//   public/books/<id>/... for another book). Never persisted. Pool files never change, so each is downloaded once per
+//   written to the bookPaths layout of scripts/book-paths.mjs, in the work folder (local files only: the repo holds no book;
+//   `npm run book:pull -- <id>` fills the same folders from storage). Never persisted. Pool files never change, so each is downloaded once per
 //   machine into a cache folder and copied from there.
 //
 // The folder is a stable per-order path (not a random name): the pipeline remembers photo checks by absolute photo
@@ -22,7 +22,7 @@ import type { FileArea, OrderRecord, Stores } from "../ports.js";
 
 export const WORKSPACE_ROOT = path.join(os.tmpdir(), "familybook-ws");
 /** Where downloaded pool files are kept between runs (a file in a pool is never overwritten or deleted). */
-export const POOL_CACHE_ROOT = path.join(os.tmpdir(), "familybook-pool");
+const POOL_CACHE_ROOT = path.join(os.tmpdir(), "familybook-pool");
 
 /** At most this many book folders are kept in the cache; the least recently used go first. */
 export const MAX_CACHED_BOOKS = 8;
@@ -300,7 +300,7 @@ export async function hydrate(
   await fsp.rm(dir, { recursive: true, force: true });
   await fsp.mkdir(dir, { recursive: true });
 
-  // The pinned base book and its pictures, in the layout every catalog book has (Hanukkah: public/book, public/images ...).
+  // The pinned base book and its pictures, in the layout of scripts/book-paths.mjs (local, git-ignored folders; the repo holds no book).
   const base = order.baseBook ?? DEFAULT_BOOK_ID;
   const cacheRoot = opts.cacheDir ?? POOL_CACHE_ROOT;
   const bookCache = path.join(cacheRoot, base);

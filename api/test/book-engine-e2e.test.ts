@@ -2,7 +2,8 @@
 // (api/mock-foundry/server.mjs, in this process on 127.0.0.1) and a fake workflow whose runs this file drives itself
 // through the real activities. Synthetic people and text only. Nothing here reaches a real service.
 // The final family order needs Playwright Chromium for its PDF: without it that one test is skipped.
-import { existsSync, readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
@@ -110,7 +111,40 @@ function makeDocx(pages: string[]): Buffer {
   return Buffer.concat([local, name, packed, central, end]);
 }
 
+/** Folders a book run could write into by mistake (the repo's book, picture, order and work folders), not the code. */
+const WATCHED = [
+  "public/book",
+  "public/books",
+  "public/images",
+  "public/coloring",
+  "public/orders",
+  "art",
+  "story",
+  "pdf",
+  "orders-work",
+  "family-test",
+  "tests/fixtures/books",
+];
+/** One hash of the names, sizes and times of every file under the watched folders. */
+function repoFilesHash(): string {
+  const hash = createHash("sha256");
+  const walk = (rel: string): void => {
+    const abs = path.join(REPO, rel);
+    if (!existsSync(abs)) return;
+    for (const name of readdirSync(abs).sort()) {
+      const r = `${rel}/${name}`;
+      const st = lstatSync(path.join(REPO, r));
+      if (st.isDirectory()) walk(r);
+      else hash.update(`${r}\0${st.size}\0${st.mtimeMs}\n`);
+    }
+  };
+  for (const w of WATCHED) walk(w);
+  return hash.digest("hex");
+}
+let repoBefore = "";
+
 beforeAll(async () => {
+  repoBefore = repoFilesHash();
   server = createMockServer({
     log: (line) => {
       if (/\/v1\/messages /.test(line)) paid.text++;
@@ -473,6 +507,10 @@ describe("a typed book, from New book to a family order", () => {
     const hits = sentBodies.map((b) => b.replace(fixed, "")).filter((b) => named.test(b));
     expect(hits.map((b) => b.slice(Math.max(0, b.search(named) - 60), b.search(named) + 60))).toEqual([]);
   });
+
+  it("the whole book run wrote no file into the repository", () => {
+    expect(repoFilesHash()).toBe(repoBefore);
+  });
 });
 
 describe("a book from an uploaded .docx", () => {
@@ -522,6 +560,47 @@ describe("a book from an uploaded .docx", () => {
     expect(again.status).toBe(200);
     expect(again.json.pages).toHaveLength(1);
     expect(again.json.locked).toBe(false);
+  });
+
+  it("the uploaded words go on through setup, sheets, pictures, coloring and publish, and readers get exactly those words", async () => {
+    const v = await view(docxId);
+    expect(v.pages.map((p: { text: string[] }) => p.text)).toEqual([["A different page."]]);
+    for (const p of v.pages) {
+      const r = await adm("PUT", `/${docxId}/pages/${p.number}/approval`, {
+        json: { approved: true, textHash: p.textHash },
+      });
+      expect(r.status).toBe(200);
+    }
+    for (const stage of ["setup", "sheets"] as const)
+      expect((await runStageOnApi(docxId, { stage })).ok, stage).toBe(true);
+    for (const c of (await view(docxId)).cast.filter((x: { main: boolean }) => x.main))
+      expect((await adm("PUT", `/${docxId}/cast/${c.id}/approval`, { json: { approved: true } })).status).toBe(200);
+    expect((await runStageOnApi(docxId, { stage: "pictures" })).ok).toBe(true);
+    for (const p of (await view(docxId)).pages)
+      expect(
+        (await adm("PUT", `/${docxId}/pages/${p.number}/picture`, { json: { target: "image", accepted: true } }))
+          .status,
+      ).toBe(200);
+    expect((await runStageOnApi(docxId, { stage: "coloring" })).ok).toBe(true);
+    const pub = await adm("POST", `/${docxId}/publish`, { json: {} });
+    expect(pub.status, JSON.stringify(pub.json)).toBe(200);
+    expect(pub.json.version).toBe("1.0.0");
+
+    const live = await h.call("GET", `/api/books/${docxId}/book.json`, { who: null });
+    expect(live.status).toBe(200);
+    const book = JSON.parse(dec(live.body as Uint8Array));
+    expect(book.pages.filter((p: { number: number }) => p.number !== 0).map((p: { text: string[] }) => p.text)).toEqual(
+      [["A different page."]],
+    );
+    const img = await h.call("GET", `/api/books/${docxId}/${book.pages[0].image.file}`, { who: null });
+    expect(img.status).toBe(200);
+    expect((img.body as Uint8Array).length).toBeGreaterThan(0);
+    // the upload itself is still private
+    expect((await h.call("GET", `/api/books/${docxId}/draft/manuscript.docx`, { who: null })).status).toBe(404);
+  });
+
+  it("the whole .docx book wrote no file into the repository", () => {
+    expect(repoFilesHash()).toBe(repoBefore);
   });
 });
 

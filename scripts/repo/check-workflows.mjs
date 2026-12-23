@@ -20,6 +20,7 @@
 //     caller's with:/secrets:;
 //   - every secrets.* / vars.* name is listed in variable-scopes.json;
 //   - every workflow has a top-level `permissions:`;
+//   - no plain scalar value that holds ": " or " #" in a way YAML rejects or cuts off (reported with its line);
 //   - every third-party action (anything but actions/*) is pinned by a full commit SHA.
 
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -120,6 +121,45 @@ function valueText(block) {
   if (!block) return "";
   const first = block[0].replace(/^\s*[^:]+:/, "").replace(/^\s*[>|][+-]?\d?\s*$/, "");
   return [first, ...stripComments(block.slice(1))].join(" ").replace(/\s+/g, " ").trim();
+}
+
+/** Plain (unquoted, not block) scalar values that YAML rejects (": ") or cuts off (" #" inside an open quote or ${{ }}).
+ *  Returns [lineNumber, message]. Block scalars (| and >) and their content, quoted values and real comments are fine. */
+function plainScalarProblems(text) {
+  const out = [];
+  const lines = text.split(/\r?\n/);
+  let blockIndent = -1;
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i];
+    if (isBlank(l)) continue;
+    if (blockIndent >= 0) {
+      if (indentOf(l) > blockIndent) continue;
+      blockIndent = -1;
+    }
+    if (isComment(l)) continue;
+    const m = /^(\s*(?:-\s+)*)(?:["']?[A-Za-z0-9_.-]+["']?)\s*:\s+(\S.*)$/.exec(l);
+    if (!m) continue;
+    let value = m[2];
+    if (/^[|>][+-]?\d*\s*(#.*)?$/.test(value)) {
+      blockIndent = indentOf(l);
+      continue;
+    }
+    if (/^["'[{&*!]/.test(value)) continue;
+    const cut = value.indexOf(" #");
+    if (cut >= 0) {
+      const before = value.slice(0, cut);
+      const open = (before.match(/\$\{\{/g) ?? []).length > (before.match(/\}\}/g) ?? []).length;
+      const quote = (before.match(/"/g) ?? []).length % 2 === 1 || (before.match(/'/g) ?? []).length % 2 === 1;
+      if (open || quote) {
+        out.push([i + 1, "plain scalar holds ' #' inside a quote or expression (YAML cuts it off; quote the value)"]);
+        continue;
+      }
+      value = before; // a real comment starts here
+    }
+    if (value.includes(": ") || value.endsWith(":"))
+      out.push([i + 1, "plain scalar holds ': ' (YAML rejects it; quote the value)"]);
+  }
+  return out;
 }
 
 // ---- rules ---------------------------------------------------------------------------------------------------------
@@ -259,6 +299,8 @@ function main() {
 
   const findings = [];
   const add = (f, job, rule) => findings.push(`.github/workflows/${f}:${job}: ${rule}`);
+  for (const f of files)
+    for (const [n, msg] of plainScalarProblems(readFileSync(join(opts.dir, f), "utf8"))) add(f, `line ${n}`, msg);
 
   const onText = (wf) => stripComments(wf.top.on ?? wf.top["true"] ?? []).join("\n");
   const prTrigger = new Set();

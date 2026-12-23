@@ -42,7 +42,7 @@ export interface ProjectContext {
   actorHash?: string;
 }
 
-export const bookCostId = (id: string): string => `book-${id}`;
+const bookCostId = (id: string): string => `book-${id}`;
 
 /** The lifetime total of the book's cost entries, never the ledger of one run. */
 export async function projectSpent(stores: Stores, id: string): Promise<number> {
@@ -89,7 +89,7 @@ export async function loadProject(ctx: ProjectContext, id: string): Promise<Book
   return rec;
 }
 
-export function checkExpected(rec: BookProjectRecord, expected: string | undefined): void {
+function checkExpected(rec: BookProjectRecord, expected: string | undefined): void {
   if (expected !== undefined && rec.updatedAt !== expected)
     throw new HttpError(409, "the book changed since you opened it; reload it and try again");
 }

@@ -382,3 +382,31 @@ describe("check-workflows: usage and exit codes", () => {
     expect(check({ "a.yml": wf({ perms: false, jobs: job("b", step("run: echo")) }) }).status).toBe(1);
   });
 });
+
+describe("check-workflows: plain scalars YAML rejects", () => {
+  const withStep = (line: string) => wf({ jobs: job("b", step(line)) });
+  it("flags the exact old deploy-dev line 154 with file and line (TP)", () => {
+    const r = check({ "a.yml": withStep('run: echo "Plan only: the book check runs on apply."') });
+    expect(r.status).toBe(1);
+    expect(r.out).toMatch(/^\.github\/workflows\/a\.yml:line \d+: plain scalar holds ': '/m);
+  });
+  it("flags ' #' inside an open quote or expression (TP)", () => {
+    expect(check({ "a.yml": withStep('run: echo "a #b"') }).status).toBe(1);
+    expect(check({ "a.yml": withStep("run: echo ${{ a }} ${{ b # c") }).status).toBe(1);
+  });
+  it("accepts quoted values, block scalars with their content, real comments (TN)", () => {
+    const ok = [
+      "run: 'echo \"Plan only, x: y\"'",
+      'run: "echo a: b"',
+      'run: |\n          echo "a: b # c"\n          echo x: y',
+      "run: >-\n          echo a: b",
+      "run: echo hi # a real comment: yes",
+      "uses: actions/checkout@v4 # v4",
+    ];
+    for (const line of ok) {
+      const r = check({ "a.yml": withStep(line) });
+      expect(r.out, line).toBe("");
+      expect(r.status, line).toBe(0);
+    }
+  });
+});

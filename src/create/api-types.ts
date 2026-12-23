@@ -348,9 +348,9 @@ export const BOOK_STEPS = ["manuscript", "approve", "setup", "pictures", "publis
 export type BookStep = (typeof BOOK_STEPS)[number];
 export const BOOK_STAGES = ["outline", "drafts", "setup", "sheets", "pictures", "coloring"] as const;
 export type BookStage = (typeof BOOK_STAGES)[number];
-export const BOOK_PAGE_SOURCES = ["upload", "draft", "admin", "import"] as const;
+const BOOK_PAGE_SOURCES = ["upload", "draft", "admin", "import"] as const;
 export type BookPageSource = (typeof BOOK_PAGE_SOURCES)[number];
-export type BookPictureTarget = "image" | "coloring";
+type BookPictureTarget = "image" | "coloring";
 
 export const BOOK_MIN_PAGES = 4;
 export const BOOK_MAX_PAGES = 40;
@@ -394,8 +394,6 @@ export const MANUSCRIPT_TYPES = [
 ] as const;
 /** The only accepted picture name on every route and in every tool (older imported names included). */
 export const BOOK_PICTURE_NAME = /^[a-z0-9][a-z0-9-]{0,63}\.(jpg|png)$/;
-/** A published version: `x.y.z`. */
-export const BOOK_VERSION = CATALOG_VERSION;
 
 /** An item a run could not make: a page or a character, with a plain reason. */
 export interface BookRefusedItem {
@@ -448,14 +446,14 @@ export interface BookOutlineItem {
   references: string[];
 }
 
-export interface BookSceneView {
+interface BookSceneView {
   prompt: string;
   alt: string;
   cast: string[];
   forText: string;
 }
 
-export interface BookImageView {
+interface BookImageView {
   file: string;
   url: string;
   accepted: boolean;
@@ -464,7 +462,7 @@ export interface BookImageView {
   stale: boolean;
 }
 
-export interface BookColoringView {
+interface BookColoringView {
   file: string;
   url: string;
   previous: string | null;
@@ -496,7 +494,7 @@ export interface BookCastMemberView {
   previousSheet: string | null;
 }
 
-export interface BookStyleView {
+interface BookStyleView {
   imageStyle: string;
   coloringStyle: string;
   promptRules: string[];
@@ -526,7 +524,7 @@ export interface BookFamilyReadiness {
   reason: string | null;
 }
 
-export interface BookVersionView {
+interface BookVersionView {
   version: string;
   at: string;
   by: string;

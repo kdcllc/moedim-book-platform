@@ -3,12 +3,12 @@
 // 400 KB in public/ (same file names, so book.json does not change).
 //
 // Usage: node scripts/art-copies.mjs [--root <dir>] [--book <id>] [--dry-run]     (npm run art:copies)
-//   --book <id>   another catalog book (default hanukkah): its folders are public/books/<id>/ and art/books/<id>/
-//   art/images, art/coloring   full-size pictures (tracked, never deployed)
+//   --book <id>   another catalog book (default hanukkah): its local folders (scripts/book-paths.mjs; `npm run book:pull -- <id>` fills them, the repo holds no book)
+//   art/images, art/coloring   full-size pictures (local, never deployed)
 //   public/images, public/coloring   reader copies (what the app serves)
 //   art/reader-copies.json     which copy was made from which full-size picture
 //
-// Only pictures that a page of public/book/book.json uses are touched; other files in public/ stay as they are.
+// Only pictures that a page of the book's local book.json uses are touched; other files in public/ stay as they are.
 // A picture a page uses but that is not made yet is listed and skipped. A public picture that is not the
 // recorded copy (for example a new full-size picture dropped in by hand) becomes the new full-size
 // picture in art/, and its copy is made again.

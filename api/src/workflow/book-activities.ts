@@ -72,7 +72,7 @@ const sameInstance = (run: RunRecord, id?: string): boolean => !run.instanceId |
  * changed since then is left alone. A picture drawn for words that changed stays on the page and shows as stale
  * (image.forText no longer matches textHash).
  */
-export function mergeBookChange(rec: BookProjectRecord, snap: BookProjectRecord, change: Change): void {
+function mergeBookChange(rec: BookProjectRecord, snap: BookProjectRecord, change: Change): void {
   for (const key of ["outline", "glossary", "style", "family"] as const) {
     if (key in change && same(rec[key], snap[key])) Object.assign(rec, { [key]: change[key] });
   }

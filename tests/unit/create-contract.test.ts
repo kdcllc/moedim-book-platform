@@ -44,8 +44,8 @@ describe("book engine constants", () => {
     expect(types.MAX_MANUSCRIPT_UNPACKED_BYTES).toBe(50 * 1024 * 1024);
     expect([...types.BOOK_STEPS]).toEqual(["manuscript", "approve", "setup", "pictures", "publish"]);
     expect([...types.BOOK_STAGES]).toEqual(["outline", "drafts", "setup", "sheets", "pictures", "coloring"]);
-    expect(types.BOOK_VERSION.test("1.0.0")).toBe(true);
-    expect(types.BOOK_VERSION.test("1.0")).toBe(false);
+    expect(types.CATALOG_VERSION.test("1.0.0")).toBe(true);
+    expect(types.CATALOG_VERSION.test("1.0")).toBe(false);
   });
 
   it("the picture name rule takes hashed and older imported names and nothing else", () => {

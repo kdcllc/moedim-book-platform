@@ -320,6 +320,47 @@ describe("service worker: the rest", () => {
     }
   });
 
+  it("answers an old page's /book/book.json, /images/<name> and /coloring/<name> from /api/books/hanukkah/, never storing them under the old address", async () => {
+    const name = contentCacheName("hanukkah");
+    const html: Fetch = async () =>
+      new Response("<!doctype html>", { status: 200, headers: { "content-type": "text/html" } });
+    const net: Fetch = async (u) =>
+      keyOf(u).startsWith("/api/") ? new Response("from-api", { status: 200 }) : html(u);
+    for (const [old, now] of [
+      ["/book/book.json", "/api/books/hanukkah/book.json"],
+      ["/images/p01-85499b.jpg", "/api/books/hanukkah/images/p01-85499b.jpg"],
+      ["/coloring/p01.png", "/api/books/hanukkah/coloring/p01.png"],
+    ] as const) {
+      const r = await request(old, "cors", { fetch: net });
+      expect(r.handled, old).toBe(true);
+      expect(await (await r.response)?.text(), old).toBe("from-api");
+      expect(r.network, old).toEqual([now]);
+      expect(Object.keys(r.stores[name] ?? {}), old).toEqual([now]);
+      expect(r.stores[`maccabees-content-${VERSION}`], old).toBeUndefined();
+      // a copy already saved opens at once, without the network
+      const hit = { [name]: { [now]: new Response("saved") } };
+      const c = await request(old, "cors", { stores: hit, fetch: () => new Promise(() => undefined) });
+      expect(await (await c.response)?.text(), old).toBe("saved");
+    }
+  });
+
+  it("never stores an HTML answer at a json or picture address, whatever the name", async () => {
+    const html: Fetch = async () =>
+      new Response("<!doctype html>", { status: 200, headers: { "content-type": "text/html" } });
+    for (const path of [
+      "/books/sample/book.json",
+      "/other.json",
+      "/pic.png",
+      "/api/books/sample/images/p01.jpg",
+      "/api/books/sample/book.json",
+    ]) {
+      const r = await request(path, "cors", { fetch: html });
+      await r.response;
+      await new Promise((x) => setTimeout(x, 5));
+      for (const [store, files] of Object.entries(r.stores)) expect(files, `${path} in ${store}`).toEqual({});
+    }
+  });
+
   it("activate keeps the current caches and the books' caches, and deletes older maccabees-* and versioned book caches", async () => {
     const keep = [
       `maccabees-shell-${VERSION}`,

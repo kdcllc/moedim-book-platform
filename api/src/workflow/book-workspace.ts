@@ -7,18 +7,18 @@ import type { BookProjectRecord, CostEntry, Stores } from "../ports.js";
 import { mapCallLine } from "./costs.js";
 
 export const BOOK_WORKSPACE_ROOT = path.join(os.tmpdir(), "bookengine-ws");
-export const REDONE_FILE = "draft/redone.json";
+const REDONE_FILE = "draft/redone.json";
 const SKIP = new Set(["draft/ledger.json", "draft/calls.jsonl"]);
 
 export const bookWorkspaceDir = (bookId: string, root: string = BOOK_WORKSPACE_ROOT): string => path.join(root, bookId);
 
 /** The cost entries of a book are kept under this id; they never count toward a person's allowance. */
-export const bookCostId = (bookId: string): string => `book-${bookId}`;
+const bookCostId = (bookId: string): string => `book-${bookId}`;
 
 export type BookManifest = Map<string, { size: number; mtimeMs: number }>;
 
 /** The stored paths a stage reads (not the files it makes). */
-export function neededFiles(project: BookProjectRecord, stage: string): string[] {
+function neededFiles(project: BookProjectRecord, stage: string): string[] {
   const out = [REDONE_FILE];
   const sheets = project.cast.flatMap((c) => (c.sheet ? [`draft/sheets/${c.sheet}`] : []));
   if (stage === "sheets" || stage === "pictures") out.push(...sheets);

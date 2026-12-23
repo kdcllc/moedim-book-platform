@@ -114,6 +114,17 @@ self.addEventListener("fetch", event => {
   if (url.origin !== location.origin) return;
   // Order pictures can be redrawn under the same name, and orders are private and not saved offline: leave them to the network.
   if (url.pathname.startsWith("/orders/")) return;
+  // A page of the old site that is still open when this worker takes over asks for the old addresses. They are answered
+  // from the book's cache or from /api/books/hanukkah/, never from the site's own files (there are none), and never stored under
+  // their old address. Any other name under them takes the generic rules below, which never store an HTML answer at a picture address.
+  if (url.pathname === "/book/book.json" || /^\/(?:images|coloring)\//.test(url.pathname)) {
+    const target = oldToNew("hanukkah", url.pathname);
+    if (target) {
+      if (target.endsWith("/book.json")) event.respondWith(bookJson(event, "hanukkah", target));
+      else event.respondWith(cacheFirst(target, bookCache("hanukkah")));
+      return;
+    }
+  }
   // Anonymous book answers are kept for offline reading; nothing else under /api/ ever is.
   const book = API_BOOK.exec(url.pathname);
   if (book) {
@@ -138,11 +149,20 @@ self.addEventListener("fetch", event => {
   }
 });
 
+// An answer that is a web page must never be kept under the address of a book, a picture or a JSON file: a host that
+// falls back to index.html for a missing file answers 200 with HTML there.
+const DATA_ADDRESS = /\.(?:json|webp|png|jpe?g|avif|svg)$/i;
+const storable = (req, res) => {
+  const type = res.headers && res.headers.get && res.headers.get("content-type");
+  const path = new URL(typeof req === "string" ? req : req.url, location.origin).pathname;
+  return !(type && /text\/html/i.test(type) && DATA_ADDRESS.test(path));
+};
+
 async function networkFirst(req, cacheName, fallbackUrl) {
   const cache = await caches.open(cacheName);
   try {
     const res = await fetch(req, { cache: "no-cache" });
-    if (res.ok) cache.put(fallbackUrl || req, res.clone());
+    if (res.ok && storable(req, res)) cache.put(fallbackUrl || req, res.clone());
     return res;
   } catch {
     const hit = await cache.match(fallbackUrl || req, { ignoreSearch: true });
@@ -156,7 +176,7 @@ async function cacheFirst(req, cacheName) {
   const hit = await cache.match(req, { ignoreSearch: true });
   if (hit) return hit;
   const res = await fetch(req);
-  if (res.status === 200) cache.put(req, res.clone());
+  if (res.status === 200 && storable(req, res)) cache.put(req, res.clone());
   return res;
 }
 
@@ -164,12 +184,12 @@ async function cacheFirst(req, cacheName) {
 // next open); a book that is not cached is read from the network and kept. A request that asks for the newest copy
 // (header X-Newest-Book: 1, sent by "Save for offline") goes to the network and is not stored here; the page stores it once
 // every picture of it is saved. The cache mode cannot say this: a page reload makes every request "reload".
-async function bookJson(event, id) {
-  const req = event.request;
+async function bookJson(event, id, target) {
+  const req = target || event.request;
 
   const cache = await caches.open(bookCache(id));
   const hit = await cache.match(req, { ignoreSearch: true });
-  if (req.headers && req.headers.get("x-newest-book") === "1") {
+  if (!target && req.headers && req.headers.get("x-newest-book") === "1") {
     try {
       return await fetch(req);
     } catch (err) {
@@ -182,7 +202,7 @@ async function bookJson(event, id) {
     return hit;
   }
   const res = await fetch(req);
-  if (res.status === 200) cache.put(req, res.clone());
+  if (res.status === 200 && storable(req, res)) cache.put(req, res.clone());
   return res;
 }
 
@@ -190,14 +210,15 @@ async function bookJson(event, id) {
 // version, and nothing else is downloaded. A saved book (marker) is kept whole: the new book.json replaces the old one only
 // when every picture of it is stored; any failure leaves the old copy alone.
 async function refreshBook(cache, id, req, hit) {
+  const reqUrl = typeof req === "string" ? req : req.url;
   try {
-    const res = await fetch(req.url, { cache: "no-cache" });
+    const res = await fetch(reqUrl, { cache: "no-cache" });
     if (res.status !== 200) return;
     const fresh = await res.clone().json().catch(() => null);
     const old = await hit.clone().json().catch(() => null);
     if (!fresh || !Array.isArray(fresh.pages) || (old && old.version === fresh.version)) return;
     if (!(await cache.match(savedMarker(id)))) {
-      await cache.put(req.url, res);
+      await cache.put(reqUrl, res);
       // Pictures the new book.json no longer names are dropped, now that it is stored.
       const named = pictureFiles(fresh).map(f => `/api/books/${id}/${f}`);
       for (const r of await cache.keys()) {
@@ -215,7 +236,7 @@ async function refreshBook(cache, id, req, hit) {
       if (pic.status !== 200) return;
       await cache.put(url, pic);
     }
-    await cache.put(req.url, res);
+    await cache.put(reqUrl, res);
     await cache.put(savedMarker(id), new Response(String(fresh.version || "")));
     for (const r of await cache.keys()) {
       const path = new URL(r.url).pathname;
