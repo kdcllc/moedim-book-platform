@@ -6,6 +6,7 @@ import type {
   AdminCatalogListView,
   AdminCost,
   AdminMe,
+  AdminOrder,
   AdminPerson,
   AdminSettings,
   AdminSupportThreadSummary,
@@ -58,6 +59,7 @@ export const adminApi = {
     call<AdminPerson>(`/api/admin/people/${enc(userId)}/email`, "PUT", { email }),
   books: (userId: string) => call<AdminBook[]>(`/api/admin/people/${enc(userId)}/books`),
   costs: (orderId: string) => call<AdminCost[]>(`/api/admin/books/${enc(orderId)}/costs`),
+  orders: () => call<AdminOrder[]>("/api/admin/orders"),
   settings: () => call<AdminSettings>("/api/admin/settings"),
   saveSettings: (s: { userCapUsd: number; orderCapUsd: number }) =>
     call<AdminSettings>("/api/admin/settings", "PUT", s),

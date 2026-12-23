@@ -1,0 +1,83 @@
+.orders-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  align-items: end;
+  margin: var(--space-4) 0;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.chip {
+  min-height: 44px;
+  padding: 0 var(--space-4);
+  border: 1px solid var(--input-border);
+  border-radius: var(--radius-lg);
+  background: var(--surface-raised);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+.chip.on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+.orders-search-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.orders-search {
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--input-border);
+  border-radius: var(--radius);
+  background: var(--surface-raised);
+  color: var(--ink);
+  font: inherit;
+}
+.order-timeline {
+  list-style: none;
+  margin: var(--space-3) 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+.order-timeline li {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--ink-soft);
+}
+.order-timeline li.done {
+  color: var(--ink);
+}
+.order-timeline li.current {
+  border-color: var(--accent);
+  color: var(--ink);
+  font-weight: 700;
+}
+.step-note {
+  color: var(--ink-soft);
+  font-size: var(--text-sm);
+}
+.order-meta,
+.order-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+.error-box .btn {
+  margin-left: var(--space-3);
+}
+.adm-table td a,
+.adm-table td .pill {
+  white-space: nowrap;
+}

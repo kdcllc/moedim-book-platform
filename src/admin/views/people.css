@@ -1,0 +1,108 @@
+/* People and Person views: tokens only. */
+.pp-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2) var(--space-4);
+  margin: 0 0 var(--space-3);
+}
+.pp-tools .field {
+  flex: 1 1 14rem;
+  max-width: 24rem;
+  margin: 0;
+}
+.pp-tools input[type="search"] {
+  width: 100%;
+  min-height: 44px;
+  box-sizing: border-box;
+  border: 1px solid var(--input-border);
+  border-radius: var(--radius);
+  background: var(--surface-raised);
+  color: var(--ink);
+  padding: 0 var(--space-3);
+}
+.pp-count {
+  margin: 0;
+  color: var(--ink-soft);
+}
+.pp-who {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.pp-sort button {
+  min-height: 44px;
+  padding: 0 var(--space-2);
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.pp-sort[aria-sort="ascending"] button::after {
+  content: " \25B2";
+}
+.pp-sort[aria-sort="descending"] button::after {
+  content: " \25BC";
+}
+.pp-table .btn,
+.pp-card .btn,
+.pp-links a {
+  min-height: 44px;
+}
+.pp-links {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.pp-back {
+  margin: 0 0 var(--space-3);
+}
+.pp-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: var(--space-4);
+  margin: 0 0 var(--space-4);
+}
+.pp-card {
+  min-width: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow);
+  margin: 0 0 var(--space-4);
+}
+.pp-cards .pp-card {
+  margin: 0;
+}
+.pp-card h3 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-lg);
+  overflow-wrap: anywhere;
+}
+.pp-card .adm-form {
+  gap: var(--space-2);
+}
+.pp-card .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.pp-head {
+  padding: var(--space-2) var(--space-3);
+  margin: 0 0 var(--space-3);
+}
+.pp-head h3 {
+  margin: 0;
+}
+.pp-head .hint {
+  margin: 0;
+}
+.pp-back {
+  min-height: 44px;
+  margin: 0;
+}

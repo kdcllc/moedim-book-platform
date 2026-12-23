@@ -1,0 +1,168 @@
+/* Support inbox and thread. Tokens only (docs/family-book/admin-design.md). */
+.sup-section {
+  margin: 0 0 var(--space-5);
+}
+.sup-section[hidden] {
+  display: none;
+}
+.sup-filter {
+  display: inline-flex;
+  flex-wrap: wrap;
+  border: 2px solid var(--input-border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  margin: 0 0 var(--space-3);
+}
+.sup-actions .btn,
+.sup-assign .btn {
+  min-height: 44px;
+}
+.sup-filter .btn {
+  border: 0;
+  border-radius: 0;
+  min-width: 5rem;
+  min-height: 44px;
+  background: var(--surface-raised);
+  color: var(--ink);
+}
+.sup-filter .btn + .btn {
+  border-left: 2px solid var(--input-border);
+}
+.sup-filter .btn.selected {
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 700;
+}
+.sup-empty {
+  color: var(--ink-soft);
+  padding: var(--space-4);
+  border: 1px dashed var(--border);
+  border-radius: var(--radius);
+}
+.sup-table td.subject {
+  min-width: 12rem;
+  overflow-wrap: anywhere;
+}
+.sup-table .pill {
+  margin-left: var(--space-2);
+}
+.sup-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+}
+.sup-main,
+.sup-side {
+  display: grid;
+  gap: var(--space-4);
+  align-content: start;
+  min-width: 0;
+}
+.sup-head {
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--space-4);
+  box-shadow: var(--shadow);
+}
+.sup-head h3 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-lg);
+  overflow-wrap: anywhere;
+}
+.sup-head .pill {
+  margin-left: var(--space-2);
+}
+.sup-meta {
+  color: var(--ink-soft);
+  margin: 0 0 var(--space-2);
+  overflow-wrap: anywhere;
+}
+.sup-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+}
+.sup-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 var(--space-1);
+}
+.sup-thread-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-3);
+}
+.sup-entry {
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--space-3) var(--space-4);
+}
+.sup-entry.reply {
+  border-left: 4px solid var(--accent);
+}
+.sup-entry.note {
+  background: var(--warning-bg);
+  color: var(--warning-ink);
+  border-color: var(--warning-ink);
+}
+.sup-entry-meta {
+  margin: 0 0 var(--space-1);
+  color: var(--ink-soft);
+  font-size: var(--text-sm);
+}
+.sup-entry.note .sup-entry-meta {
+  color: var(--warning-ink);
+}
+.sup-entry-body {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.sup-box {
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--space-4);
+}
+.sup-box.note {
+  border-left: 4px solid var(--warning-ink);
+}
+.sup-box h3 {
+  margin: 0 0 var(--space-3);
+  font-size: var(--text-lg);
+}
+.sup-stack .field {
+  margin: 0 0 var(--space-3);
+}
+.sup-stack textarea,
+.sup-assign select {
+  width: 100%;
+  font: inherit;
+  padding: var(--space-2) var(--space-3);
+}
+.sup-assign select {
+  min-height: 44px;
+}
+.sup-assign {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0 0 var(--space-3);
+}
+.sup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-2);
+}
+@media (min-width: 80rem) {
+  .sup-layout {
+    grid-template-columns: minmax(20rem, 2fr) minmax(16rem, 1fr);
+    align-items: start;
+  }
+}

@@ -1,0 +1,131 @@
+/* Books view and the New book stepper. Tokens only (docs/family-book/admin-design.md). */
+.books-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  margin: var(--space-3) 0;
+}
+.books-note {
+  margin: 0 0 var(--space-3);
+}
+.books-form {
+  display: block;
+  max-width: 32rem;
+  margin: var(--space-4) 0;
+}
+.books-form h3 {
+  margin: 0 0 var(--space-3);
+}
+.books-form .field {
+  margin: 0 0 var(--space-4);
+}
+.books-form .hint {
+  margin: var(--space-1) 0 var(--space-2);
+}
+.books-form fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+.books-form .check {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  margin: var(--space-2) 0;
+}
+.books-form .check input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  margin: 0;
+}
+.books-form .check label {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  cursor: pointer;
+}
+.books-dup {
+  margin: calc(-1 * var(--space-2)) 0 var(--space-4);
+}
+.books-dup a {
+  color: var(--accent);
+}
+.books-checklist,
+.books-commands {
+  padding: 0;
+  margin: var(--space-3) 0;
+  display: grid;
+  gap: var(--space-3);
+}
+.books-commands li {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+.books-commands code,
+.books-checklist code {
+  background: var(--neutral-bg);
+  color: var(--neutral-ink);
+  border-radius: var(--radius-sm);
+  padding: 0 var(--space-2);
+  overflow-wrap: anywhere;
+}
+.books-steps {
+  margin: var(--space-4) 0;
+}
+.books-steps .stepper {
+  margin: 0;
+}
+.books-steps .stepper li {
+  color: var(--ink-soft);
+}
+.books-steps .stepper .done {
+  color: var(--success-ink);
+}
+.books-steps .step-no {
+  display: inline-block;
+  min-width: 1.5rem;
+  text-align: center;
+  border: 2px solid var(--input-border);
+  border-radius: var(--radius-lg);
+}
+.books-cover {
+  max-width: 32rem;
+  margin: var(--space-4) 0;
+}
+.books-summary {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--space-1) var(--space-4);
+  margin: var(--space-3) 0;
+}
+.books-summary dt {
+  color: var(--ink-soft);
+}
+.books-summary dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.books-warn {
+  background: var(--warning-bg);
+  color: var(--warning-ink);
+  border-radius: var(--radius);
+  padding: var(--space-3);
+}
+@media (min-width: 64rem) {
+  .books-steps .stepper {
+    flex-wrap: nowrap;
+    white-space: nowrap;
+  }
+  .books-commands .btn {
+    min-height: 2rem;
+    padding: var(--space-1) var(--space-3);
+    flex: none;
+    width: auto;
+  }
+}
