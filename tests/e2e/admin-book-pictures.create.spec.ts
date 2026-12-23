@@ -97,9 +97,9 @@ test("setup: propose, draw sheets, redo with a note, use the earlier sheet and a
   await page.getByRole("button", { name: "Use the previous sheet of maya" }).click();
   await expect.poll(() => sent(ps, "PUT", "projects/sukkot/cast/maya/sheet")).toHaveLength(1);
   await expect(page.getByRole("button", { name: "Use the previous sheet of maya" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Next: Pictures" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Next: Pictures" })).toBeDisabled();
   await page.getByRole("button", { name: "Approve the sheet of maya" }).click();
-  await expect(page.getByRole("button", { name: "Next: Pictures" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Next: Pictures" })).toBeEnabled();
   expect(sent(ps, "PUT", "projects/sukkot/cast/maya/approval")[0]?.body).toMatchObject({ approved: true });
 });
 

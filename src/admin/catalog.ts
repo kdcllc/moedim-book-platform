@@ -131,7 +131,6 @@ export function detailsForm(cfg: DetailsFormConfig): HTMLFormElement {
   const version = text(e?.version ?? "1.0.0", 20, { required: true });
   const pers = h("input", { type: "checkbox", id: `books-pers-${mode}` });
   pers.checked = e?.personalizable ?? false;
-  const bookUrl = h("input", { type: "text", readonly: true, value: e ? e.bundle.bookUrl : "" });
 
   const f = {
     id: field("Book id", idIn, "Lowercase letters, digits and hyphens, up to 40. It cannot change after saving."),
@@ -139,22 +138,19 @@ export function detailsForm(cfg: DetailsFormConfig): HTMLFormElement {
     subtitle: field("Subtitle", subtitle),
     ages: field("Ages", ages),
     language: field("Language", language, "For example en or en-US."),
-    cover: field("Cover image URL", cover),
+    cover: field(
+      "Cover image URL",
+      cover,
+      "Leave this empty to use the book's own cover. Only for a picture hosted elsewhere.",
+    ),
     status: field("Status", statusSel, "Only published books show in the reader's library."),
     sort: field("Sort order", sort, `A whole number from 0 to ${CATALOG_SORT_MAX}.`),
     version: field("Version", version, "Like 1.0.0."),
-    bookUrl: field("Book file URL", bookUrl, "Filled from the book id."),
   };
+  const advanced = h("details", { class: "books-details" }, [h("summary", {}, "Advanced"), f.cover.root]);
+  advanced.open = !!e?.coverImage;
   const dup = h("p", { class: "books-dup" });
   dup.hidden = true;
-  const syncUrl = (): void => {
-    if (e) return;
-    const v = idIn.value.trim();
-    bookUrl.value = isBookId(v) ? bookUrls(v).bookJson : "";
-  };
-  idIn.addEventListener("input", syncUrl);
-  syncUrl();
-
   const save = button(cfg.submitLabel, () => {}, { primary: true, type: "submit" });
   const status = (): CatalogStatus => (mode === "edit" ? (statusSel.value as CatalogStatus) : (e?.status ?? "draft"));
   const form = h(
@@ -212,7 +208,6 @@ export function detailsForm(cfg: DetailsFormConfig): HTMLFormElement {
         f.subtitle.root,
         f.ages.root,
         f.language.root,
-        mode === "edit" ? f.cover.root : false,
         mode === "edit" ? f.status.root : false,
         f.sort.root,
         f.version.root,
@@ -220,7 +215,7 @@ export function detailsForm(cfg: DetailsFormConfig): HTMLFormElement {
           pers,
           h("label", { for: pers.id }, "Families can make their own version of this book"),
         ]),
-        f.bookUrl.root,
+        mode === "edit" ? advanced : false,
       ]),
       h("div", { class: "books-actions" }, [save, ...(cfg.extra ?? [])]),
       cfg.msg,
