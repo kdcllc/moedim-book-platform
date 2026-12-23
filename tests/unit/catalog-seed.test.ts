@@ -108,6 +108,15 @@ describe("catalog:seed", () => {
     expect(s.bundle).toEqual({ kind: "static", bookUrl: "/books/sample/book.json" });
   });
 
+  it("does not invent an entry for a missing book", () => {
+    rmSync(join(repo, "public", "book"), { recursive: true, force: true });
+    const r = seed();
+    expect(r.code).toBe(0);
+    expect(existsSync(entryFile("hanukkah"))).toBe(false);
+    expect(existsSync(entryFile("sample"))).toBe(true);
+    expect(seed(["--book", "hanukkah"]).code).toBe(1);
+  });
+
   it("a second run changes nothing and says so", () => {
     seed();
     const before = [readFileSync(entryFile("hanukkah"), "utf8"), readFileSync(entryFile("sample"), "utf8")];

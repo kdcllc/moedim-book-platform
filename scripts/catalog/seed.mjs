@@ -2,12 +2,11 @@
 // Fills the catalog store with an entry for every book present. Safe to repeat: a missing entry is created,
 // an existing one only gets its `version` refreshed from book.json (admin edits are kept).
 // Run from the repository root: npm run catalog:seed -- --help
-import { randomUUID } from "node:crypto";
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { createRequire } from "node:module";
-import { dirname, join, resolve } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { bookPaths, builtInCatalogEntry, checkBookId, DEFAULT_BOOK_ID, listBooks } from "../book-paths.mjs";
+import { openCatalogStore, StoreProblem } from "../books/store.mjs";
 
 const HELP = `Usage: npm run catalog:seed -- [--book <id>] [--dry-run] [--help]
 
@@ -95,70 +94,6 @@ function currentVersion(repoRoot, id) {
   return typeof v === "string" && CATALOG_VERSION.test(v) ? v : undefined;
 }
 
-function fsStore(env) {
-  const dir = join(resolve(process.cwd(), env.STORE_FS_ROOT || ".api-data"), "catalog");
-  const file = (id) => join(dir, `${checkBookId(id)}.json`);
-  const write = (r) => {
-    mkdirSync(dir, { recursive: true });
-    const saved = { ...r, etag: randomUUID() };
-    const tmp = `${file(r.id)}.${process.pid}.tmp`;
-    writeFileSync(tmp, JSON.stringify(saved));
-    renameSync(tmp, file(r.id));
-  };
-  return {
-    async get(id) {
-      try {
-        return JSON.parse(readFileSync(file(id), "utf8"));
-      } catch (e) {
-        if (e?.code === "ENOENT") return null;
-        throw e;
-      }
-    },
-    create: async (r) => write(r),
-    update: async (r) => write(r),
-  };
-}
-
-async function azureStore(env) {
-  const endpoint = env.COSMOS_ENDPOINT;
-  if (!endpoint) throw new Problem("COSMOS_ENDPOINT is not set");
-  const apiRequire = createRequire(join(dirname(fileURLToPath(import.meta.url)), "..", "..", "api", "package.json"));
-  let CosmosClient;
-  let DefaultAzureCredential;
-  try {
-    ({ CosmosClient } = apiRequire("@azure/cosmos"));
-    ({ DefaultAzureCredential } = apiRequire("@azure/identity"));
-  } catch {
-    throw new Problem("the api/ packages are missing; run npm run api:install");
-  }
-  const db = new CosmosClient({ endpoint, aadCredentials: new DefaultAzureCredential() }).database(
-    env.COSMOS_DATABASE || "familybook",
-  );
-  const container = db.container("catalog");
-  try {
-    await container.read();
-  } catch (e) {
-    if (e?.code === 404) throw new Problem('the Cosmos container "catalog" does not exist');
-    throw new Problem("cannot reach the Cosmos catalog container");
-  }
-  const strip = (doc) => {
-    const { _rid, _self, _attachments, _ts, _etag, ...rest } = doc;
-    return rest;
-  };
-  return {
-    async get(id) {
-      const { resource } = await container.item(checkBookId(id), id).read();
-      return resource ? strip(resource) : null;
-    },
-    create: async (r) => {
-      await container.items.create(r);
-    },
-    update: async (r) => {
-      await container.items.upsert(r);
-    },
-  };
-}
-
 export async function run(argv, env = process.env, log = console.log) {
   const args = parseArgs(argv);
   if (args.help) {
@@ -166,7 +101,8 @@ export async function run(argv, env = process.env, log = console.log) {
     return 0;
   }
   const repoRoot = process.cwd();
-  const all = listBooks(repoRoot);
+  // Only books whose book file is present: the seed never invents an entry for a missing book.
+  const all = listBooks(repoRoot).filter((id) => existsSync(bookPaths(repoRoot, id).bookFile));
   let ids = all;
   if (args.book) {
     if (!all.includes(args.book)) throw new Problem(`no book "${args.book}" is present`);
@@ -174,7 +110,13 @@ export async function run(argv, env = process.env, log = console.log) {
   }
   const kind = env.STORE || "fs";
   if (kind !== "fs" && kind !== "azure") throw new Usage("STORE must be fs or azure");
-  const store = kind === "fs" ? fsStore(env) : await azureStore(env);
+  let store;
+  try {
+    store = await openCatalogStore(env);
+  } catch (e) {
+    if (e instanceof StoreProblem) throw new Problem(e.message);
+    throw e;
+  }
 
   const now = new Date().toISOString();
   let created = 0;
@@ -185,14 +127,14 @@ export async function run(argv, env = process.env, log = console.log) {
     if (!existing) {
       const entry = newEntry(repoRoot, id, all.indexOf(id), now);
       log(`${args.dryRun ? "would create" : "create"} ${id} (${entry.status})`);
-      if (!args.dryRun) await store.create(entry);
+      if (!args.dryRun) await store.put(entry);
       created++;
       continue;
     }
     const version = currentVersion(repoRoot, id);
     if (version && existing.version !== version) {
       log(`${args.dryRun ? "would update" : "update"} ${id} version ${existing.version} -> ${version}`);
-      if (!args.dryRun) await store.update({ ...existing, version });
+      if (!args.dryRun) await store.put({ ...existing, version });
       updated++;
     } else {
       log(`unchanged ${id}`);

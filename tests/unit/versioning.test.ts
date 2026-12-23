@@ -70,3 +70,10 @@ describe("needsResave", () => {
     expect(needsResave("1.1.1", "1.2.0")).toBe(true);
   });
 });
+
+describe("npm version", () => {
+  it("no longer runs a script that changes a book file", () => {
+    const pkg = JSON.parse(readFileSync("package.json", "utf8"));
+    expect(pkg.scripts.version).toBeUndefined();
+  });
+});

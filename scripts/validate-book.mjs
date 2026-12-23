@@ -1,25 +1,31 @@
 // Checks the book before it is published. No dependencies.
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { bookPaths, checkBookId, DEFAULT_BOOK_ID, listBooks } from "./book-paths.mjs";
 import { RISKY_WORDS, textHash } from "./book-utils.mjs";
 import { MAX_MEMBERS, MOUSE_HINT_MAX, READER_MAX_BYTES } from "./family/order.mjs";
 
 // Usage: node scripts/validate-book.mjs [public] [--book <bookId>] [--order <orderId>]
-const argv = process.argv.slice(2);
-let root = "public",
-  orderArg = null,
-  bookArg = null;
-for (let i = 0; i < argv.length; i++) {
-  if (argv[i] === "--order") orderArg = argv[++i] ?? "";
-  else if (argv[i] === "--book") bookArg = argv[++i] ?? "";
-  else root = argv[i];
+let root = "public";
+let orderArg = null;
+let bookArg = null;
+let bookIds = [DEFAULT_BOOK_ID];
+function readArgs() {
+  const argv = process.argv.slice(2);
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === "--order") orderArg = argv[++i] ?? "";
+    else if (argv[i] === "--book") bookArg = argv[++i] ?? "";
+    else root = argv[i];
+  }
+  // The books present under `root` (the public folder); a book is present when its book file is.
+  const repoRoot = dirname(resolve(root));
+  if (basename(resolve(root)) === "public") bookIds = listBooks(repoRoot).filter((id) => existsSync(bookFile(id)));
+  else {
+    console.log(`WARNING: ${root} is not a public/ folder; checking Hanukkah only`);
+    bookIds = existsSync(bookFile(DEFAULT_BOOK_ID)) ? [DEFAULT_BOOK_ID] : [];
+  }
 }
-// The books present under `root` (the public folder). The folders come from book-paths.mjs, relative to it.
-const repoRoot = dirname(resolve(root));
-const isPublicFolder = basename(resolve(root)) === "public";
-const bookIds = isPublicFolder ? listBooks(repoRoot) : [DEFAULT_BOOK_ID];
-if (!isPublicFolder) console.log(`WARNING: ${root} is not a public/ folder; checking Hanukkah only`);
 // A non-default book's picture names are relative to its own folder (bookPaths(...).publicDir), as in the
 // reader (base + image.file): "images/…" for pictures, "coloring/…" for coloring pages, no ".." segment.
 // Hanukkah's folder is public/ itself, so its names resolve against `root` as before.
@@ -57,7 +63,10 @@ function checkHiddenMouse(p, orderId, problems) {
 }
 
 // The per-page checks shared by the foundation and the order books (orderId null for the foundation).
-function checkBook(book, problems, warnings, orderId = null, catalogId = null) {
+function checkBook(book, existing, problems, warnings, orderId = null, catalogId = null) {
+  // A catalog book is published as v/<x.y.z>/book.json, so it must name its version (an order book's is checked apart).
+  if (orderId === null && (typeof book.version !== "string" || !/^\d+\.\d+\.\d+$/.test(book.version)))
+    problems.push('book.json needs a "version" like 1.0.0');
   if (book.publisher && (!book.publisher.name || !/^https:\/\//.test(book.publisher.url ?? "")))
     problems.push("book.json publisher needs a name and an https url");
   if (!book.imageStyle) warnings.push("book.json has no imageStyle (needed to generate pictures)");
@@ -104,13 +113,28 @@ function checkBook(book, problems, warnings, orderId = null, catalogId = null) {
         problems.push(`page ${n}: ${file} is outside this book's own folder (${ownFolder(kind)})`);
         continue;
       }
-      if (existsSync(join(own ? bookFolder(catalogId) : root, file))) kind === "picture" ? pictures++ : coloring++;
+      if (existing.has(file)) kind === "picture" ? pictures++ : coloring++;
       else warnings.push(`page ${n}: ${kind} not made yet (${file})`);
     }
   }
 
   return { seen, pictures, coloring };
 }
+
+/**
+ * The rules of a book, as a pure function. `existing` has `has(name)` for the picture names that exist, as the book
+ * writes them ("images/p01.jpg"; an order book's "orders/<id>/..."). `orderId` marks a family order book; `catalogId`
+ * a catalog book (another book than Hanukkah must keep its pictures in its own images/ and coloring/ folders).
+ * Returns { problems, warnings, pages, pictures, coloring }.
+ */
+export function validateBook(book, existing, { orderId = null, catalogId = null } = {}) {
+  const problems = [];
+  const warnings = [];
+  const r = checkBook(book, existing, problems, warnings, orderId, catalogId);
+  return { problems, warnings, pages: r.seen.size, pictures: r.pictures, coloring: r.coloring };
+}
+
+const existingIn = (folder) => ({ has: (file) => existsSync(join(folder, file)) });
 
 function report(label, problems, warnings, r) {
   console.log(`${label}${r.seen.size} pages checked. Pictures: ${r.pictures}. Coloring pages: ${r.coloring}.`);
@@ -131,7 +155,7 @@ function checkOrder(orderId) {
     report(`order ${orderId}: `, problems, warnings, { seen: new Set(), pictures: 0, coloring: 0 });
     return problems.length;
   }
-  const r = checkBook(book, problems, warnings, orderId);
+  const r = checkBook(book, existingIn(root), problems, warnings, orderId);
   const pz = book.personalization;
   // The foundation is the base book named by the order (absent = Hanukkah).
   let foundation = null;
@@ -202,7 +226,7 @@ function checkOrder(orderId) {
   }
   for (const p of book.pages ?? []) {
     for (const file of [p.image?.file, p.coloring?.file]) {
-      if (!file || !file.startsWith(`orders/${orderId}/`)) continue;
+      if (!file?.startsWith(`orders/${orderId}/`)) continue;
       try {
         const size = statSync(join(root, file)).size;
         if (size > READER_MAX_BYTES)
@@ -218,7 +242,7 @@ function checkOrder(orderId) {
   return problems.length;
 }
 
-// One catalog book: its own files, the package.json version, the 400 KB reader budget. Hanukkah prints as before;
+// One catalog book: its own files, the 400 KB reader budget. Hanukkah prints as before;
 // another book's report and messages carry a "[<id>] " prefix. Returns 1 when it has problems.
 function checkCatalogBook(id) {
   const tag = id === DEFAULT_BOOK_ID ? "" : `[${id}] `;
@@ -231,18 +255,14 @@ function checkCatalogBook(id) {
     console.log(`PROBLEM: ${tag}book.json: ${e.message}`);
     return 1;
   }
-  // The book carries the app version (package.json); `npm version` keeps them equal.
-  try {
-    const pkg = JSON.parse(readFileSync("package.json", "utf8"));
-    if (!book.version) problems.push(`book.json has no "version" (run: node scripts/sync-book-version.mjs)`);
-    else if (book.version !== pkg.version)
-      problems.push(
-        `book.json version ${book.version} differs from package.json ${pkg.version} (run: node scripts/sync-book-version.mjs)`,
-      );
-  } catch {
-    warnings.push("package.json not found next to the book; version not checked");
-  }
-  const result = checkBook(book, problems, warnings, null, id);
+  const result = checkBook(
+    book,
+    existingIn(id === DEFAULT_BOOK_ID ? root : bookFolder(id)),
+    problems,
+    warnings,
+    null,
+    id,
+  );
   // Referenced pictures must stay within the reader budget (full-size masters live in art/).
   for (const p of book.pages ?? []) {
     for (const [kind, file] of [
@@ -271,37 +291,46 @@ function checkCatalogBook(id) {
   return problems.length ? 1 : 0;
 }
 
-if (orderArg !== null) {
-  if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(orderArg)) {
-    console.log(`PROBLEM: invalid order id "${orderArg}"`);
-    process.exit(1);
+function main() {
+  readArgs();
+  if (orderArg !== null) {
+    if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(orderArg)) {
+      console.log(`PROBLEM: invalid order id "${orderArg}"`);
+      process.exit(1);
+    }
+    process.exit(checkOrder(orderArg) ? 1 : 0);
   }
-  process.exit(checkOrder(orderArg) ? 1 : 0);
+
+  let selected = bookIds;
+  if (bookArg !== null) {
+    let ok = true;
+    try {
+      checkBookId(bookArg);
+    } catch {
+      ok = false;
+    }
+    if (!ok || !bookIds.includes(bookArg)) {
+      console.log(`PROBLEM: unknown book ${bookArg}`);
+      process.exit(1);
+    }
+    selected = [bookArg];
+  }
+
+  if (selected.length === 0) {
+    console.log("No book folder is present; nothing to check.");
+    process.exit(0);
+  }
+  let failed = 0;
+  for (const id of selected) failed += checkCatalogBook(id);
+
+  let orderProblems = 0;
+  const ordersDir = join(root, "orders");
+  if (bookArg === null && existsSync(ordersDir)) {
+    for (const d of readdirSync(ordersDir).sort()) {
+      if (existsSync(join(ordersDir, d, "book.json"))) orderProblems += checkOrder(d) ? 1 : 0;
+    }
+  }
+  process.exit(failed || orderProblems ? 1 : 0);
 }
 
-let selected = bookIds;
-if (bookArg !== null) {
-  let ok = true;
-  try {
-    checkBookId(bookArg);
-  } catch {
-    ok = false;
-  }
-  if (!ok || !bookIds.includes(bookArg)) {
-    console.log(`PROBLEM: unknown book ${bookArg}`);
-    process.exit(1);
-  }
-  selected = [bookArg];
-}
-
-let failed = 0;
-for (const id of selected) failed += checkCatalogBook(id);
-
-let orderProblems = 0;
-const ordersDir = join(root, "orders");
-if (bookArg === null && existsSync(ordersDir)) {
-  for (const d of readdirSync(ordersDir).sort()) {
-    if (existsSync(join(ordersDir, d, "book.json"))) orderProblems += checkOrder(d) ? 1 : 0;
-  }
-}
-process.exit(failed || orderProblems ? 1 : 0);
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();
