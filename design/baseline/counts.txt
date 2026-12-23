@@ -1,2 +1,2 @@
-typescript-biome 233
-typescript-knip 16
+typescript-biome 240
+typescript-knip 23

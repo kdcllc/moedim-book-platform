@@ -1,16 +1,23 @@
 knip|knip-unused-exported-types|api/src/ports.ts|ApiError, EstimateView, ShareView, FamilyDoc
 knip|knip-unused-exported-types|api/test/helpers.ts|FakeWorkflow, CallOpts
+knip|knip-unused-exported-types|src/create/api-types.ts|PersonMode, PhotoView, PhotoCheckView, RunState, RunUntil, SupportMessageView (types)
 knip|knip-unused-exported-types|src/create/api.ts|ApiClient
+knip|knip-unused-exported-types|src/types.ts|PageImage, ColoringPage, HiddenMouse, BibleVersion, SourceLink, Publisher, PersonalizationPerson, Personalization
 knip|knip-unused-exports|api/src/adapters/index.ts|createFsStores
 knip|knip-unused-exports|api/src/auth/routes.ts|maxSendsOf
+knip|knip-unused-exports|api/src/core/admin.ts|MAX_ADMIN_CAP_USD
 knip|knip-unused-exports|api/src/core/limits.ts|DEFAULT_USER_CAP_USD
 knip|knip-unused-exports|api/src/core/order-view.ts|DEFAULT_CAP_USD, listByName
+knip|knip-unused-exports|api/src/pipeline.ts|parseRedo, estimateClaudeCost, estimateImageCost, isChildAge, MAX_MEMBERS, orderPaths (pipeline)
+knip|knip-unused-exports|api/src/workflow/workspace.ts|defaultRepoRoot, contentTypeOf
 knip|knip-unused-exports|api/test/helpers.ts|tempRoots
 knip|knip-unused-exports|src/coloring.ts|coloringFileName
+knip|knip-unused-exports|src/create/api-types.ts|SHARE_TOKEN (types)
 knip|knip-unused-exports|src/create/hosted.ts|NOTHING_LOST_KEPT
 knip|knip-unused-exports|src/create/image-prep.ts|MAX_SIDE
 knip|knip-unused-exports|src/create/run-progress.ts|TYPICAL_ITEM_MS
 knip|knip-unused-exports|src/create/run-wait.ts|STAGE_WORDS
 knip|knip-unused-exports|src/create/ui.ts|PICTURE_FAILED, showError, stubStep
 knip|knip-unused-exports|src/pageView.ts|buildMouseHunt
+knip|knip-unused-exports|tests/e2e/fixtures/order-book.ts|buildFixtureBook
 knip|knip-unused-exports|tests/fixtures/repo-tools/shims.ts|REPO_ROOT

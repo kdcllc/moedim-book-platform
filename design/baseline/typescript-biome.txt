@@ -2,10 +2,13 @@ biome|lint/complexity/noCommaOperator|tests/unit/family-book-pages.test.ts|The c
 biome|lint/complexity/noImportantStyles|src/create/create.css|Avoid the use of the !important style.
 biome|lint/complexity/noImportantStyles|src/styles.css|Avoid the use of the !important style.
 biome|lint/complexity/useMathMinMax|src/main.ts|This ternary is selecting the larger of the same two operands, which can be simplified.
+biome|lint/complexity/useOptionalChain|api/src/core/admin.ts|Change to an optional chain.
 biome|lint/complexity/useOptionalChain|api/src/core/support.ts|Change to an optional chain.
 biome|lint/complexity/useOptionalChain|api/src/functions/http.ts|Change to an optional chain.
 biome|lint/complexity/useOptionalChain|api/src/workflow/activities.ts|Change to an optional chain.
 biome|lint/complexity/useOptionalChain|scripts/pdf/layout.mjs|Change to an optional chain.
+biome|lint/complexity/useOptionalChain|scripts/validate-book.mjs|Change to an optional chain.
+biome|lint/complexity/useOptionalChain|src/admin/main.ts|Change to an optional chain.
 biome|lint/complexity/useOptionalChain|src/create/router.ts|Change to an optional chain.
 biome|lint/complexity/useOptionalChain|src/create/run-wait.ts|Change to an optional chain.
 biome|lint/correctness/noUnusedFunctionParameters|api/test/contract.test.ts|This parameter o is unused.
@@ -52,6 +55,7 @@ biome|lint/style/noNonNullAssertion|api/test/support-email.test.ts|Forbidden non
 biome|lint/style/noNonNullAssertion|api/test/support.test.ts|Forbidden non-null assertion.
 biome|lint/style/noNonNullAssertion|api/test/workflow-e2e.test.ts|Forbidden non-null assertion.
 biome|lint/style/noNonNullAssertion|api/test/workflow.test.ts|Forbidden non-null assertion.
+biome|lint/style/noNonNullAssertion|src/admin/main.ts|Forbidden non-null assertion.
 biome|lint/style/noNonNullAssertion|src/create/main.ts|Forbidden non-null assertion.
 biome|lint/style/noNonNullAssertion|src/create/router.ts|Forbidden non-null assertion.
 biome|lint/style/noNonNullAssertion|src/create/run-progress.ts|Forbidden non-null assertion.
@@ -65,6 +69,7 @@ biome|lint/style/noNonNullAssertion|tests/e2e/crop.create.spec.ts|Forbidden non-
 biome|lint/style/noNonNullAssertion|tests/e2e/progress.create.spec.ts|Forbidden non-null assertion.
 biome|lint/style/noNonNullAssertion|tests/e2e/share.create.spec.ts|Forbidden non-null assertion.
 biome|lint/style/noNonNullAssertion|tests/e2e/support.create.spec.ts|Forbidden non-null assertion.
+biome|lint/style/noNonNullAssertion|tests/e2e/version.spec.ts|Forbidden non-null assertion.
 biome|lint/style/noNonNullAssertion|tests/unit/art-copies.test.ts|Forbidden non-null assertion.
 biome|lint/style/noNonNullAssertion|tests/unit/create-api.test.ts|Forbidden non-null assertion.
 biome|lint/style/noNonNullAssertion|tests/unit/create-contract.test.ts|Forbidden non-null assertion.
@@ -171,6 +176,7 @@ biome|lint/suspicious/noAssignInExpressions|src/create/steps/photos.ts|The assig
 biome|lint/suspicious/noAssignInExpressions|tests/e2e/admin.create.spec.ts|The assignment should not be in an expression.
 biome|lint/suspicious/noAssignInExpressions|tests/unit/write-prompts.test.ts|The assignment should not be in an expression.
 biome|lint/suspicious/noConfusingVoidType|api/src/core/support.ts|void is confusing inside a union type.
+biome|lint/suspicious/noConfusingVoidType|src/admin/main.ts|void is confusing inside a union type.
 biome|lint/suspicious/noControlCharactersInRegex|api/src/core/support.ts|Unexpected control character in a regular expression.
 biome|lint/suspicious/noControlCharactersInRegex|scripts/create-api/server.mjs|Unexpected control character in a regular expression.
 biome|lint/suspicious/noControlCharactersInRegex|src/create/account.ts|Unexpected control character in a regular expression.
@@ -225,6 +231,7 @@ biome|lint/suspicious/noImplicitAnyLet|api/src/adapters/fs.ts|This variable impl
 biome|lint/suspicious/noImplicitAnyLet|api/src/workflow/workspace.ts|This variable implicitly has the any type.
 biome|lint/suspicious/noTemplateCurlyInString|tests/unit/check-identifiers.test.ts|Unexpected template string placeholder.
 biome|lint/suspicious/noTemplateCurlyInString|tests/unit/check-workflows.test.ts|Unexpected template string placeholder.
+biome|lint/suspicious/useIterableCallbackReturn|scripts/build-book.mjs|This callback passed to forEach() iterable method should not return a value.
 biome|lint/suspicious/useIterableCallbackReturn|scripts/create-api/fake-runner.mjs|This callback passed to forEach() iterable method should not return a value.
 biome|lint/suspicious/useIterableCallbackReturn|scripts/family/book.mjs|This callback passed to forEach() iterable method should not return a value.
 biome|lint/suspicious/useIterableCallbackReturn|scripts/family/lib.mjs|This callback passed to forEach() iterable method should not return a value.
