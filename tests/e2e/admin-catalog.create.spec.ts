@@ -344,6 +344,43 @@ test("pages can be added, moved and removed, and a removal asks first", async ({
   await expect(page.getByLabel("Title of Page 3", { exact: true })).toHaveValue("Page 3 title");
 });
 
+test("pages an upload left without a heading, or with only questions, can be moved, removed and saved", async ({
+  page,
+}) => {
+  const m = fresh();
+  const proj = drafted();
+  const [, one, two] = proj.pages;
+  if (!one || !two) throw new Error("no pages");
+  one.title = "";
+  two.text = [];
+  two.questions = ["Who lit the lamp?"];
+  m.projects.items.push(proj);
+  await open(page, m, "#books/sukkot/manuscript");
+  await expect(page.getByLabel("Title of Page 1", { exact: true })).toHaveValue("");
+  // saved as they are: no title is asked for, and the questions stand in for the paragraphs
+  await page.getByRole("button", { name: "Save the words of Page 1" }).click();
+  await expect.poll(() => sent(m, "PUT", "projects/sukkot/pages/1")).toHaveLength(1);
+  expect(sent(m, "PUT", "projects/sukkot/pages/1")[0]?.body).toMatchObject({ title: "", text: ["Words of page 1."] });
+  await page.getByRole("button", { name: "Save the words of Page 2" }).click();
+  await expect.poll(() => sent(m, "PUT", "projects/sukkot/pages/2")).toHaveLength(1);
+  expect(sent(m, "PUT", "projects/sukkot/pages/2")[0]?.body).toMatchObject({
+    text: [],
+    questions: ["Who lit the lamp?"],
+  });
+  await page.getByRole("button", { name: "Move Page 2 up" }).click();
+  await expect.poll(() => sent(m, "PUT", "projects/sukkot/pages")).toHaveLength(1);
+  await page.getByRole("button", { name: "Remove Page 1" }).click();
+  await page.getByRole("button", { name: "Yes, remove Page 1" }).click();
+  await expect.poll(() => sent(m, "PUT", "projects/sukkot/pages")).toHaveLength(2);
+  await expect(page.getByLabel("Title of Page 3", { exact: true })).toHaveCount(0);
+  // a page with neither words nor questions is still refused at the field
+  await page.getByLabel("Words of Page 1", { exact: true }).fill("");
+  await page.getByLabel("Questions of Page 1", { exact: true }).fill("");
+  await page.getByRole("button", { name: "Save the words of Page 1" }).click();
+  await expect(page.getByText("Write at least one paragraph, or a question.")).toBeVisible();
+  expect(sent(m, "PUT", "projects/sukkot/pages/2")).toHaveLength(1);
+});
+
 test("Approve text: pages as readers see them, approve one, approve all, and editing takes the approval back", async ({
   page,
 }) => {

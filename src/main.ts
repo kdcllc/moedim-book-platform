@@ -22,7 +22,7 @@ import {
   writeHash,
 } from "./data";
 import { byId, el } from "./dom";
-import { buildPage, DEDICATION_NUMBER, dedicationView, speechText } from "./pageView";
+import { buildPage, DEDICATION_NUMBER, dedicationView, pageName, speechText } from "./pageView";
 import { groupVoices, type ReadAloudSettings, type ReadSpeed, resolveVoice, speechLang, speechRate } from "./readAloud";
 import type { Page } from "./types";
 
@@ -189,7 +189,7 @@ function render(): void {
       ? `Cover: ${data.book.title}`
       : view.number === DEDICATION_NUMBER
         ? "Dedication"
-        : `${ui.indicator.textContent}: ${view.title}`;
+        : `${ui.indicator.textContent}: ${pageName(view)}`;
   if (refocus) {
     if (!coloringBtn.hidden) coloringBtn.focus();
     else {
@@ -401,7 +401,7 @@ function buildToc(): void {
     b.dataset.index = String(i);
     b.append(
       el("span", "toc-num", v.number > 0 ? String(v.number) : ""),
-      el("span", null, v.number === 0 ? "Cover" : v.title),
+      el("span", null, v.number === 0 ? "Cover" : pageName(v)),
     );
     b.addEventListener("click", () => {
       closeToc();
@@ -837,7 +837,7 @@ function openSheet(): void {
   const heading = el("h2", "sheet-heading", "Coloring page");
   heading.id = "coloring-sheet-title";
   const img = el("img", "sheet-img");
-  img.alt = `Coloring page: ${view.title}`;
+  img.alt = `Coloring page: ${pageName(view)}`;
   img.width = 1024;
   img.height = 1536;
   const msg = el(
@@ -856,7 +856,7 @@ function openSheet(): void {
   const pr = el("button", "text-btn sheet-btn", "Print");
   pr.type = "button";
   // After printing, the sheet closes and focus goes back to the Color button.
-  pr.addEventListener("click", () => printColoring(file, view.title, data.book.title, () => closeSheet(true)));
+  pr.addEventListener("click", () => printColoring(file, pageName(view), data.book.title, () => closeSheet(true)));
   const cl = el("button", "text-btn sheet-btn", "Close");
   cl.type = "button";
   cl.addEventListener("click", () => closeSheet(true));
@@ -877,7 +877,7 @@ function openSheet(): void {
   img.src = assetUrl(file);
 
   sheetCard.textContent = "";
-  sheetCard.append(heading, el("p", "sheet-page", view.title), img, msg, row);
+  sheetCard.append(heading, el("p", "sheet-page", pageName(view)), img, msg, row);
   sheet.hidden = false;
   coloringBtn.setAttribute("aria-expanded", "true");
   dl.focus();

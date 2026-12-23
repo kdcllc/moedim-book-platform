@@ -3,6 +3,7 @@
 import type {
   AdminCatalogInput,
   AdminCatalogListView,
+  BookFamilyReadiness,
   CatalogEntryView,
   CatalogListView,
 } from "../../../src/create/api-types.js";
@@ -24,6 +25,40 @@ export const CATALOG_SORT_MAX = 9999;
 export const CATALOG_VERSION = /^\d+\.\d+\.\d+$/;
 export const CATALOG_LANGUAGE = /^[a-z]{2}(-[A-Z]{2})?$/;
 const COVER_MAX = 300;
+/** Duplicate of RISKY_WORDS in scripts/book-utils.mjs (words image models refuse); api/test/book-projects.test.ts checks they match. */
+export const RISKY_WORDS = [/\bkill/i, /\bblood/i, /\bdead\b/i, /\battack/i, /\bstab/i, /\btortur/i];
+/** Duplicate of BOOK_FAMILY_CAST_IDS in src/create/api-types.ts: the cast ids that make a page a family page. */
+export const FAMILY_CAST_IDS = ["family", "modern"];
+
+const riskyText = (v: unknown): boolean => typeof v === "string" && RISKY_WORDS.some((r) => r.test(v));
+
+/** The first field of a family profile that holds a risky word, as "family.<field>"; null when none does. */
+export function riskyFamilyField(profile: unknown): string | null {
+  if (!isObject(profile)) return null;
+  for (const k of ["setting", "clothing"]) if (riskyText(profile[k])) return `family.${k}`;
+  if (Array.isArray(profile.notes)) {
+    const at = profile.notes.findIndex(riskyText);
+    if (at >= 0) return `family.notes[${at}]`;
+  }
+  if (isObject(profile.mouse))
+    for (const k of ["name", "look"]) if (riskyText(profile.mouse[k])) return `family.mouse.${k}`;
+  return null;
+}
+
+/** Ready for families (design, "Family profile"): a profile, and a page whose cast has `family` or `modern`. */
+export function familyReadiness(
+  profile: unknown,
+  pages: Array<{ number: number; cast: string[] }>,
+  /** The book keeps its built-in family details (hanukkah): no profile is needed. */
+  builtin = false,
+): BookFamilyReadiness {
+  const shown = pages.filter((p) => p.cast.some((c) => FAMILY_CAST_IDS.includes(c))).map((p) => p.number);
+  const missing: string[] = [];
+  if (!builtin && !isObject(profile)) missing.push("the book has no family profile");
+  if (shown.length === 0)
+    missing.push('no page shows a family: put the character "family" or "modern" in the scene of a page');
+  return { ready: missing.length === 0, pages: shown, reason: missing.length ? missing.join("; ") : null };
+}
 
 const bookUrlOf = (id: string): string =>
   id === DEFAULT_BOOK_ID ? DEFAULT_BOOK_JSON : `${BOOKS_URL_PREFIX}${id}/book.json`;
@@ -151,6 +186,27 @@ export function createCatalog(deps: CatalogDeps) {
     return books.some((b) => b.id === id && b.status === "published" && b.personalizable);
   }
 
+  /** A stored version that is not ready for families cannot be ticked personalizable (400 with the reason). */
+  async function checkFamilies(id: string, input: AdminCatalogInput): Promise<void> {
+    const got = await stores.files.get("books", id, `v/${input.version}/book.json`);
+    if (!got) return;
+    let book: unknown = null;
+    try {
+      book = JSON.parse(new TextDecoder().decode(got.bytes));
+    } catch {
+      return;
+    }
+    if (!isObject(book)) return;
+    const pages = (Array.isArray(book.pages) ? book.pages : []).filter(isObject).map((p) => ({
+      number: typeof p.number === "number" ? p.number : -1,
+      cast: isObject(p.image) && Array.isArray(p.image.cast) ? p.image.cast.filter((c) => typeof c === "string") : [],
+    }));
+    const risky = riskyFamilyField(book.family);
+    if (risky) throw new HttpError(400, `${risky} holds a word the image service refuses; reword it`);
+    const ready = familyReadiness(book.family, pages);
+    if (!ready.ready) throw new HttpError(400, `this book is not ready for families: ${ready.reason}`);
+  }
+
   async function put(id: string, body: unknown, actorHash: string): Promise<CoreResponse> {
     const input = validateCatalogInput(id, body);
     const cur = await stores.catalog.get(id);
@@ -158,6 +214,8 @@ export function createCatalog(deps: CatalogDeps) {
     if (!cur && list && list.length >= CATALOG_MAX_ENTRIES)
       throw new HttpError(409, `the catalog can hold at most ${CATALOG_MAX_ENTRIES} books`);
     const known = cur;
+    if (input.personalizable && id !== DEFAULT_BOOK_ID && input.bundle.kind === "stored")
+      await checkFamilies(id, input);
     if (input.expectedUpdatedAt !== undefined && input.expectedUpdatedAt !== known?.updatedAt)
       throw new HttpError(409, "the book changed since you opened it; reload and try again");
     const { expectedUpdatedAt, ...fields } = input;

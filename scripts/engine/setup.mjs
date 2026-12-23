@@ -7,13 +7,21 @@ import { RISKY_WORDS, textHash } from "../book-utils.mjs";
 import { asData, askChecked, loadEnginePrompt, runItems } from "./text.mjs";
 
 /** The general safety rules every book follows (carried over from the Hanukkah promptRules). */
+export const WORDS_RULE = "Never use the words kill, blood, dead, attack, stab or torture.";
+
 export const SAFETY_RULES = [
-  "Keep it gentle for children. Never show anyone hurt, wounds, executions, fire burning books or people, or animals being sacrificed. Show danger through worried faces, soldiers in the distance, or what was left behind. Never use the words kill, blood, dead, attack, stab or torture.",
+  "Keep it gentle for children. Never show anyone hurt, wounds, executions, fire burning books or people, or animals being sacrificed. Show danger through worried faces, soldiers in the distance, or what was left behind.",
+  WORDS_RULE,
   "Never show God; show His presence only as light.",
   "Never show Yeshua's face: show him from behind or far away, with a soft warm glow.",
   "No words, letters, numbers or readable writing anywhere in the picture (scrolls and decrees show no readable writing).",
   "At most four people with clearly visible faces in the front of the picture.",
 ];
+
+// Limits of the family profile: the same as BOOK_FAMILY_* in src/create/api-types.ts (the API checks what it saves).
+const FAMILY_LIMITS = { setting: 300, clothing: 500, heroes: 12, notes: 10, note: 300, mouseName: 40, mouseLook: 300 };
+/** The cast ids that make a page a family page (design, "Family profile"). */
+export const FAMILY_CAST_IDS = ["family", "modern"];
 
 const ID = /^[a-z][a-z0-9-]{1,23}$/;
 const STYLE_WORDS = /\b(STYLE:|watercolor)\b/i;
@@ -52,6 +60,28 @@ export const SETUP_SCHEMA = {
         },
       },
     },
+    family: {
+      type: "object",
+      required: ["setting", "clothing", "heroes", "notes", "mouse"],
+      properties: {
+        setting: { type: "string", minLength: 1, maxLength: FAMILY_LIMITS.setting },
+        clothing: { type: "string", minLength: 1, maxLength: FAMILY_LIMITS.clothing },
+        heroes: { type: "array", maxItems: FAMILY_LIMITS.heroes, items: { type: "string", maxLength: 24 } },
+        notes: {
+          type: "array",
+          maxItems: FAMILY_LIMITS.notes,
+          items: { type: "string", minLength: 1, maxLength: FAMILY_LIMITS.note },
+        },
+        mouse: {
+          type: "object",
+          required: ["name", "look"],
+          properties: {
+            name: { type: "string", minLength: 1, maxLength: FAMILY_LIMITS.mouseName },
+            look: { type: "string", minLength: 1, maxLength: FAMILY_LIMITS.mouseLook },
+          },
+        },
+      },
+    },
     glossary: {
       type: "array",
       maxItems: 60,
@@ -69,10 +99,13 @@ export const SETUP_SCHEMA = {
 
 /**
  * The picture plan for an approved book. `brief` and `pages` are the project's; `title` its title.
- * Returns { status, items: [{ imageStyle, coloringStyle, promptRules, cast, glossary }] } with one item when done
+ * Returns { status, items: [{ imageStyle, coloringStyle, promptRules, cast, glossary, family }] } with one item when done
  * (none when it failed). promptRules always start with SAFETY_RULES; cast ids are unique and at least one is main.
+ * `family` is the book's family profile (null when the model gave none, and always null with `builtinFamily`: the book
+ * keeps its built-in details); the cast ids `family` and `modern`, when the
+ * story allows them, are never main.
  */
-export async function proposeSetup({ title = "", brief = null, pages }, ctx) {
+export async function proposeSetup({ title = "", brief = null, pages, builtinFamily = false }, ctx) {
   const schema = SETUP_SCHEMA;
   const system = loadEnginePrompt("setup", { safetyRules: bullets(SAFETY_RULES) }).trim();
   const content =
@@ -90,8 +123,36 @@ export async function proposeSetup({ title = "", brief = null, pages }, ctx) {
         for (const id of ids)
           if (!ID.test(id)) out.push(`cast id "${id}" must be lowercase letters, digits and hyphens`);
         if (new Set(ids).size !== ids.length) out.push("cast ids must be unique");
-        if (!a.cast.some((c) => c.main)) out.push("at least one cast member must be main");
-        // The rules are read by the scene writer, not the image model, so they may name the words to avoid.
+        const mains = a.cast.filter((c) => c.main && !FAMILY_CAST_IDS.includes(c.id));
+        if (mains.length === 0) out.push("at least one cast member other than family and modern must be main");
+        const hasFamilyCast = ids.some((id) => FAMILY_CAST_IDS.includes(id));
+        if (hasFamilyCast && !a.family && !builtinFamily)
+          out.push("a book with the cast member family or modern needs the family profile");
+        const kept = ids.slice(0, 12); // the cast is cut to 12 below
+        for (const h of a.family?.heroes ?? [])
+          if (!kept.includes(h)) out.push(`family.heroes names "${h}", who is not in the cast`);
+        for (const [name, v] of [
+          ["setting", a.family?.setting],
+          ["clothing", a.family?.clothing],
+          ["mouse.name", a.family?.mouse?.name],
+          ["mouse.look", a.family?.mouse?.look],
+        ])
+          if (a.family && !String(v ?? "").trim()) out.push(`family.${name} is empty`);
+        const riskyFamily = riskyIn(
+          [
+            a.family?.setting,
+            a.family?.clothing,
+            ...(a.family?.notes ?? []),
+            a.family?.mouse?.name,
+            a.family?.mouse?.look,
+          ]
+            .filter(Boolean)
+            .join(" "),
+        );
+        if (riskyFamily.length) out.push(`do not use the words in the family profile: ${riskyFamily.join(", ")}`);
+        // A rule with a risky word is left out of every picture prompt, so the model must not write one.
+        const riskyRules = riskyIn(a.promptRules.filter((r) => !SAFETY_RULES.includes(r.trim())).join(" "));
+        if (riskyRules.length) out.push(`do not use the words in the rules: ${riskyRules.join(", ")}`);
         const risky = riskyIn([a.imageStyle, a.coloringStyle, ...a.cast.map((c) => c.description)].join(" "));
         if (risky.length) out.push(`do not use the words: ${risky.join(", ")}`);
         return out;
@@ -104,13 +165,38 @@ export async function proposeSetup({ title = "", brief = null, pages }, ctx) {
         imageStyle: ans.imageStyle.trim(),
         coloringStyle: ans.coloringStyle.trim(),
         promptRules: [...SAFETY_RULES, ...own],
-        cast: ans.cast.slice(0, 12).map((c) => ({ id: c.id, description: c.description.trim(), main: c.main })),
+        cast: ans.cast.slice(0, 12).map((c) => ({
+          id: c.id,
+          description: c.description.trim(),
+          main: c.main && !FAMILY_CAST_IDS.includes(c.id),
+        })),
+        family: builtinFamily ? null : profileOf(ans.family, ans.cast.slice(0, 12)),
         glossary: ans.glossary.slice(0, 60).map((g) => ({ term: g.term.trim(), definition: g.definition.trim() })),
       };
     },
     () => "setup",
   );
   return run;
+}
+
+/** The family profile as saved: trimmed, heroes only from the cast, no more than the limits. Null when the model gave none. */
+function profileOf(f, cast) {
+  if (!f) return null;
+  const ids = cast.map((c) => c.id);
+  const clip = (v, max) =>
+    String(v ?? "")
+      .trim()
+      .slice(0, max);
+  return {
+    setting: clip(f.setting, FAMILY_LIMITS.setting),
+    clothing: clip(f.clothing, FAMILY_LIMITS.clothing),
+    heroes: [...new Set((f.heroes ?? []).filter((h) => ids.includes(h)))].slice(0, FAMILY_LIMITS.heroes),
+    notes: (f.notes ?? [])
+      .map((n) => clip(n, FAMILY_LIMITS.note))
+      .filter(Boolean)
+      .slice(0, FAMILY_LIMITS.notes),
+    mouse: { name: clip(f.mouse?.name, FAMILY_LIMITS.mouseName), look: clip(f.mouse?.look, FAMILY_LIMITS.mouseLook) },
+  };
 }
 
 /** The shape of the answer to one scene call; every limit is at most the API's. */

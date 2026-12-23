@@ -30,6 +30,8 @@ export interface BookStageResult {
   ok: boolean;
   status: string | null;
   error: string | null;
+  /** Items the stage could not make, each with a plain reason; absent = none. */
+  refused?: NonNullable<RunRecord["refused"]>;
 }
 export interface BookFinishInput extends BookStageResult {
   bookId: string;
@@ -53,6 +55,7 @@ type Change = {
   outline?: BookProjectRecord["outline"];
   glossary?: BookProjectRecord["glossary"];
   style?: BookProjectRecord["style"];
+  family?: BookProjectRecord["family"];
   cast?: Array<Partial<BookProjectRecord["cast"][number]> & { id: string }>;
   pages?: Array<Partial<BookPageDraft> & { number: number }>;
 };
@@ -70,7 +73,7 @@ const sameInstance = (run: RunRecord, id?: string): boolean => !run.instanceId |
  * (image.forText no longer matches textHash).
  */
 export function mergeBookChange(rec: BookProjectRecord, snap: BookProjectRecord, change: Change): void {
-  for (const key of ["outline", "glossary", "style"] as const) {
+  for (const key of ["outline", "glossary", "style", "family"] as const) {
     if (key in change && same(rec[key], snap[key])) Object.assign(rec, { [key]: change[key] });
   }
   for (const c of change.cast ?? []) {
@@ -120,6 +123,7 @@ function finalRun(run: RunRecord, r: BookStageResult, spent: number, at: string)
   run.error = r.ok ? null : r.error;
   run.spentUsd = spent;
   run.current = null;
+  run.refused = r.refused ?? [];
   if (!closed) run.finishedAt = at;
 }
 
@@ -278,6 +282,7 @@ export async function runBookStageActivity(input: BookStageInput, deps: BookActi
       ok: status === "done",
       status,
       error: status === "stopped: spend cap" ? SPEND_CAP_MESSAGE : null,
+      ...(result?.refused?.length ? { refused: result.refused } : {}),
     };
     return await close(out, spent);
   } finally {

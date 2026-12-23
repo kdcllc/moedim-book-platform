@@ -24,6 +24,7 @@ const run = (over: Partial<BookRunView> = {}): BookRunView => ({
   finishedAt: null,
   spentUsd: 0,
   error: null,
+  refused: [],
   ...over,
 });
 

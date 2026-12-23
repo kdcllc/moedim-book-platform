@@ -54,6 +54,7 @@ import {
   writeJson,
 } from "./lib.mjs";
 import { MAX_MEMBERS, MOUSE_SPOT_SCHEMA } from "./order.mjs";
+import { HANUKKAH_PROFILE, outfitNote, sceneChecks } from "./profile.mjs";
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const SIZE = "1024x1536";
@@ -61,12 +62,6 @@ const PROMPT_NAMES = ["character-sheet", "page-scene", "quality-check", "consist
 const MODE_NAMES = ["described", "reference"];
 
 // ---------------------------------------------------------------- pure checks (exported for tests)
-
-const HERO = /\b(?:Judah|Mattathias|priests?|Yeshua)\b/i;
-const ROLE_PHRASE =
-  /\b(?:as|is)\s+(?:a\s+|the\s+)?(?:Judah|Mattathias|priests?|Yeshua)\b|\bplaying\b|\bdressed as\b|\bin place of\b/i;
-const MODERN_PAGE_BAD = /\bBC\b|165|\bTemple\b|\bJudea\b|Greek soldier/i;
-const HISTORICAL_PAGE_BAD = /\bmodern\b|\btoday\b|\bhanukkiyah\b/i;
 
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -76,7 +71,8 @@ export function pageKind(page) {
 }
 
 /** Problems with a Step D answer (empty = fine). members = all family members; v = { members, prompt, alt }. */
-export function checkScene(page, members, v) {
+export function checkScene(page, members, v, profile = HANUKKAH_PROFILE) {
+  const { hero, rolePhrase, modernBad, historicalBad } = sceneChecks(profile);
   const problems = [];
   const ids = new Set(members.map((m) => m.id));
   const chosen = Array.isArray(v?.members) ? v.members : [];
@@ -94,15 +90,15 @@ export function checkScene(page, members, v) {
   const names = chosen.map((id) => members.find((m) => m.id === id)?.name).filter(Boolean);
   for (const sentence of prompt.split(/(?<=[.!?])\s+/)) {
     const named = names.find((n) => new RegExp(`\\b${escapeRe(n)}\\b`, "i").test(sentence));
-    if (named && HERO.test(sentence) && ROLE_PHRASE.test(sentence)) {
+    if (named && hero.test(sentence) && rolePhrase.test(sentence)) {
       problems.push(`a family member must never take a hero's place: "${sentence.slice(0, 120)}"`);
     }
   }
   if (pageKind(page) === "modern") {
-    const m = prompt.match(MODERN_PAGE_BAD);
+    const m = modernBad ? prompt.match(modernBad) : null;
     if (m) problems.push(`this is a modern page: remove "${m[0]}" (modern home today, no ancient setting)`);
   } else {
-    const m = prompt.match(HISTORICAL_PAGE_BAD);
+    const m = historicalBad ? prompt.match(historicalBad) : null;
     if (m) problems.push(`this is a historical page: remove "${m[0]}"`);
   }
   return problems;
@@ -560,7 +556,7 @@ export async function runPages({
         const basePrompt = (scene) => {
           let p = buildScenePrompt(book, page, { castOverrides, scene });
           if (useEdit)
-            p += `\n\nREFERENCE IMAGES: the attached character sheets show ${refIds.map((id) => byId[id].name).join(", ")}, in this order. Keep each person recognisable from their sheet, in the outfit this scene needs (${pageKind(page) === "modern" ? "modern clothing" : "Judean clothing of about 165 BC"}).`;
+            p += `\n\nREFERENCE IMAGES: the attached character sheets show ${refIds.map((id) => byId[id].name).join(", ")}, in this order. Keep each person recognisable from their sheet, in the outfit this scene needs (${outfitNote(HANUKKAH_PROFILE, pageKind(page))}).`;
           return p;
         };
         const entry = {

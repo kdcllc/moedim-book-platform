@@ -12,12 +12,15 @@ vi.mock("../../scripts/book-utils.mjs", async (importOriginal) => ({
 // @ts-expect-error plain .mjs script, no type declarations
 const mod = (await import("../../scripts/engine/pictures.mjs")) as Loose;
 // @ts-expect-error plain .mjs script, no type declarations
+const setupMod = (await import("../../scripts/engine/setup.mjs")) as Loose;
+// @ts-expect-error plain .mjs script, no type declarations
 const lib = (await import("../../scripts/family/lib.mjs")) as Loose;
 // @ts-expect-error plain .mjs script, no type declarations
 const utils = (await import("../../scripts/book-utils.mjs")) as Loose;
 const { drawSheets, drawPictures, drawColoring } = mod;
 const { createLedger } = lib;
 const { textHash } = utils;
+const RISKY = utils.RISKY_WORDS as RegExp[];
 
 // biome-ignore lint/suspicious/noExplicitAny: test objects are loosely shaped project fragments
 type Loose = Record<string, any>;
@@ -274,6 +277,71 @@ describe("drawPictures", () => {
     const ok = await drawPictures({ project: project([page(1)]), dir, note: "warm colors" }, deps());
     expect(ok.refused).toEqual([]);
     expect(fetchCalls[0]?.prompt).toContain("NOTE: warm colors");
+  });
+
+  it("leaves a whole rule that holds a risky word out of the picture prompt, and keeps the others", async () => {
+    const rules = [
+      "Keep it gentle for children. Never show anyone hurt.",
+      "Never show blood or killing. Also weapons pointed at people.",
+      "Show mud-brick houses.",
+    ];
+    const p = project([page(1)]);
+    p.style.promptRules = rules;
+    const res = await drawPictures({ project: p, dir }, deps());
+    expect(res.refused).toEqual([]);
+    expect(res.changes.pages).toHaveLength(1);
+    const prompt = fetchCalls[0]?.prompt ?? "";
+    expect(prompt).toContain("Keep it gentle for children. Never show anyone hurt.");
+    expect(prompt).toContain("Show mud-brick houses.");
+    // not one sentence of the risky rule: "Also weapons pointed at people." depends on the one before it
+    expect(prompt).not.toMatch(/blood|killing|weapons pointed/i);
+    // the scene writer still gets the whole rule: the stored rules are unchanged
+    expect(p.style.promptRules).toEqual(rules);
+  });
+
+  it("the engine's own safety rules keep their gentle rules in the prompt, and the words rule is its own rule", async () => {
+    expect(setupMod.SAFETY_RULES.filter((r: string) => /\bkill/i.test(r))).toEqual([
+      "Never use the words kill, blood, dead, attack, stab or torture.",
+    ]);
+    const p = project([page(1)]);
+    p.style.promptRules = setupMod.SAFETY_RULES;
+    const res = await drawPictures({ project: p, dir }, deps());
+    expect(res.refused).toEqual([]);
+    expect(fetchCalls[0]?.prompt).toContain("Keep it gentle for children.");
+    expect(fetchCalls[0]?.prompt).toContain("Never show God");
+  });
+
+  it("keeps the Hanukkah rules in the prompt except their own words sentence, and no risky word reaches the model", async () => {
+    const fixture = JSON.parse(readFileSync("tests/fixtures/books/hanukkah/book.json", "utf8"));
+    const p = project([page(1)]);
+    p.style.promptRules = fixture.promptRules;
+    const res = await drawPictures({ project: p, dir }, deps());
+    expect(res.refused).toEqual([]);
+    const prompt = fetchCalls[0]?.prompt ?? "";
+    expect(prompt).toContain("Never show anyone hurt");
+    expect(prompt).not.toContain("Never use the words");
+    expect(RISKY.some((w: RegExp) => w.test(prompt))).toBe(false);
+  });
+
+  it("imageRules drops only the rules with a risky word", () => {
+    expect(mod.imageRules(["Be kind.", "Do not stab anyone! Stay calm.", "Never attack.", " Plain rule. "])).toEqual([
+      "Be kind.",
+      "Plain rule.",
+    ]);
+    expect(mod.imageRules(undefined)).toEqual([]);
+  });
+
+  it("still refuses a risky scene, style or cast description, as the rules are the only part that is trimmed", async () => {
+    const p = project([page(1)], [member("a", { description: "a dead tree" })]);
+    if (p.pages[0]?.scene) p.pages[0].scene.cast = ["a"];
+    const res = await drawPictures({ project: p, dir }, deps());
+    expect(fetchCalls).toHaveLength(0);
+    expect(res.refused).toMatchObject([{ page: 1, outcome: "refused" }]);
+    const styled = project([page(1)]);
+    styled.style.imageStyle = "A style of blood red";
+    expect((await drawPictures({ project: styled, dir }, deps())).refused).toMatchObject([{ page: 1 }]);
+    const sheets = project([], [member("b", { description: "He will kill." })]);
+    expect((await drawSheets({ project: sheets, dir }, deps())).refused).toMatchObject([{ castId: "b" }]);
   });
 
   it("uses only the approved sheets of the page's cast as reference images", async () => {

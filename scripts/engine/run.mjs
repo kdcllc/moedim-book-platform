@@ -13,6 +13,8 @@ import { drawColoring, drawPictures, drawSheets } from "./pictures.mjs";
 import { proposeSetup, writeBookScenes } from "./setup.mjs";
 import { writeDrafts, writeOutline } from "./text.mjs";
 
+/** The book whose family details are built in: it never gets a profile. */
+const BUILTIN_BOOK = "hanukkah";
 const NEEDS_COVER = new Set(["setup", "sheets", "pictures", "coloring"]);
 
 function readRedone(file, runId) {
@@ -47,6 +49,19 @@ function coverPage(title) {
 }
 
 const merged = (project, change) => ({ ...project, ...change });
+
+/**
+ * A plain reason for an item the image service could not or would not draw. Fixed sentences only: the provider's own
+ * text never reaches the admin (it goes to the run log). Only our own unsafe-word message is read for the word.
+ */
+function plainReason({ outcome, message }) {
+  const words = outcome === "refused" ? /^prompt has risky words: (.+)$/.exec(String(message ?? ""))?.[1] : null;
+  if (words) return `Its description holds a word the image service refuses (${words}). Reword it and draw it again.`;
+  if (outcome === "refused")
+    return "The picture service refused this picture. Change the description or add a note, then draw it again.";
+  if (outcome === "failed") return "The picture service did not answer. Try again later.";
+  return "The picture service had an error. Try again later.";
+}
 
 export async function runBookStage(args, deps = {}) {
   const { stage, dir, note, redo = false, runId = "run" } = args;
@@ -109,10 +124,22 @@ export async function runBookStage(args, deps = {}) {
     queue = queue.then(() => emit(change));
     queue.catch(() => undefined); // the failure is raised when the stage ends
   };
-  const finish = async (status) => {
+  const finish = async (status, refused = []) => {
     await queue;
     await pending;
-    return { status, changes, spentUsd: ledger.spent() };
+    for (const x of refused)
+      log(`${stage} ${x.page !== undefined ? `page ${x.page}` : `character ${x.castId}`}: ${x.outcome}: ${x.message}`);
+    return {
+      status,
+      changes,
+      spentUsd: ledger.spent(),
+      refused: refused.map((x) => ({
+        stage,
+        ...(x.page !== undefined ? { page: x.page } : {}),
+        ...(x.castId !== undefined ? { castId: x.castId } : {}),
+        reason: plainReason(x),
+      })),
+    };
   };
 
   const rawClient = deps.clients?.client ?? createClaude(config.claude);
@@ -188,12 +215,16 @@ export async function runBookStage(args, deps = {}) {
 
     if (stage === "setup") {
       if (!project.style || redo) {
-        const r = await proposeSetup({ title: project.title, brief: project.brief, pages: story }, ctx);
+        const r = await proposeSetup(
+          { title: project.title, brief: project.brief, pages: story, builtinFamily: project.id === BUILTIN_BOOK },
+          ctx,
+        );
         const s = r.items[0];
         if (!s) return await finish(r.status);
         await emit({
           style: { imageStyle: s.imageStyle, coloringStyle: s.coloringStyle, promptRules: s.promptRules },
           glossary: s.glossary,
+          ...(s.family ? { family: s.family } : {}),
           cast: s.cast.map((c) => ({ ...c, sheet: null, sheetApproved: false, previousSheet: null })),
         });
       }
@@ -230,7 +261,7 @@ export async function runBookStage(args, deps = {}) {
     } else {
       throw new Error(`unknown stage: ${stage}`);
     }
-    return await finish(r.status);
+    return await finish(r.status, r.refused);
   } catch (e) {
     if (e instanceof SpendCapError || e?.code === "SPEND_CAP") return await finish("stopped: spend cap");
     await queue.catch(() => undefined);

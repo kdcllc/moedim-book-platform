@@ -2,7 +2,7 @@
 // publish or a new version, the earlier versions with Restore, and whether families may personalize the book.
 // Publishing over a published book and Restore ask first. Writes go through the project frame's save queue.
 import type { BookPageView, BookProjectView, CatalogEntryView } from "../../create/api-types";
-import { adminApi } from "../api";
+import { AdminApiError, adminApi } from "../api";
 import { type ProjectSession, pageLabels, sentence } from "../book-checklist";
 import { badge, button, field, h, when } from "../ui";
 import { pic } from "./book-pictures";
@@ -169,9 +169,13 @@ export function renderPublish(s: ProjectSession): HTMLElement {
     }
     const box = h("input", { type: "checkbox", class: "books-tickbox" });
     box.checked = entry.personalizable;
+    // The reason the API gave when it refused the tick, shown next to it until the next try.
+    const refusal = h("p", { class: "adm-msg bad", role: "alert", "data-key": "families-refused" });
+    refusal.hidden = true;
     box.addEventListener("change", () => {
       const on = box.checked;
       box.disabled = true;
+      refusal.hidden = true;
       void s
         .save(
           {
@@ -182,17 +186,29 @@ export function renderPublish(s: ProjectSession): HTMLElement {
           async () => {
             const latest = (await adminApi.listCatalog()).books.find((b) => b.id === v.id) ?? entry;
             const { id: _id, updatedAt, ...rest } = latest;
-            await adminApi.putCatalog(v.id, { ...rest, personalizable: on, expectedUpdatedAt: updatedAt });
+            try {
+              await adminApi.putCatalog(v.id, { ...rest, personalizable: on, expectedUpdatedAt: updatedAt });
+            } catch (e) {
+              if (on && e instanceof AdminApiError && e.status === 400) {
+                refusal.textContent = `Families cannot order this book yet. ${sentence(e.message)}`;
+                refusal.hidden = false;
+              }
+              throw e;
+            }
             return adminApi.project(v.id);
           },
         )
         .then((ok) => {
-          if (!ok) box.disabled = false;
+          if (!ok) {
+            box.checked = entry.personalizable;
+            box.disabled = false;
+          }
         });
     });
     personal.replaceChildren(
       h("h4", {}, "Families"),
       h("label", { class: "books-tick" }, [box, " Families may order a personalized version of this book"]),
+      refusal,
     );
   }
   drawPublish();
@@ -225,7 +241,13 @@ function previewBlock(v: BookProjectView): HTMLElement {
   const labels = pageLabels(v.pages);
   const item = (p: BookPageView) =>
     h("li", { class: "books-card" }, [
-      h("h5", {}, `${labels.get(p.number) ?? `Page ${p.number}`}: ${p.title}`),
+      h(
+        "h5",
+        {},
+        p.title
+          ? `${labels.get(p.number) ?? `Page ${p.number}`}: ${p.title}`
+          : (labels.get(p.number) ?? `Page ${p.number}`),
+      ),
       p.image ? pic(p.image.url, p.scene?.alt || `Picture for ${p.title}`) : false,
       ...p.text.map((t) => h("p", { class: "books-words" }, t)),
     ]);

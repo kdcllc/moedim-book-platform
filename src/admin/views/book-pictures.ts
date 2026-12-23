@@ -2,7 +2,7 @@
 // stale), Accept, Redo with a note and Use the earlier one; coloring pages in a second part that opens for each
 // accepted picture. Also the pieces the setup step shares: the "redo with a note" control and the notice at the
 // spending limit. Every write goes through the project frame's save queue (`ProjectSession`).
-import { BOOK_NOTE_MAX, type BookPageView } from "../../create/api-types";
+import { BOOK_NOTE_MAX, type BookPageView, type BookRefusedItem } from "../../create/api-types";
 import { picture } from "../../create/ui";
 import { adminApi } from "../api";
 import { canOpen, dollars, type ProjectSession, pageLabels } from "../book-checklist";
@@ -37,6 +37,32 @@ const stateBadge = (state: PictureState | ColoringState): HTMLElement =>
     STATE_WORDS[state],
     state === "accepted" || state === "ready" ? "success" : state === "new" ? "info" : "warning",
   );
+
+/**
+ * What the newest run could not draw in `stage`, with the page or character and a plain reason; false when nothing was
+ * left out. Never silent: a refused item is a page or a character the admin has to change or draw again.
+ */
+export function refusedNotice(s: ProjectSession, stage: BookRefusedItem["stage"]): HTMLElement | false {
+  const v = s.view;
+  const items = v.run.refused.filter((r) => r.stage === stage);
+  if (items.length === 0) return false;
+  const labels = pageLabels(v.pages);
+  const what = (r: BookRefusedItem): string =>
+    r.page !== undefined
+      ? (labels.get(r.page) ?? `Page ${r.page}`)
+      : r.castId !== undefined
+        ? `Character ${r.castId}`
+        : "An item";
+  const noun = stage === "sheets" ? "character sheet" : stage === "coloring" ? "coloring page" : "picture";
+  return h("section", { class: "books-warn books-refused", "aria-label": "Not drawn" }, [
+    h("h4", {}, `${items.length} ${items.length === 1 ? noun : `${noun}s`} could not be drawn`),
+    h(
+      "ul",
+      { class: "books-problems" },
+      items.map((r) => h("li", {}, `${what(r)}: ${r.reason}`)),
+    ),
+  ]);
+}
 
 /** Pictures and coloring pages that exist, counted for the notice at the limit. */
 export function finishedLine(pages: Array<Pick<BookPageView, "number" | "image" | "coloring">>): string {
@@ -224,7 +250,7 @@ export function renderPictures(s: ProjectSession): HTMLElement {
     );
     prev.dataset.key = `prev-${p.number}`;
     return h("li", { class: "books-card books-pic-card" }, [
-      h("h5", {}, `${label}: ${p.title}`),
+      h("h5", {}, p.title ? `${label}: ${p.title}` : label),
       h("p", {}, stateBadge(st)),
       img ? pic(img.url, altOf(p, label)) : h("p", { class: "hint" }, "No picture yet."),
       st === "stale" ? h("p", { class: "hint" }, "The words of this page changed after the picture was made.") : false,
@@ -257,6 +283,7 @@ export function renderPictures(s: ProjectSession): HTMLElement {
       "Each page gets a picture. Accept the ones you like; redo the others with a note, or go back to the earlier picture. Coloring pages come after a picture is accepted.",
     ),
     capNotice(s, finishedLine(v.pages)),
+    refusedNotice(s, "pictures"),
     h("div", { class: "books-block" }, [draw]),
     h("ol", { class: "books-cards books-grid", "aria-label": "Pictures" }, cards),
     coloringBlock(s, labelOf),
@@ -302,7 +329,7 @@ function coloringBlock(s: ProjectSession, labelOf: (p: BookPageView) => string):
     );
     prev.dataset.key = `cprev-${p.number}`;
     return h("li", { class: "books-card books-pic-card" }, [
-      h("h5", {}, `${label}: ${p.title}`),
+      h("h5", {}, p.title ? `${label}: ${p.title}` : label),
       h("p", {}, stateBadge(st)),
       col ? pic(col.url, `Coloring page for ${label}`) : h("p", { class: "hint" }, "No coloring page yet."),
       st === "stale" ? h("p", { class: "hint" }, "The picture changed after this coloring page was made.") : false,
@@ -334,6 +361,7 @@ function coloringBlock(s: ProjectSession, labelOf: (p: BookPageView) => string):
         ? `A coloring page opens for each accepted picture. ${waiting} ${waiting === 1 ? "page is" : "pages are"} waiting for one.`
         : "Every picture is accepted.",
     ),
+    refusedNotice(s, "coloring"),
     make,
     h("ol", { class: "books-cards books-grid", "aria-label": "Coloring pages" }, cards),
   ]);

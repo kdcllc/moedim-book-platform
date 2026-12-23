@@ -27,13 +27,14 @@ export interface Page {
   references?: string[];
   image: PageImage;
   coloring?: ColoringPage;
-  /** Family order books only: the picture hides a little Maccabee mouse; `hint` says where (not read aloud). */
+  /** Family order books only: the picture hides a little mouse; `hint` says where (not read aloud). */
   hiddenMouse?: HiddenMouse;
 }
 
-/** Where the hidden Maccabee mouse is on a family picture (at most 160 characters). */
+/** Where the hidden mouse is on a family picture (`hint`, at most 160 characters) and what it is called (`name`, at most 40; the reader says "Maccabee mouse" without it). */
 export interface HiddenMouse {
   hint: string;
+  name?: string;
 }
 
 export interface GlossaryEntry {
@@ -88,6 +89,16 @@ export interface Personalization {
   pages: { number: number; members: string[] }[];
 }
 
+/** The facts a family book of this book is drawn from (scripts/family/profile.mjs); never read by the reader. */
+export interface FamilyProfile {
+  setting: string;
+  clothing: string;
+  /** Cast ids shown with a face. */
+  heroes: string[];
+  notes: string[];
+  mouse: { name: string; look: string };
+}
+
 export interface Book {
   title: string;
   subtitle?: string;
@@ -109,6 +120,8 @@ export interface Book {
   /** Whole books to read online, listed in the contents drawer. */
   sources?: SourceLink[];
   pages: Page[];
+  /** Optional: the book's family profile (stored books that can be made into family books; absent in order books). */
+  family?: FamilyProfile;
   /** Set only in a family order book (scripts/family/order.mjs). */
   personalization?: Personalization;
 }

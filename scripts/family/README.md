@@ -343,6 +343,22 @@ The mouse is best-effort: a missing or extra mouse never fails a picture and nev
 characters, `null` when unusable), and the assembled order book gives a page drawn for the family
 `"hiddenMouse": { "hint": "<mouseSpot>" }` only when a mouse was found. Foundation pages never have one.
 
+## Family profile: books other than Hanukkah
+
+A book names its own time and place in an optional top-level `family` of `book.json` (`setting`, `clothing`,
+`heroes` as cast ids, `notes`, `mouse { name, look }`; limits in `docs/family-book/book-engine.md`). Base book
+`hanukkah` without the field uses the built-in profile in `profile.mjs`, so its prompts stay byte-identical
+(`tests/fixtures/family-golden/` holds the text from before; `tests/unit/family-any-book.test.ts` compares it).
+`familyProfile(book, baseBook)` gives the profile, or a plain error before any spend: the book has no profile
+("not ready for families"), or a profile field holds a word of `RISKY_WORDS`.
+
+The prompt files in `prompts/family/` hold `[[token]]` placeholders for every fact that depends on the book
+(`renderPrompt` in `profile.mjs` fills them; an unknown token is an error, a token alone on its line with an empty
+value drops the line). The scene check, the forbidden-word lists, the hero ids (page budgets), the outfit line
+and the mouse text come from the profile too. An order book of a book with its own profile writes
+`hiddenMouse.name`, which the reader uses in "Can you find the hidden ... ?"; the profile itself is not copied
+into the order book. Hanukkah order books carry no name and the reader says "Maccabee mouse" as before.
+
 ## Safety rules
 
 - The synthetic family is made up; the children are illustrated, never photoreal.

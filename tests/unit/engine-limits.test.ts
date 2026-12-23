@@ -44,6 +44,15 @@ describe("engine answer limits are within the API's", () => {
     expect(maxItems(s, "glossary")).toBeLessThanOrEqual(api.BOOK_GLOSSARY_MAX);
     expect(maxLen(s, "glossary.[].term")).toBeLessThanOrEqual(api.BOOK_TERM_MAX);
     expect(maxLen(s, "glossary.[].definition")).toBeLessThanOrEqual(api.BOOK_DEFINITION_MAX);
+    expect(maxLen(s, "family.setting")).toBeLessThanOrEqual(api.BOOK_FAMILY_SETTING_MAX);
+    expect(maxLen(s, "family.clothing")).toBeLessThanOrEqual(api.BOOK_FAMILY_CLOTHING_MAX);
+    expect(maxItems(s, "family.heroes")).toBeLessThanOrEqual(api.BOOK_FAMILY_HEROES_MAX);
+    expect(maxLen(s, "family.heroes.[]")).toBeLessThanOrEqual(castIdMax);
+    expect(maxItems(s, "family.notes")).toBeLessThanOrEqual(api.BOOK_FAMILY_NOTES_MAX);
+    expect(maxLen(s, "family.notes.[]")).toBeLessThanOrEqual(api.BOOK_FAMILY_NOTE_MAX);
+    expect(maxLen(s, "family.mouse.name")).toBeLessThanOrEqual(api.BOOK_FAMILY_MOUSE_NAME_MAX);
+    expect(maxLen(s, "family.mouse.look")).toBeLessThanOrEqual(api.BOOK_FAMILY_MOUSE_LOOK_MAX);
+    expect(setup.FAMILY_CAST_IDS).toEqual([...api.BOOK_FAMILY_CAST_IDS]);
   });
 
   it("scenes", () => {

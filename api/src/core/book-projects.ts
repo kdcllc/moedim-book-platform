@@ -4,6 +4,7 @@
 import type {
   BookBriefView,
   BookCastMemberView,
+  BookFamilyProfile,
   BookGlossaryItem,
   BookOutlineItem,
   BookPageView,
@@ -41,7 +42,14 @@ import {
   stepOf,
 } from "./book-project-run.js";
 import { handleBookPublish } from "./book-publish.js";
-import { BOOK_ID, CATALOG_AGES_MAX, CATALOG_SUBTITLE_MAX, CATALOG_TITLE_MAX } from "./catalog.js";
+import {
+  BOOK_ID,
+  CATALOG_AGES_MAX,
+  CATALOG_SUBTITLE_MAX,
+  CATALOG_TITLE_MAX,
+  familyReadiness,
+  riskyFamilyField,
+} from "./catalog.js";
 import { emptyResponse, fileResponse, HttpError, isObject, jsonResponse } from "./http.js";
 
 // Duplicates of the limits in src/create/api-types.ts (the API cannot import runtime values from src/create).
@@ -70,6 +78,13 @@ export const BOOK_LIMITS = {
   definition: 600,
   manuscriptBytes: 5 * 1024 * 1024,
   manuscriptUnpacked: 50 * 1024 * 1024,
+  familySetting: 300,
+  familyClothing: 500,
+  familyHeroes: 12,
+  familyNotes: 10,
+  familyNote: 300,
+  familyMouseName: 40,
+  familyMouseLook: 300,
 };
 const CAST_ID = /^[a-z][a-z0-9-]{0,23}$/;
 const PICTURE_NAME = /^[a-z0-9][a-z0-9-]{0,63}\.(jpg|png)$/;
@@ -133,13 +148,18 @@ function whole(v: unknown, min: number, max: number, message: string): number {
   return typeof v === "number" && Number.isInteger(v) && v >= min && v <= max ? v : bad(message);
 }
 
-function pageWords(v: unknown, allowEmptyText: boolean): BookPageWords {
+/**
+ * A page's words. A page needs a paragraph or a question, except the cover (`allowEmpty`). The title may be empty:
+ * an upload leaves a page with no heading, and a questions page, and both must stay savable and approvable.
+ */
+function pageWords(v: unknown, allowEmpty: boolean): BookPageWords {
   const o = object(v);
   const text = items(o.text ?? [], "text", L.paragraphs, (x) => str(x, "each paragraph", 1, L.paragraph));
-  if (text.length === 0 && !allowEmptyText) bad("a page needs at least one paragraph of text");
   const questions = o.questions === undefined ? [] : strings(o.questions, "questions", L.questions, L.question);
+  if (text.length === 0 && questions.length === 0 && !allowEmpty)
+    bad("a page needs at least one paragraph of text or a question");
   return {
-    title: str(o.title, "title", 1, L.pageTitle),
+    title: str(o.title, "title", 0, L.pageTitle),
     text,
     references: o.references === undefined ? [] : strings(o.references, "references", L.references, L.reference),
     ...(questions.length ? { questions } : {}),
@@ -191,6 +211,7 @@ function runView(run: RunRecord): BookRunView {
     spentUsd: run.spentUsd,
     error: run.error,
     ...(run.current ? { current: run.current } : {}),
+    refused: run.refused ?? [],
   };
 }
 
@@ -253,6 +274,12 @@ function projectView(rec: BookProjectRecord, spentUsd: number): BookProjectView 
     glossary: rec.glossary,
     style: rec.style,
     cast: rec.cast.map((c) => castView(rec.id, c)),
+    family: rec.family ?? null,
+    familyReadiness: familyReadiness(
+      rec.family,
+      rec.pages.map((p) => ({ number: p.number, cast: p.scene?.cast ?? [] })),
+      rec.id === DEFAULT_BOOK_ID,
+    ),
     locked: isLocked(rec),
     capUsd: rec.capUsd,
     spentUsd,
@@ -337,6 +364,7 @@ async function createProject(ctx: ProjectContext, req: CoreRequest): Promise<Cor
     glossary: [],
     style: null,
     cast: [],
+    family: null,
     capUsd: (await ctx.settingsNow()).orderCapUsd,
     run: emptyRun(),
     published: null,
@@ -544,10 +572,36 @@ const putPageApproval = (call: Call) =>
     return (rec) => {
       const page = findPage(rec, n);
       if (hash !== hashOf(page)) throw new HttpError(409, "the words of this page changed; reload the book");
+      // The cover may stay wordless; any other page needs words or a question before it is approved.
+      if (approved && n !== 0 && page.text.length === 0 && !page.questions?.length)
+        throw new HttpError(409, "a page with no words and no questions cannot be approved");
       page.approved = approved;
       page.approvedHash = approved ? hash : null;
     };
   });
+
+/** The family profile of a setup body; null clears it. Every limit is checked, and a risky word names its field. */
+function parseFamily(v: unknown, castIds: Set<string>, bookId: string): BookFamilyProfile | null {
+  if (v === null) return null;
+  if (bookId === DEFAULT_BOOK_ID)
+    bad("Hanukkah uses its own built-in family details, so it cannot have a family profile");
+  const f = object(v);
+  const m = object(f.mouse);
+  const profile: BookFamilyProfile = {
+    setting: str(f.setting, "family.setting", 1, L.familySetting),
+    clothing: str(f.clothing, "family.clothing", 1, L.familyClothing),
+    heroes: [...new Set(strings(f.heroes ?? [], "family.heroes", L.familyHeroes, 24))],
+    notes: strings(f.notes ?? [], "family.notes", L.familyNotes, L.familyNote),
+    mouse: {
+      name: str(m.name, "family.mouse.name", 1, L.familyMouseName),
+      look: str(m.look, "family.mouse.look", 1, L.familyMouseLook),
+    },
+  };
+  for (const h of profile.heroes) if (!castIds.has(h)) bad(`family.heroes: "${h}" is not a character of this book`);
+  const risky = riskyFamilyField(profile);
+  if (risky) bad(`${risky} holds a word the image service refuses; reword it`);
+  return profile;
+}
 
 const putSetup = (call: Call) =>
   write(call, "book.setup", (o) => {
@@ -573,10 +627,14 @@ const putSetup = (call: Call) =>
         definition: str(g.definition, "definition", 1, L.definition),
       };
     });
+    const family = o.family === undefined ? undefined : parseFamily(o.family, ids, call.id);
     return (rec) => {
       requireLock(rec);
       rec.style = style;
       rec.glossary = glossary;
+      if (family !== undefined) rec.family = family;
+      // A character that goes is no longer a hero of the family profile.
+      else if (rec.family) rec.family = { ...rec.family, heroes: rec.family.heroes.filter((h) => ids.has(h)) };
       const old = new Map(rec.cast.map((c) => [c.id, c]));
       rec.cast = cast.map((c) => ({ sheet: null, sheetApproved: false, previousSheet: null, ...old.get(c.id), ...c }));
       for (const p of rec.pages) if (p.scene) p.scene.cast = p.scene.cast.filter((x) => ids.has(x));

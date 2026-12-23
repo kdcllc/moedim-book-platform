@@ -13,6 +13,7 @@ import { fileURLToPath } from "node:url";
 import AnthropicFoundry from "@anthropic-ai/foundry-sdk";
 import { loadDotEnv, RISKY_WORDS } from "../book-utils.mjs";
 import { mouseHint } from "./order.mjs";
+import { HANUKKAH_PROFILE, renderPrompt } from "./profile.mjs";
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
@@ -180,7 +181,7 @@ export function assertSafePrompt(text) {
 }
 
 /** Reads prompts/family/<name>.md. First line "version: <n>"; returns { version, text }. */
-export function loadPrompt(name) {
+export function loadPrompt(name, profile = HANUKKAH_PROFILE, options = {}) {
   const file = join(REPO_ROOT, "prompts", "family", `${name}.md`);
   if (!existsSync(file)) throw new Error(`prompt file not found: ${file}`);
   const raw = readFileSync(file, "utf8").replace(/\r\n/g, "\n");
@@ -188,7 +189,8 @@ export function loadPrompt(name) {
   const first = nl < 0 ? raw : raw.slice(0, nl);
   const m = first.match(/^version:\s*(\d+)\s*$/);
   if (!m) throw new Error(`prompt file ${file} must start with "version: <n>"`);
-  return { version: Number(m[1]), text: (nl < 0 ? "" : raw.slice(nl + 1)).replace(/^\n+/, "") };
+  const body = (nl < 0 ? "" : raw.slice(nl + 1)).replace(/^\n+/, "");
+  return { version: Number(m[1]), text: renderPrompt(body, profile, options) };
 }
 
 /**

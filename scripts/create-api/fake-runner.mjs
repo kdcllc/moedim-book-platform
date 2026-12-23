@@ -33,6 +33,7 @@ import {
   personalizedPages,
   readFamilyFolder,
 } from "../family/order.mjs";
+import { familyProfile } from "../family/profile.mjs";
 import { clearProgress, writeProgress } from "../family/progress-file.mjs";
 
 const sha256 = (text) => createHash("sha256").update(text).digest("hex");
@@ -218,6 +219,7 @@ export function createFakeRunner({ repoRoot, delayMs = 50 }) {
       const foundation = readOr(baseFile, null);
       if (!foundation) throw new Error(`cannot read the foundation book ${baseFile}`);
       if (problems.length) throw new Error(`the family folder has problems: ${problems.join("; ")}`);
+      const profile = familyProfile(foundation, family?.baseBook ?? DEFAULT_BOOK_ID);
 
       // A page redo is done once per redo; a re-run with the same redo continues it.
       const pagesFile = join(paths.workDir, "pages.json");
@@ -312,7 +314,7 @@ export function createFakeRunner({ repoRoot, delayMs = 50 }) {
         plan = fallbackPlan(
           family.people,
           pageNumbers,
-          pageBudgets(foundation, family.people),
+          pageBudgets(foundation, family.people, profile),
           modernPageNumbers(foundation),
         );
       } catch {
@@ -414,7 +416,7 @@ export function createFakeRunner({ repoRoot, delayMs = 50 }) {
           modes,
           createdAt: state.createdAt,
         });
-        writeJson(paths.bookFile, buildOrderBook(foundation, personalization, replaced));
+        writeJson(paths.bookFile, buildOrderBook(foundation, personalization, replaced, profile));
       });
 
       state.status = "done";

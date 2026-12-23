@@ -9,6 +9,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { extname, join, resolve } from "node:path";
 import { DEFAULT_BOOK_ID } from "../book-paths.mjs";
+import { heroCastIds, mouseNameOf } from "./profile.mjs";
 
 export const ROLES = ["abba", "ima", "savta", "saba", "child"];
 export const ROLE_LABELS = {
@@ -202,9 +203,6 @@ function modernOnly(people, modernPages) {
   return people.filter(isGrandparent);
 }
 
-/** The book's recurring people shown with faces (soldiers are always far away). */
-export const HERO_CAST_IDS = ["judah", "mattathias", "antiochus", "brothers", "priests"];
-
 /** The most family members one page can show (every cap of members uses this). */
 export const MAX_MEMBERS = 8;
 
@@ -213,14 +211,17 @@ export const MAX_MEMBERS = 8;
  * On a page with no heroes or of kind modern, at least one adult place is kept (children + 1) when the
  * family has an adult. A modern page with no heroes has room for the whole family (the last picture of the
  * family together, grandparents included). Never above MAX_MEMBERS. Without people, the children count is 0.
+ * The heroes are those of `profile` (the book's family profile from familyProfile; required). A book's own `family` field is never read here.
  */
-export function pageBudgets(book, people = []) {
+export function pageBudgets(book, people = [], profile) {
+  if (!profile) throw new Error("pageBudgets needs the book's family profile (see familyProfile)");
+  const heroIds = heroCastIds(profile);
   const kids = people.filter((p) => isChildAge(p.ageGroup)).length;
   const hasAdult = people.some((p) => !isChildAge(p.ageGroup));
   const out = {};
   for (const p of personalizedPages(book)) {
     const cast = p.image?.cast ?? [];
-    const heroes = cast.filter((c) => HERO_CAST_IDS.includes(c)).length;
+    const heroes = cast.filter((c) => heroIds.includes(c)).length;
     let b = Math.max(1, 4 - heroes, kids);
     if (hasAdult && (heroes === 0 || cast.includes("modern"))) b = Math.max(b, kids + 1);
     if (heroes === 0 && cast.includes("modern")) b = Math.max(b, people.length);
@@ -378,11 +379,14 @@ export function mouseHint(value) {
 
 /**
  * A NEW book: a deep copy of the foundation with personalization set and the replaced pictures written in.
- * A replaced page with a picture and a usable `hiddenMouse.hint` (see mouseHint) gets `hiddenMouse: { hint }`;
+ * A replaced page with a picture and a usable `hiddenMouse.hint` (see mouseHint) gets `hiddenMouse: { hint }` (plus `name` for a book with its own family profile);
  * no other page has one (foundation pages never do).
  */
-export function buildOrderBook(foundation, personalization, replaced = {}) {
+export function buildOrderBook(foundation, personalization, replaced = {}, profile) {
+  if (profile === undefined) throw new Error("buildOrderBook needs the book's family profile (see familyProfile)");
   const book = structuredClone(foundation);
+  delete book.family; // the profile is for the pipeline; readers need only the mouse's name
+  const mouseName = profile ? mouseNameOf(profile) : null;
   const allowed = new Set(personalizedPages(book).map((p) => p.number));
   for (const key of Object.keys(replaced)) {
     if (!allowed.has(Number(key))) throw new Error(`page ${key} is not a personalized page`);
@@ -394,7 +398,7 @@ export function buildOrderBook(foundation, personalization, replaced = {}) {
     if (r.image) page.image = { ...page.image, ...structuredClone(r.image) };
     if (r.coloring) page.coloring = { ...page.coloring, ...structuredClone(r.coloring) };
     const hint = r.image ? mouseHint(r.hiddenMouse?.hint) : null;
-    if (hint) page.hiddenMouse = { hint };
+    if (hint) page.hiddenMouse = mouseName ? { hint, name: mouseName } : { hint };
   }
   book.personalization = structuredClone(personalization);
   return book;

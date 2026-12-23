@@ -33,7 +33,7 @@ const project = (id: string, over: Partial<BookProjectSummary> = {}): BookProjec
   publishedVersion: null,
   spentUsd: 0,
   capUsd: 20,
-  run: { state: "idle", status: null, startedAt: null, finishedAt: null, spentUsd: 0, error: null },
+  run: { state: "idle", status: null, startedAt: null, finishedAt: null, spentUsd: 0, error: null, refused: [] },
   updatedAt: "2026-12-02T10:00:00.000Z",
   ...over,
 });

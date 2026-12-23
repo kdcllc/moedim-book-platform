@@ -325,6 +325,7 @@ export async function startRun(
         error: null,
         instanceId: null,
         current: null,
+        refused: [],
       };
     },
     false,

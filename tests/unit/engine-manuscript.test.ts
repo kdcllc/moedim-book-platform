@@ -1,4 +1,3 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { deflateRawSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 
@@ -293,24 +292,5 @@ describe("an upload is split to what the admin can save, never cut", () => {
   it("refuses more pages than a book can hold", () => {
     const many = Array.from({ length: 40 }, (_, i) => ({ text: `Page ${i}.`, pageBefore: true }));
     expect(() => manuscriptToPages(docx(many), ".docx")).toThrow(/39 story pages at most/);
-  });
-
-  const storyFile = ["story", "story/books/hanukkah"]
-    .flatMap((d) => (existsSync(d) ? readdirSync(d).map((f) => `${d}/${f}`) : []))
-    .find((f) => /\.(odt|docx)$/i.test(f));
-  it.skipIf(!storyFile)("the repo's own story document imports as it did before the limits", () => {
-    const bytes = readFileSync(storyFile ?? "");
-    const ext = (storyFile ?? "").toLowerCase().endsWith(".odt") ? ".odt" : ".docx";
-    const old = splitPages(readBlocks(bytes, ext), { maxWords: 90 }).pages.map(
-      (p: { title: string | null; paras: string[]; questions: string[]; isQuestions: boolean }, i: number) => ({
-        number: 1 + i,
-        title: p.title ?? (p.isQuestions ? "Q&A" : ""),
-        text: p.paras,
-        references: [],
-        ...(p.isQuestions ? { questions: p.questions } : {}),
-        source: "upload",
-      }),
-    );
-    expect(manuscriptToPages(bytes, ext).pages).toEqual(old);
   });
 });

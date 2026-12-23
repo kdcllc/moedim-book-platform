@@ -14,6 +14,7 @@ export type {
 } from "../../src/create/api-types.js";
 
 import type {
+  BookFamilyProfile,
   BookGlossaryItem,
   BookOutlineItem,
   BookPageSource,
@@ -73,6 +74,8 @@ export interface RunRecord {
   instanceId: string | null;
   /** The item the run is working on now; absent or null = none. */
   current?: RunCurrent | null;
+  /** Book projects: items the newest run could not make, each with a plain reason; absent = none. */
+  refused?: Array<{ stage: "sheets" | "pictures" | "coloring"; page?: number; castId?: string; reason: string }>;
 }
 
 export interface OrderRecord {
@@ -299,6 +302,8 @@ export interface BookProjectRecord {
     sheetApproved: boolean;
     previousSheet: string | null;
   }>;
+  /** The book's own facts for family books (design, "Family profile"); absent or null = none. */
+  family?: BookFamilyProfile | null;
   capUsd: number;
   run: RunRecord;
   published: { version: string; at: string } | null;

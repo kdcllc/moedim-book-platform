@@ -48,6 +48,7 @@ import {
   ROLE_LABELS,
 } from "./order.mjs";
 import { checkScene, pageKind } from "./pages.mjs";
+import { HANUKKAH_PROFILE, outfitNote, pageBadWords, profileFacts } from "./profile.mjs";
 
 const SCRIPT = "book-pages";
 const SIZE = "1024x1536";
@@ -56,20 +57,11 @@ const JPEG_EXTRA = { output_format: "jpeg", output_compression: 85 };
 const MIME = { ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png" };
 
 /**
- * The forbidden words of a modern page and of a historical page, one entry per word. Copied from
- * MODERN_PAGE_BAD and HISTORICAL_PAGE_BAD in scripts/family/pages.mjs (which reports only the first
- * match); keep the two in step. Used to drop the words that the book's own scene already has.
+ * The forbidden words of a modern page and of a historical page of the Hanukkah book, one entry per word
+ * (a book's own profile gives its words: pageBadWords in profile.mjs). Used to drop the words that the
+ * book's own scene already has.
  */
-export const PAGE_BAD_WORDS = [
-  { kind: "modern", word: "BC", re: /\bBC\b/i },
-  { kind: "modern", word: "165", re: /165/i },
-  { kind: "modern", word: "Temple", re: /\bTemple\b/i },
-  { kind: "modern", word: "Judea", re: /\bJudea\b/i },
-  { kind: "modern", word: "Greek soldier", re: /Greek soldier/i },
-  { kind: "historical", word: "modern", re: /\bmodern\b/i },
-  { kind: "historical", word: "today", re: /\btoday\b/i },
-  { kind: "historical", word: "hanukkiyah", re: /\bhanukkiyah\b/i },
-];
+export const PAGE_BAD_WORDS = pageBadWords();
 
 // ---------------------------------------------------------------- helpers
 
@@ -184,15 +176,15 @@ const PLAN_SCHEMA = {
  * with its problems; still invalid, a deterministic fallback plan is used (source "fallback").
  * Saved to <workDir>/plan.json and reused while it is still valid, unless redo.
  */
-export async function planMembers({ family, book, paths, deps, redo = false }) {
+export async function planMembers({ family, book, paths, deps, redo = false, profile = HANUKKAH_PROFILE }) {
   const d = resolveDeps(deps, paths);
   const people = family.people;
   const pages = personalizedPages(book);
   const numbers = pages.map((p) => p.number);
-  const budgets = pageBudgets(book, people);
+  const budgets = pageBudgets(book, people, profile);
   const modern = modernPageNumbers(book);
   const file = join(paths.workDir, "plan.json");
-  const prompt = loadPrompt("member-plan");
+  const prompt = loadPrompt("member-plan", profile);
 
   if (!redo && existsSync(file)) {
     const saved = readJson(file);
@@ -284,11 +276,11 @@ const SCENE_SCHEMA = {
 };
 
 /** Problems with one scene answer: Phase 0's checkScene, the plan's members, the budget, and the forbidden words the book's own scene does not already have. */
-function sceneProblems(page, people, v, planned, budget) {
+function sceneProblems(page, people, v, planned, budget, profile) {
   const foundation = String(page.image?.prompt ?? "");
   const kind = pageKind(page);
   const dropKind = new RegExp(`^this is a ${kind} page: remove `);
-  const problems = checkScene(page, people, v).filter((p) => !dropKind.test(p));
+  const problems = checkScene(page, people, v, profile).filter((p) => !dropKind.test(p));
   const chosen = Array.isArray(v?.members) ? v.members : [];
   if (chosen.length > budget)
     problems.push(`this page has room for at most ${budget} member(s) (you chose ${chosen.length})`);
@@ -301,7 +293,7 @@ function sceneProblems(page, people, v, planned, budget) {
       `members must be exactly the planned ones: ${planned.join(", ")} (you chose ${chosen.join(", ") || "none"})`,
     );
   const prompt = String(v?.prompt ?? "");
-  for (const w of PAGE_BAD_WORDS) {
+  for (const w of pageBadWords(profile)) {
     if (w.kind !== kind || !w.re.test(prompt) || w.re.test(foundation)) continue;
     problems.push(
       kind === "modern"
@@ -319,17 +311,26 @@ function sceneProblems(page, people, v, planned, budget) {
  * unless redo. Throws (naming the page and the problems) when a page cannot be
  * written after one re-ask; earlier pages stay saved.
  */
-export async function writeScenes({ family, book, plan, descriptions, paths, deps, redo = false }) {
+export async function writeScenes({
+  family,
+  book,
+  plan,
+  descriptions,
+  paths,
+  deps,
+  redo = false,
+  profile = HANUKKAH_PROFILE,
+}) {
   const d = resolveDeps(deps, paths);
   const people = family.people;
-  const budgets = pageBudgets(book, people);
-  const prompt = loadPrompt("page-scene");
+  const budgets = pageBudgets(book, people, profile);
+  const prompt = loadPrompt("page-scene", profile);
   const file = join(paths.workDir, "scenes.json");
   const saved = readState(file, { version: 1, pages: {} });
   const system = `${prompt.text}\n\nThe book's picture rules:\n${rulesText(book)}`;
   const out = {};
   // paths.workDir is orders-work/<orderId> (orderPaths in order.mjs; hosted runs use repoRoot: dir too).
-  const spots = pickMouseSpots(basename(paths.workDir), numericKeys(plan));
+  const spots = pickMouseSpots(basename(paths.workDir), numericKeys(plan), profileFacts(profile).mouseParts);
   const sceneKept = (n) => {
     const old = saved.pages?.[n];
     const planned = plan[n];
@@ -409,7 +410,7 @@ export async function writeScenes({ family, book, plan, descriptions, paths, dep
         if (e instanceof SpendCapError) throw e;
         return { v: null, refused: e.code === "CLAUDE_REFUSED", problems: [safeMessage(e, d)] };
       }
-      return { v, problems: sceneProblems(page, people, v, planned, budget) };
+      return { v, problems: sceneProblems(page, people, v, planned, budget, profile) };
     };
     let r = await ask([]);
     if (r.problems.length && !r.refused) r = await ask(r.problems);
@@ -507,9 +508,10 @@ export async function drawPages({
   quality = "high",
   retryQuality = "medium",
   redo = false,
+  profile = HANUKKAH_PROFILE,
 }) {
   const d = resolveDeps(deps, paths);
-  const qcPrompt = loadPrompt("quality-check");
+  const qcPrompt = loadPrompt("quality-check", profile);
   const file = join(paths.workDir, "pages.json");
   const state = readState(file, { version: 1, pages: {} });
   const fmt = { png: false };
@@ -536,7 +538,7 @@ export async function drawPages({
         }
       : {};
     const buildPrompt = (scene) =>
-      `${buildScenePrompt(book, page, { castOverrides, scene })}\n\nREFERENCE IMAGES: the attached character sheets show ${people.map((p) => p.name).join(", ")}, in this order. Keep each person recognisable from their sheet, in the outfit this scene needs (${kind === "modern" ? "modern clothing" : "Judean clothing of about 165 BC"}).`;
+      `${buildScenePrompt(book, page, { castOverrides, scene })}\n\nREFERENCE IMAGES: the attached character sheets show ${people.map((p) => p.name).join(", ")}, in this order. Keep each person recognisable from their sheet, in the outfit this scene needs (${outfitNote(profile, kind)}).`;
     const promptSha = sha256(buildPrompt(sc.prompt));
     return { page, sc, ids, sheetData, sheetShas, kind, people, buildPrompt, promptSha };
   };
@@ -755,9 +757,17 @@ export async function drawPages({
  * it was drawn from; reused only while that picture is unchanged, unless redo. A refused picture is
  * never sent again. Pages that could not be drawn are left out of the result (and logged).
  */
-export async function drawColoring({ book, pages, paths, deps, quality = "medium", redo = false }) {
+export async function drawColoring({
+  book,
+  pages,
+  paths,
+  deps,
+  quality = "medium",
+  redo = false,
+  profile = HANUKKAH_PROFILE,
+}) {
   const d = resolveDeps(deps, paths);
-  const prompt = loadPrompt("coloring");
+  const prompt = loadPrompt("coloring", profile);
   let checkPrompt = null;
   const file = join(paths.workDir, "coloring.json");
   const state = readState(file, { version: 1, pages: {} });
@@ -767,7 +777,7 @@ export async function drawColoring({ book, pages, paths, deps, quality = "medium
 
   /** Counts the lampstand of one coloring page with Claude vision; returns the problems (never throws except a spend stop). */
   async function checkLampstand(buf, name, n) {
-    checkPrompt ??= loadPrompt("lampstand-check");
+    checkPrompt ??= loadPrompt("lampstand-check", profile);
     try {
       const content = [
         { type: "text", text: "Count the lampstand in this coloring page." },

@@ -192,3 +192,37 @@ test("opening an order does not re-save the book for a device saved at an older 
   expect(await page.evaluate(() => localStorage.getItem("maccabees.offlineSaved"))).toBe(OLD);
   expect(await ordersInCaches(page)).toEqual([]);
 });
+
+test("the hidden-mouse question uses the book's mouse name, and says Maccabee mouse without one", async ({
+  context,
+  page,
+}) => {
+  await routeOrder(context, { mouse: { hint: "behind the jar", name: "Persian mouse" } });
+  await page.goto(`/?order=${ORDER_ID}#p=4`);
+  await expect(indicator(page)).toHaveText(`Page 4 of ${LAST_NUMBER}`);
+  await expect(cover(page).locator(".mouse-question")).toHaveText("\u{1F42D} Can you find the hidden Persian mouse?");
+});
+
+test("an order book with no mouse name still asks about the Maccabee mouse", async ({ context, page }) => {
+  await routeOrder(context, { mouse: { hint: "behind the jar" } });
+  await page.goto(`/?order=${ORDER_ID}#p=4`);
+  await expect(indicator(page)).toHaveText(`Page 4 of ${LAST_NUMBER}`);
+  await expect(cover(page).locator(".mouse-question")).toHaveText("\u{1F42D} Can you find the hidden Maccabee mouse?");
+});
+
+test("a page with a blank title draws no heading and is still named Page 4 for screen readers", async ({
+  context,
+  page,
+}) => {
+  await routeOrder(context, { blankTitle: true });
+  await page.goto(`/?order=${ORDER_ID}#p=4`);
+  await expect(indicator(page)).toHaveText(`Page 4 of ${LAST_NUMBER}`);
+  await expect(cover(page).locator("h2")).toHaveCount(0);
+  await expect(cover(page)).toHaveAttribute("aria-label", "Page 4");
+  // the screen-reader announcement and the contents drawer name it too
+  await expect(page.locator("body > p[role=status].sr-only")).toHaveText(`Page 4 of ${LAST_NUMBER}: Page 4`);
+  await page.locator("#btn-toc").click();
+  const entry = page.locator("#toc-list li").filter({ has: page.locator(".toc-num", { hasText: /^4$/ }) });
+  await expect(entry).toHaveCount(1);
+  await expect(entry).toContainText("Page 4");
+});

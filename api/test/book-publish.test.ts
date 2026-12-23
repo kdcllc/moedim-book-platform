@@ -232,6 +232,57 @@ describe("publish", () => {
     expect(await livePointer(stores)).toBe("1.0.0");
   });
 
+  it("writes the family profile to book.json only when the project has one, and keeps it in later versions", async () => {
+    const profile = {
+      setting: "the royal city of Shushan in ancient Persia, about 475 BC",
+      clothing: "Long woven robes tied with a cloth belt.",
+      heroes: ["esther"],
+      notes: ["Soldiers wear leather."],
+      mouse: { name: "Persian mouse", look: "A small grey mouse." },
+    };
+    const bare = setup();
+    await readyProject(bare.stores);
+    expect((await run(bare.ctx, "publish")).status).toBe(200);
+    const plain = JSON.parse(dec((await bare.stores.files.get("books", ID, "v/1.0.0/book.json"))?.bytes ?? null));
+    expect("family" in plain).toBe(false);
+
+    const { stores, ctx } = setup();
+    await readyProject(stores, { family: profile });
+    expect((await run(ctx, "publish")).status).toBe(200);
+    const book = JSON.parse(dec((await stores.files.get("books", ID, "v/1.0.0/book.json"))?.bytes ?? null));
+    expect(book.family).toEqual(profile);
+    // cleared on the project: the next version has none, and the earlier one still has it
+    const cur = (await stores.books.get(ID)) as BookProjectRecord;
+    await stores.books.put({ ...cur, family: null });
+    expect((await run(ctx, "publish")).status).toBe(200);
+    const next = JSON.parse(dec((await stores.files.get("books", ID, "v/1.0.1/book.json"))?.bytes ?? null));
+    expect("family" in next).toBe(false);
+    expect(JSON.parse(dec((await stores.files.get("books", ID, "v/1.0.0/book.json"))?.bytes ?? null)).family).toEqual(
+      profile,
+    );
+  });
+
+  it("never writes a family profile for hanukkah, even when an old record has one", async () => {
+    const { stores, ctx } = setup();
+    const pages = [page(0), page(1)];
+    for (const p of pages) {
+      await stores.files.put("books", "hanukkah", `draft/images/${p.image?.file}`, JPG, "image/jpeg");
+      if (p.coloring)
+        await stores.files.put("books", "hanukkah", `draft/coloring/${p.coloring.file}`, PNG, "image/png");
+    }
+    const family = {
+      setting: "x",
+      clothing: "y",
+      heroes: [],
+      notes: [],
+      mouse: { name: "m", look: "l" },
+    };
+    await stores.books.create(bookRecord("hanukkah", { step: "pictures", pages, family }));
+    expect((await run(ctx, "publish", undefined, "hanukkah")).status).toBe(200);
+    const book = JSON.parse(dec((await stores.files.get("books", "hanukkah", "v/1.0.0/book.json"))?.bytes ?? null));
+    expect("family" in book).toBe(false);
+  });
+
   it("is 400 for a bad bump, 404 for an unknown project and 409 for a stale expectedUpdatedAt, a run and problems", async () => {
     const { stores, ctx, audits } = setup();
     expect((await run(ctx, "publish")).status).toBe(404);
@@ -504,6 +555,36 @@ describe("from-published", () => {
     // A second call, and an unknown book, are refused.
     expect((await run(ctx, "from-published", undefined, "hanukkah")).status).toBe(409);
     expect((await run(ctx, "from-published", undefined, "nobook")).status).toBe(404);
+  });
+
+  it("keeps the family profile of the current version in the project, and sets none when the version has none", async () => {
+    const { stores, ctx } = setup();
+    const book = await seedHanukkah(stores);
+    expect(book.family).toBeUndefined();
+    await run(ctx, "from-published", undefined, "hanukkah");
+    expect(((await stores.books.get("hanukkah")) as BookProjectRecord).family ?? null).toBeNull();
+    // a stored book that has a profile hands it to its project
+    const profile = {
+      setting: "a dusty valley",
+      clothing: "Long robes.",
+      heroes: [],
+      notes: [],
+      mouse: { name: "valley mouse", look: "A tiny brown mouse." },
+    };
+    const withFamily = { ...JSON.parse(hanukkah), family: profile, version: "9.9.9" };
+    await stores.files.put("books", "other", "v/9.9.9/book.json", enc(JSON.stringify(withFamily)), "application/json");
+    for (const p of withFamily.pages) {
+      await stores.files.put("books", "other", `pool/${p.image.file}`, JPG, "image/jpeg");
+      if (p.coloring) await stores.files.put("books", "other", `pool/${p.coloring.file}`, PNG, "image/png");
+    }
+    await stores.catalog.put(
+      catalogEntry("other", {
+        version: "9.9.9",
+        bundle: { kind: "stored", bookUrl: "/api/books/other/book.json" },
+      }),
+    );
+    expect((await run(ctx, "from-published", undefined, "other")).status).toBe(201);
+    expect(((await stores.books.get("other")) as BookProjectRecord).family).toEqual(profile);
   });
 
   it("after one wording change a publish needs only that page's picture and coloring page", async () => {

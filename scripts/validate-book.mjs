@@ -53,13 +53,41 @@ function checkHiddenMouse(p, orderId, problems) {
     return;
   }
   const m = p.hiddenMouse;
-  const keysOk = m !== null && typeof m === "object" && !Array.isArray(m) && Object.keys(m).every((k) => k === "hint");
+  const keysOk =
+    m !== null &&
+    typeof m === "object" &&
+    !Array.isArray(m) &&
+    Object.keys(m).every((k) => k === "hint" || k === "name");
   if (!keysOk || typeof m.hint !== "string" || !m.hint.trim())
     problems.push(`page ${n}: "hiddenMouse" must be { "hint": "<where the mouse is>" } with a non-empty hint`);
+  else if ("name" in m && !(typeof m.name === "string" && m.name.trim() && m.name.length <= MOUSE_NAME_MAX))
+    problems.push(`page ${n}: hiddenMouse.name must be 1 to ${MOUSE_NAME_MAX} characters`);
   else if (m.hint.length > MOUSE_HINT_MAX)
     problems.push(`page ${n}: hiddenMouse.hint is ${m.hint.length} characters (at most ${MOUSE_HINT_MAX})`);
   else if (!(p.image?.file ?? "").startsWith(`orders/${orderId}/`))
     problems.push(`page ${n}: has a hiddenMouse but its picture is not one drawn for the family`);
+}
+
+// The family profile of a book (optional): the facts its family books are drawn from.
+const MOUSE_NAME_MAX = 40;
+function checkFamilyProfile(book, problems) {
+  if (!("family" in book)) return;
+  const f = book.family;
+  const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+  const text = (v, max) => typeof v === "string" && v.trim().length > 0 && v.length <= max;
+  if (!isObj(f)) return void problems.push('"family" must be an object');
+  for (const k of Object.keys(f))
+    if (!["setting", "clothing", "heroes", "notes", "mouse"].includes(k)) problems.push(`family: unknown key "${k}"`);
+  if (!text(f.setting, 300)) problems.push("family.setting must be 1 to 300 characters");
+  if (!text(f.clothing, 500)) problems.push("family.clothing must be 1 to 500 characters");
+  if (!Array.isArray(f.heroes) || f.heroes.length > 12 || f.heroes.some((h) => typeof h !== "string"))
+    problems.push("family.heroes must be a list of at most 12 cast ids");
+  else
+    for (const h of f.heroes) if (!(h in (book.cast ?? {}))) problems.push(`family.heroes: "${h}" is not in the cast`);
+  if (!Array.isArray(f.notes) || f.notes.length > 10 || f.notes.some((x) => !text(x, 300)))
+    problems.push("family.notes must be a list of at most 10 notes of 1 to 300 characters");
+  if (!isObj(f.mouse) || !text(f.mouse.name, MOUSE_NAME_MAX) || !text(f.mouse.look, 300))
+    problems.push(`family.mouse must be { name (1 to ${MOUSE_NAME_MAX} characters), look (1 to 300 characters) }`);
 }
 
 // The per-page checks shared by the foundation and the order books (orderId null for the foundation).
@@ -71,6 +99,7 @@ function checkBook(book, existing, problems, warnings, orderId = null, catalogId
     problems.push("book.json publisher needs a name and an https url");
   if (!book.imageStyle) warnings.push("book.json has no imageStyle (needed to generate pictures)");
   if (!book.coloringStyle) warnings.push("book.json has no coloringStyle (needed to generate coloring pages)");
+  checkFamilyProfile(book, problems);
   const cast = book.cast ?? {};
   const seen = new Set();
   const fileOwner = new Map();

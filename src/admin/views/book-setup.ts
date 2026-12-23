@@ -5,17 +5,24 @@ import {
   BOOK_ALT_MAX,
   BOOK_BRIEF_FIELD_MAX,
   BOOK_CAST_DESCRIPTION_MAX,
+  BOOK_FAMILY_CLOTHING_MAX,
+  BOOK_FAMILY_MOUSE_LOOK_MAX,
+  BOOK_FAMILY_MOUSE_NAME_MAX,
+  BOOK_FAMILY_NOTE_MAX,
+  BOOK_FAMILY_NOTES_MAX,
+  BOOK_FAMILY_SETTING_MAX,
   BOOK_PROMPT_MAX,
   BOOK_RULE_MAX,
   BOOK_RULES_MAX,
   type BookCastMemberView,
+  type BookFamilyProfile,
   type BookPageView,
   type BookSetupInput,
 } from "../../create/api-types";
 import { adminApi } from "../api";
 import { canOpen, type ProjectSession, pageLabels, toLines } from "../book-checklist";
 import { badge, button, field, h } from "../ui";
-import { capNotice, forgetOtherBook, pic, redoControl, redoForm } from "./book-pictures";
+import { capNotice, forgetOtherBook, pic, redoControl, redoForm, refusedNotice } from "./book-pictures";
 
 type Draft = HTMLInputElement | HTMLTextAreaElement;
 
@@ -43,7 +50,8 @@ export function renderSetup(s: ProjectSession): HTMLElement {
   const v = s.view;
   forgetOtherBook(v.id);
   const labels = pageLabels(v.pages);
-  const hasStyle = !!v.style;
+  const style = v.style;
+  const hasStyle = !!style;
 
   const propose = hasStyle
     ? redoControl("setup-again", "Propose again", "Propose the style, characters and scenes again", (close) =>
@@ -89,6 +97,133 @@ export function renderSetup(s: ProjectSession): HTMLElement {
       expectedUpdatedAt: e,
     };
   };
+  // --- the family facts: saved with their own button, sent as `family` (null clears them) ---
+  const fam = v.family;
+  const famKey = (part: string): string => `family:${part}`;
+  const famFields = {
+    setting: field(
+      "Where and when the story happens",
+      draftOf(
+        h("textarea", { rows: "2", maxlength: String(BOOK_FAMILY_SETTING_MAX) }, fam?.setting ?? ""),
+        famKey("setting"),
+      ),
+      "For example: the royal city of Shushan in ancient Persia, about 475 BC.",
+    ),
+    clothing: field(
+      "What an ordinary Jewish family of that time and place wears",
+      draftOf(
+        h("textarea", { rows: "2", maxlength: String(BOOK_FAMILY_CLOTHING_MAX) }, fam?.clothing ?? ""),
+        famKey("clothing"),
+      ),
+    ),
+    notes: field(
+      "Facts of that time that a picture must respect",
+      draftOf(
+        h(
+          "textarea",
+          { rows: "3", maxlength: String(BOOK_FAMILY_NOTES_MAX * (BOOK_FAMILY_NOTE_MAX + 1)) },
+          (fam?.notes ?? []).join("\n"),
+        ),
+        famKey("notes"),
+      ),
+      `One fact on each line, up to ${BOOK_FAMILY_NOTES_MAX}. For example how soldiers dress.`,
+    ),
+    mouseName: field(
+      "Name of the hidden mouse",
+      draftOf(
+        h("input", { type: "text", maxlength: String(BOOK_FAMILY_MOUSE_NAME_MAX), value: fam?.mouse.name ?? "" }),
+        famKey("mouse-name"),
+      ),
+      "For example: Persian mouse.",
+    ),
+    mouseLook: field(
+      "How the hidden mouse looks",
+      draftOf(
+        h("textarea", { rows: "2", maxlength: String(BOOK_FAMILY_MOUSE_LOOK_MAX) }, fam?.mouse.look ?? ""),
+        famKey("mouse-look"),
+      ),
+    ),
+  };
+  /** The profile as typed now: null when every field is empty (clears it), or a problem to show. */
+  const typedFamily = (): BookFamilyProfile | null | string => {
+    const t = (part: string, was: string): string => (typedValue(famKey(part)) ?? was).trim();
+    const profile: BookFamilyProfile = {
+      setting: t("setting", fam?.setting ?? ""),
+      clothing: t("clothing", fam?.clothing ?? ""),
+      heroes: s.view.cast.filter((c) => marked(`hero:${c.id}`) ?? fam?.heroes.includes(c.id)).map((c) => c.id),
+      notes: toLines(typedValue(famKey("notes")) ?? (fam?.notes ?? []).join("\n")),
+      mouse: { name: t("mouse-name", fam?.mouse.name ?? ""), look: t("mouse-look", fam?.mouse.look ?? "") },
+    };
+    const empty =
+      !profile.setting && !profile.clothing && !profile.notes.length && !profile.mouse.name && !profile.mouse.look;
+    if (empty && profile.heroes.length === 0) return null;
+    if (!profile.setting) return "Say where and when the story happens.";
+    if (!profile.clothing) return "Say what an ordinary family of that time wears.";
+    if (!profile.mouse.name || !profile.mouse.look) return "Give the hidden mouse a name and a look.";
+    if (profile.notes.length > BOOK_FAMILY_NOTES_MAX)
+      return `There are ${profile.notes.length} facts. The most is ${BOOK_FAMILY_NOTES_MAX}.`;
+    const long = profile.notes.findIndex((n) => n.length > BOOK_FAMILY_NOTE_MAX);
+    if (long >= 0)
+      return `Fact ${long + 1} is too long. Keep each fact to ${BOOK_FAMILY_NOTE_MAX} characters or fewer.`;
+    return profile;
+  };
+  const saveFamily: HTMLButtonElement = button(
+    "Save the family facts",
+    () => {
+      famFields.setting.setError(null);
+      const profile = typedFamily();
+      if (typeof profile === "string") return famFields.setting.setError(profile);
+      void s.save(
+        {
+          working: "Saving the family facts…",
+          done: profile ? "Saved the family facts." : "Removed the family facts.",
+          saved: "family:",
+          buttons: [saveFamily],
+        },
+        (e) => adminApi.putSetup(v.id, { ...setupInput(e), family: profile }),
+      );
+    },
+    { primary: true },
+  );
+  saveFamily.dataset.key = "save-family";
+  const ready = v.familyReadiness;
+  const familyBlock = style
+    ? block("Family books", [
+        h(
+          "p",
+          { class: "hint" },
+          'Families can order their own version of a book, with an ordinary family drawn into some pictures. The characters "family" (a family of the story\'s time) and "modern" (a family of today) say which pages they join.',
+        ),
+        ready.ready
+          ? h(
+              "p",
+              { class: "adm-msg", role: "status", "data-key": "family-ready" },
+              `Ready for families. The family is in ${ready.pages.map((n) => labels.get(n) ?? `page ${n}`).join(", ")}.`,
+            )
+          : h(
+              "p",
+              { class: "books-warn", role: "status", "data-key": "family-not-ready" },
+              `Not ready for families: ${ready.reason ?? ""}`,
+            ),
+        ...(v.id === "hanukkah"
+          ? [h("p", { class: "hint", "data-key": "family-builtin" }, "Hanukkah uses its own built-in family details.")]
+          : [
+              famFields.setting.root,
+              famFields.clothing.root,
+              h("fieldset", { class: "books-fieldset" }, [
+                h("legend", {}, "Characters of the story shown with a face"),
+                ...v.cast
+                  .filter((c) => c.id !== "family" && c.id !== "modern")
+                  .map((c) => checkbox(c.id, fam?.heroes.includes(c.id) ?? false, `hero:${c.id}`, () => undefined)),
+              ]),
+              famFields.notes.root,
+              famFields.mouseName.root,
+              famFields.mouseLook.root,
+              h("div", { class: "books-actions" }, [saveFamily]),
+            ]),
+      ])
+    : false;
+
   const rulesField = field(
     "Rules for every picture",
     draftOf(
@@ -116,7 +251,6 @@ export function renderSetup(s: ProjectSession): HTMLElement {
     void s.save({ working, done, saved: "", buttons }, (e) => adminApi.putSetup(v.id, setupInput(e)));
   };
 
-  const style = v.style;
   const styleBlock = style
     ? block("Picture style", [
         field(
@@ -289,7 +423,7 @@ export function renderSetup(s: ProjectSession): HTMLElement {
     });
     save.dataset.key = `save-scene-${p.number}`;
     return h("li", { class: "books-card" }, [
-      h("h5", {}, `${label}: ${p.title}`),
+      h("h5", {}, p.title ? `${label}: ${p.title}` : label),
       prompt.root,
       alt.root,
       v.cast.length
@@ -319,9 +453,11 @@ export function renderSetup(s: ProjectSession): HTMLElement {
       "Choose how the pictures look, draw each character once so they stay the same on every page, and say what each page shows.",
     ),
     capNotice(s, `${v.cast.filter((c) => c.sheetUrl).length} of ${v.cast.length} character sheets are drawn.`),
+    refusedNotice(s, "sheets"),
     block("Proposal", [propose]),
     styleBlock,
     castBlock,
+    familyBlock,
     scenes,
     canOpen(v.step, "pictures")
       ? h("div", { class: "books-actions" }, [button("Next: Pictures", () => s.go("pictures"), { primary: true })])

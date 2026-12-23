@@ -141,6 +141,98 @@ const scene = (extra: Record<string, unknown> = {}) => ({
   ...extra,
 });
 
+const PROFILE = {
+  setting: "the barley fields of Bethlehem, about 1100 BC",
+  clothing: "Plain wool robes tied with a cloth belt, and linen head coverings.",
+  heroes: ["ruth"],
+  notes: ["Houses are of mud brick.", "Harvesters cut barley with small sickles."],
+  mouse: { name: "barley mouse", look: "A tiny golden-brown mouse with round ears." },
+};
+const withFamily = {
+  ...goodSetup,
+  cast: [
+    ...goodSetup.cast,
+    { id: "family", description: "An ordinary Jewish family of that time, in wool robes, walking.", main: true },
+    { id: "modern", description: "A Jewish family of today in everyday clothes, with two children.", main: false },
+  ],
+  family: PROFILE,
+};
+
+describe("proposeSetup: the family profile", () => {
+  it("proposes the profile and the family and modern cast members, never main", async () => {
+    const r = await proposeSetup({ title: "Ruth", pages }, mk(fakeClient([withFamily])));
+    expect(r.status).toBe("done");
+    const s = r.items[0];
+    expect(s.family).toEqual(PROFILE);
+    const byId = Object.fromEntries(s.cast.map((c: { id: string; main: boolean }) => [c.id, c.main]));
+    expect(byId.family).toBe(false); // the model said true: the engine does not let them be main
+    expect(byId.modern).toBe(false);
+    expect(byId.ruth).toBe(true);
+  });
+
+  it("gives no profile when the story has none; an answer over a limit is asked for again", async () => {
+    const none = await proposeSetup({ title: "Ruth", pages }, mk(fakeClient([goodSetup])));
+    expect(none.items[0].family).toBeNull();
+    const long = { ...withFamily, family: { ...PROFILE, notes: [...PROFILE.notes, "x".repeat(400)] } };
+    const again = fakeClient([long, withFamily]);
+    const r = await proposeSetup({ title: "Ruth", pages }, mk(again));
+    expect(r.status).toBe("done");
+    expect(again.create).toHaveBeenCalledTimes(2);
+    expect(r.items[0].family.notes.every((n: string) => n.length <= 300)).toBe(true);
+  });
+
+  it("asks again when the family cast has no profile, a hero is not in the cast, or the profile has a risky word", async () => {
+    const noProfile = { ...withFamily, family: undefined };
+    const a = fakeClient([noProfile, withFamily]);
+    expect((await proposeSetup({ title: "Ruth", pages }, mk(a))).status).toBe("done");
+    expect(a.create).toHaveBeenCalledTimes(2);
+    const stranger = fakeClient([{ ...withFamily, family: { ...PROFILE, heroes: ["boaz"] } }, withFamily]);
+    expect((await proposeSetup({ title: "Ruth", pages }, mk(stranger))).status).toBe("done");
+    expect(stranger.create).toHaveBeenCalledTimes(2);
+    const risky = { ...withFamily, family: { ...PROFILE, notes: ["Soldiers attack at night."] } };
+    const twice = fakeClient([risky, risky]);
+    const r = await proposeSetup({ title: "Ruth", pages }, mk(twice));
+    expect(r.status).toBe("failed");
+    expect(r.error).toMatch(/family profile/);
+  });
+
+  it("asks again for a rule with a risky word, an empty (spaces only) field", async () => {
+    const riskyRule = { ...withFamily, promptRules: ["Never show blood in a scene.", ...goodSetup.promptRules] };
+    const a = fakeClient([riskyRule, withFamily]);
+    expect((await proposeSetup({ title: "Ruth", pages }, mk(a))).status).toBe("done");
+    expect(a.create).toHaveBeenCalledTimes(2);
+    const second = a.create.mock.calls[1]?.[0] as { messages: { content: string }[] } | undefined;
+    expect(second?.messages[0]?.content).toMatch(/do not use the words in the rules: blood/);
+    // the engine's own safety rules may name the words
+    const own = fakeClient([{ ...withFamily, promptRules: [SAFETY_RULES[1]] }]);
+    expect((await proposeSetup({ title: "Ruth", pages }, mk(own))).status).toBe("done");
+    expect(own.create).toHaveBeenCalledTimes(1);
+    const blank = fakeClient([{ ...withFamily, family: { ...PROFILE, setting: "   " } }, withFamily]);
+    expect((await proposeSetup({ title: "Ruth", pages }, mk(blank))).status).toBe("done");
+    expect(blank.create).toHaveBeenCalledTimes(2);
+  });
+
+  it("for a book with built-in family details, needs no profile and keeps none", async () => {
+    const noProfile = { ...withFamily, family: undefined };
+    const a = fakeClient([noProfile]);
+    const r = await proposeSetup({ title: "Ruth", pages, builtinFamily: true }, mk(a));
+    expect(r.status).toBe("done");
+    expect(a.create).toHaveBeenCalledTimes(1);
+    expect(r.items[0].family).toBeNull();
+    const given = await proposeSetup({ title: "Ruth", pages, builtinFamily: true }, mk(fakeClient([withFamily])));
+    expect(given.items[0].family).toBeNull();
+  });
+
+  it("asks for the profile and the two bystander cast members in the prompt, with limits that match the schema", async () => {
+    const client = fakeClient([withFamily]);
+    await proposeSetup({ title: "Ruth", pages }, mk(client));
+    const req = client.create.mock.calls[0]?.[0] as { system: string };
+    expect(req.system).toMatch(/cast ids "family" and "modern"/);
+    expect(req.system).toMatch(/- family: /);
+    expect(req.system).toMatch(/main false/);
+  });
+});
+
 describe("writeBookScenes", () => {
   it("writes a scene per page, keeps the page title and stamps forText", async () => {
     const client = fakeClient([scene(), scene({ cast: ["ruth", "field"] }), scene({ cast: ["ruth", "ruth"] })]);
@@ -152,6 +244,10 @@ describe("writeBookScenes", () => {
     expect(r.items[2].scene.cast).toEqual(["ruth"]);
     const req = client.create.mock.calls[0]?.[0] as { system: string };
     expect(req.system).toContain(SAFETY_RULES[1]);
+    // the scene writer is told when the family and modern cast members fit, and that they are never forced
+    expect(req.system).toMatch(/Put "family" in the scene of a page of the story where ordinary bystanders fit/);
+    expect(req.system).toMatch(/"modern" only on a page about today/);
+    expect(req.system).toMatch(/Never force them/);
     expect(progress).toHaveLength(3);
   });
 

@@ -20,6 +20,9 @@ import { chromium } from "@playwright/test";
 import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+// @ts-expect-error plain .mjs script, no type declarations
+const { HANUKKAH_PROFILE } = (await import("../../scripts/family/profile.mjs")) as Record<string, any>;
+
 const REPO = process.cwd();
 const HANUKKAH = join(REPO, "tests", "fixtures", "books", "hanukkah");
 
@@ -108,7 +111,7 @@ function makeClient() {
   const plan = fallbackPlan(
     FAMILY.people,
     personalizedPages(foundation).map((p: any) => p.number),
-    pageBudgets(foundation),
+    pageBudgets(foundation, [], HANUKKAH_PROFILE),
   );
   return {
     apiKey: "claude-key-123456",

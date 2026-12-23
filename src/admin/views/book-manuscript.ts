@@ -381,11 +381,12 @@ function pagesBlock(s: ProjectSession): HTMLElement {
         const r = document.querySelector<Draft>(`[data-draft="${keyOf(p.number, "refs")}"]`);
         const q = document.querySelector<Draft>(`[data-draft="${keyOf(p.number, "questions")}"]`);
         const paragraphs = toParagraphs(body?.value ?? "");
-        if (!t?.value.trim()) return title.setError("Enter a title.");
-        if (paragraphs.length === 0 && p.number !== 0) return text.setError("Write at least one paragraph.");
         const qs = toLines(q?.value ?? "");
+        // An uploaded page may have no heading, and a questions page has no paragraphs: both can be saved as they are.
+        if (paragraphs.length === 0 && qs.length === 0 && p.number !== 0)
+          return text.setError("Write at least one paragraph, or a question.");
         const words: BookPageWords = {
-          title: t.value.trim(),
+          title: (t?.value ?? p.title).trim(),
           text: paragraphs,
           references: toList(r?.value ?? ""),
           ...(qs.length ? { questions: qs } : {}),
@@ -607,7 +608,7 @@ export function renderApprove(s: ProjectSession): HTMLElement {
     toggle.setAttribute(p.approved ? "data-unapprove" : "data-approve", "");
     return h("li", { class: "books-preview" }, [
       h("div", { class: "books-preview-head" }, [
-        h("h4", {}, `${label}: ${p.title}`),
+        h("h4", {}, p.title ? `${label}: ${p.title}` : label),
         p.approved ? badge("Approved", "success") : badge("Not approved", "warning"),
       ]),
       ...p.text.map((t) => h("p", { class: "books-words" }, t)),

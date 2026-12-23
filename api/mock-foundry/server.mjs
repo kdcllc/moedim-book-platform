@@ -174,15 +174,37 @@ export function claudeAnswer(body) {
       promptRules: ["Show people only from a respectful distance."],
       cast: [
         { id: "guide", description: "A kind traveling guide with a warm smile and a long blue cloak.", main: true },
+        {
+          id: "family",
+          description:
+            "An ordinary Jewish family of that time, in long woven robes and head coverings, walking together.",
+          main: false,
+        },
+        {
+          id: "modern",
+          description: "A Jewish family of today in everyday clothes, a mother, a father and two children.",
+          main: false,
+        },
       ],
+      family: {
+        setting: "a dusty valley by a calm sea in ancient times",
+        clothing: "Long woven robes tied with cloth belts, sandals and simple head coverings.",
+        heroes: ["guide"],
+        notes: ["Travelers carry their bundles on their backs or on donkeys."],
+        mouse: { name: "valley mouse", look: "A tiny brown mouse with round ears and a pale belly." },
+      },
       glossary: [{ term: "sea", definition: "A very large body of salt water." }],
     };
   }
   if (has("prompt") && has("alt") && has("cast") && !has("members")) {
     const ids = [...text.matchAll(/^- ([a-z0-9-]+): /gm)].map((m) => m[1]);
+    const page = Number(/Write the scene for page (\d+)/.exec(text)?.[1]);
+    const lead = ids.filter((id) => id !== "family" && id !== "modern").slice(0, 1);
+    // Bystanders on one page of the story (page 2), never forced on the cover.
+    const family = ids.includes("family") && page === 2 ? ["family"] : [];
     return {
       alt: "People walking together by the water.",
-      cast: ids.slice(0, 1),
+      cast: [...lead, ...family],
       prompt:
         "A wide calm valley at sunrise. A small group of travelers walks together on a sandy path beside still blue water, carrying bundles and helping one another. Soft golden light falls over the hills behind them, and a few birds fly overhead.",
     };

@@ -3,11 +3,12 @@
 // project record. A failure before the pointer leaves readers on the old version, and a repeat is safe.
 import type {
   BookCheckView,
+  BookFamilyProfile,
   BookProjectSummary,
   BookPublishView,
   CatalogEntryView,
 } from "../../../src/create/api-types.js";
-import { textHash, validateBook } from "../pipeline.js";
+import { DEFAULT_BOOK_ID, textHash, validateBook } from "../pipeline.js";
 import {
   type BookPageDraft,
   type BookProjectRecord,
@@ -124,7 +125,8 @@ const isCover = (p: BookProjectRecord, page: BookPageDraft): boolean => page ===
 /** The book.json of a project at `version`; extra fields (publisher, links, sources) come from the previous version. */
 function buildBook(p: BookProjectRecord, version: string, previous: Book | null): Book {
   const base: Book = { ...(previous ?? {}) };
-  for (const k of ["personalization", "pages", "subtitle", "ages", "cast", "glossary", "promptRules"]) delete base[k];
+  for (const k of ["personalization", "pages", "subtitle", "ages", "cast", "glossary", "promptRules", "family"])
+    delete base[k];
   const cast: Record<string, string> = {};
   for (const c of p.cast) cast[c.id] = c.description;
   const book: Book = {
@@ -138,6 +140,8 @@ function buildBook(p: BookProjectRecord, version: string, previous: Book | null)
     ...(p.style ? { imageStyle: p.style.imageStyle, coloringStyle: p.style.coloringStyle } : {}),
     ...(p.style?.promptRules.length ? { promptRules: p.style.promptRules } : {}),
     cast,
+    // hanukkah keeps its built-in family details: never a profile, even from an old record
+    ...(p.family && p.id !== DEFAULT_BOOK_ID ? { family: p.family } : {}),
     glossary: p.glossary,
     pages: p.pages.map((page) => ({
       number: page.number,
@@ -229,6 +233,7 @@ function summaryOf(p: BookProjectRecord, spentUsd: number): BookProjectSummary {
       finishedAt: p.run.finishedAt,
       spentUsd: p.run.spentUsd,
       error: p.run.error,
+      refused: p.run.refused ?? [],
     },
     updatedAt: p.updatedAt,
   };
@@ -240,6 +245,18 @@ const stripped = (v: unknown, folder: string): string | null => {
   const s = str(v);
   return s.startsWith(`${folder}/`) && PICTURE.test(s.slice(folder.length + 1)) ? s.slice(folder.length + 1) : null;
 };
+
+/** The family profile of a stored book.json, read leniently (it was checked when the version was made); null when absent or malformed. */
+function familyOf(v: unknown): BookFamilyProfile | null {
+  if (!isObject(v) || !isObject(v.mouse)) return null;
+  return {
+    setting: str(v.setting),
+    clothing: str(v.clothing),
+    heroes: strs(v.heroes),
+    notes: strs(v.notes),
+    mouse: { name: str(v.mouse.name), look: str(v.mouse.look) },
+  };
+}
 
 /** Rule 8: a project from the book's current stored version, every page approved and current. */
 async function fromPublished(ctx: ProjectContext, id: string): Promise<CoreResponse> {
@@ -280,6 +297,7 @@ async function fromPublished(ctx: ProjectContext, id: string): Promise<CoreRespo
   const settings = await ctx.settingsNow();
   const now = ctx.iso();
   const bookCast = isObject(book.cast) ? book.cast : {};
+  const profile = familyOf(book.family);
   const project: BookProjectRecord = {
     id,
     title: entry.title,
@@ -309,6 +327,7 @@ async function fromPublished(ctx: ProjectContext, id: string): Promise<CoreRespo
       sheetApproved: false,
       previousSheet: null,
     })),
+    ...(profile ? { family: profile } : {}),
     capUsd: settings.orderCapUsd,
     run: {
       state: "idle",

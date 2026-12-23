@@ -17,7 +17,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { textHash } from "../book-utils.mjs";
+import { RISKY_WORDS, textHash } from "../book-utils.mjs";
 import {
   assertSafePrompt,
   callClaudeJson,
@@ -36,6 +36,7 @@ import {
   SpendCapError,
 } from "../family/lib.mjs";
 import { makeReaderCopies } from "../family/reader-copies.mjs";
+import { WORDS_RULE } from "./setup.mjs";
 
 const SCRIPT = "engine-pictures";
 const ENGINE_PROMPTS = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "prompts", "engine");
@@ -254,13 +255,24 @@ function pageSheets(project, page, l) {
   return out;
 }
 
+/**
+ * Prompt rules are written for the scene writer, so a rule may name the words to avoid. The image model never needs
+ * such a rule: the engine's own "Never use the words ..." sentence is taken out of a rule first; a whole rule that holds a risky word is left out of sheet and picture prompts (never one sentence of
+ * it, because the next sentence may depend on it). Design, "Image prompts".
+ */
+export function imageRules(rules) {
+  return (rules ?? [])
+    .map((r) => String(r).replaceAll(WORDS_RULE, "").replace(/\s+/g, " ").trim())
+    .filter((r) => r !== "" && !RISKY_WORDS.some((w) => w.test(r)));
+}
+
 function scenePrompt(project, page) {
   const cast = (page.scene.cast ?? [])
     .map((id) => (project.cast ?? []).find((c) => c.id === id))
     .filter(Boolean)
     .map((c) => `${c.id}: ${c.description ?? ""}`)
     .join("\n");
-  const rules = (project.style?.promptRules ?? []).join("\n");
+  const rules = imageRules(project.style?.promptRules).join("\n");
   return [`STYLE: ${project.style?.imageStyle ?? ""}`, rules, cast, `SCENE: ${page.scene.prompt}`]
     .filter((s) => s !== "")
     .join("\n\n");

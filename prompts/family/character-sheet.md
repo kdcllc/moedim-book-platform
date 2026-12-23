@@ -10,7 +10,7 @@ How to draw {{name}}: {{description}}
 
 Show the SAME person in TWO outfits, side by side in two rows:
 - Top row: a modern everyday outfit, a front view and a three-quarter view.
-- Bottom row: simple Judean clothing of about 165 BC (belted wool or linen tunic, a rectangular wool mantle, leather sandals; a mantle drawn over the hair for a woman or girl), a front view and a three-quarter view.
+- Bottom row: [[clothing]], a front view and a three-quarter view.
 
 Keep the face, hair, skin tone and build exactly the same in all four figures. A friendly, calm expression. Whole figures from head to feet, evenly spaced. Children are drawn as storybook illustrations, never photorealistic.
 

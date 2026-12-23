@@ -34,6 +34,7 @@ export function* bookRun(context: OrchestrationContext): Generator<df.Task, unkn
     ok: result.ok,
     status: result.status,
     error: result.error ?? null,
+    ...(result.refused?.length ? { refused: result.refused } : {}),
     at: context.df.currentUtcDateTime.toISOString(),
     instanceId,
   };

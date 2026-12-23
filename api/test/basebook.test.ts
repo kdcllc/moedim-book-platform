@@ -115,6 +115,13 @@ function sixPageBook(version: string, title = "The Scribe's Lamp") {
     imageStyle: "Simple watercolor.",
     coloringStyle: "Simple outline.",
     cast: { scribe: "A scribe.", family: "The family reading together." },
+    family: {
+      setting: "a lamplit scriptorium in a made-up hill town",
+      clothing: "plain wool robes and cloth caps",
+      heroes: ["scribe"],
+      notes: [],
+      mouse: { name: "ink mouse", look: "a little mouse with an ink-stained cap" },
+    },
     glossary: [],
     pages,
   };

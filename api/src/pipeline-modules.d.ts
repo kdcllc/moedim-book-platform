@@ -55,6 +55,8 @@ declare module "*/scripts/family/book.mjs" {
     foundation: unknown;
     quality?: string;
     model?: string;
+    /** The order's base book id (the profile of its book decides the heroes); required. */
+    baseBook: string;
   }): Estimate;
   export function parseRedo(text: string | undefined | null, people?: string[] | null): RedoSpec;
 }
@@ -207,7 +209,13 @@ declare module "*/scripts/engine/run.mjs" {
   export function runBookStage(
     args: BookStageArgs,
     deps: BookStageDeps,
-  ): Promise<{ status: string; changes: Record<string, any>; spentUsd: number }>;
+  ): Promise<{
+    status: string;
+    changes: Record<string, any>;
+    spentUsd: number;
+    /** Items the stage could not make: a page or a character, with a plain reason. */
+    refused?: Array<{ stage: "sheets" | "pictures" | "coloring"; page?: number; castId?: string; reason: string }>;
+  }>;
 }
 
 declare module "*/scripts/validate-book.mjs" {

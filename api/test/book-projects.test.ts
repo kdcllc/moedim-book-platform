@@ -8,7 +8,7 @@ import { createFsStores } from "../src/adapters/fs.js";
 import { MAX_ADMIN_CAP_USD } from "../src/core/admin.js";
 import type { ProjectContext } from "../src/core/book-project-run.js";
 import { BOOK_LIMITS, handleAdminProjects } from "../src/core/book-projects.js";
-import { createCatalog } from "../src/core/catalog.js";
+import { createCatalog, FAMILY_CAST_IDS, RISKY_WORDS } from "../src/core/catalog.js";
 import { HttpError } from "../src/core/http.js";
 import { textHash } from "../src/pipeline.js";
 import type { AuditEntry, BookPageDraft, BookProjectRecord, CoreRequest, Stores, Workflow } from "../src/ports.js";
@@ -151,6 +151,154 @@ describe("limits", () => {
       contract.MAX_MANUSCRIPT_BYTES,
       contract.MAX_MANUSCRIPT_UNPACKED_BYTES,
     ]);
+    expect([
+      L.familySetting,
+      L.familyClothing,
+      L.familyHeroes,
+      L.familyNotes,
+      L.familyNote,
+      L.familyMouseName,
+      L.familyMouseLook,
+    ]).toEqual([
+      contract.BOOK_FAMILY_SETTING_MAX,
+      contract.BOOK_FAMILY_CLOTHING_MAX,
+      contract.BOOK_FAMILY_HEROES_MAX,
+      contract.BOOK_FAMILY_NOTES_MAX,
+      contract.BOOK_FAMILY_NOTE_MAX,
+      contract.BOOK_FAMILY_MOUSE_NAME_MAX,
+      contract.BOOK_FAMILY_MOUSE_LOOK_MAX,
+    ]);
+  });
+
+  it("keep the risky words and the family cast ids of the engine's own scripts", async () => {
+    // @ts-expect-error plain .mjs script, no type declarations
+    const utils = (await import("../../scripts/book-utils.mjs")) as Record<string, RegExp[]>;
+    expect(RISKY_WORDS.map(String)).toEqual((utils.RISKY_WORDS ?? []).map(String));
+    expect(FAMILY_CAST_IDS).toEqual([...contract.BOOK_FAMILY_CAST_IDS]);
+  });
+});
+
+const PROFILE = {
+  setting: "the royal city of Shushan in ancient Persia, about 475 BC",
+  clothing: "Long woven robes tied with a cloth belt, and simple head coverings.",
+  heroes: ["esther"],
+  notes: ["Soldiers wear leather and bronze.", "Houses are of baked mud brick."],
+  mouse: { name: "Persian mouse", look: "A small grey mouse with a curled tail." },
+};
+
+describe("the family profile", () => {
+  const setupBody = (extra: Record<string, unknown>) => ({
+    style: { imageStyle: "ink", coloringStyle: "lines", promptRules: [] },
+    cast: [
+      { id: "esther", description: "A kind queen", main: true },
+      { id: "family", description: "A family of the time", main: false },
+    ],
+    glossary: [],
+    ...extra,
+  });
+
+  it("is saved with the setup, kept when a later setup sends none, and cleared by null", async () => {
+    const t = setup();
+    await t.stores.books.create(ready());
+    const first = await t.call("PUT", "purim/setup", { json: setupBody({ family: PROFILE }) });
+    expect(first.status, JSON.stringify(first.json)).toBe(200);
+    expect(first.json.family).toEqual(PROFILE);
+    expect((await t.stores.books.get("purim"))?.family).toEqual(PROFILE);
+    expect((await t.call("GET", "purim")).json.family).toEqual(PROFILE);
+    // no `family` in the body: the profile stays
+    expect((await t.call("PUT", "purim/setup", { json: setupBody({}) })).json.family).toEqual(PROFILE);
+    const cleared = await t.call("PUT", "purim/setup", { json: setupBody({ family: null }) });
+    expect(cleared.json.family).toBeNull();
+  });
+
+  it("is checked: limits, heroes in the cast, and a risky word names its field", async () => {
+    const t = setup();
+    await t.stores.books.create(ready());
+    const put = (family: unknown) => t.call("PUT", "purim/setup", { json: setupBody({ family }) });
+    expect((await put({ ...PROFILE, setting: "x".repeat(contract.BOOK_FAMILY_SETTING_MAX + 1) })).status).toBe(400);
+    expect((await put({ ...PROFILE, setting: "" })).status).toBe(400);
+    const tooMany = await put({
+      ...PROFILE,
+      notes: Array.from({ length: contract.BOOK_FAMILY_NOTES_MAX + 1 }, () => "x"),
+    });
+    expect(tooMany.status).toBe(400);
+    const stranger = await put({ ...PROFILE, heroes: ["nobody"] });
+    expect(stranger.status).toBe(400);
+    expect(stranger.json.error).toMatch(/nobody/);
+    const risky = await put({ ...PROFILE, notes: ["Fine.", "A soldier may attack at night."] });
+    expect(risky.status).toBe(400);
+    expect(risky.json.error).toMatch(/family\.notes\[1\]/);
+    expect((await put({ ...PROFILE, mouse: { name: "Blood mouse", look: "grey" } })).json.error).toMatch(
+      /family\.mouse\.name/,
+    );
+    expect((await t.stores.books.get("purim"))?.family ?? null).toBeNull();
+  });
+
+  it("drops a removed character from the heroes when the setup sends no profile", async () => {
+    const t = setup();
+    await t.stores.books.create(ready());
+    const two = {
+      ...setupBody({}),
+      cast: [
+        { id: "esther", description: "A kind queen", main: true },
+        { id: "mordecai", description: "Her cousin", main: false },
+      ],
+    };
+    await t.call("PUT", "purim/setup", { json: { ...two, family: { ...PROFILE, heroes: ["esther", "mordecai"] } } });
+    const r = await t.call("PUT", "purim/setup", {
+      json: { ...two, cast: [{ id: "esther", description: "A kind queen", main: true }] },
+    });
+    expect(r.status).toBe(200);
+    expect(r.json.family.heroes).toEqual(["esther"]);
+    expect(((await t.stores.books.get("purim")) as BookProjectRecord).family?.heroes).toEqual(["esther"]);
+  });
+
+  it("hanukkah keeps its built-in details: ready without a profile, and a profile for it is refused", async () => {
+    const t = setup();
+    const rec = ready({
+      cast: [
+        ...ready().cast,
+        { id: "family", description: "d", main: false, sheet: null, sheetApproved: false, previousSheet: null },
+      ],
+    });
+    rec.id = "hanukkah";
+    rec.pages[1].scene = { prompt: "p", alt: "a", cast: ["family"], forText: textHash(rec.pages[1]) };
+    await t.stores.books.create(rec);
+    expect((await t.call("GET", "hanukkah")).json.familyReadiness).toEqual({ ready: true, pages: [1], reason: null });
+    const put = await t.call("PUT", "hanukkah/setup", { json: setupBody({ family: PROFILE }) });
+    expect(put.status).toBe(400);
+    expect(put.json.error).toMatch(/Hanukkah uses its own built-in family details/);
+    expect(((await t.stores.books.get("hanukkah")) as BookProjectRecord).family ?? null).toBeNull();
+    // clearing is not a profile
+    expect((await t.call("PUT", "hanukkah/setup", { json: setupBody({ family: null }) })).status).toBe(200);
+    // another book without a profile is still not ready
+    const other = ready({ cast: rec.cast, pages: rec.pages.map((p) => ({ ...p })) });
+    other.id = "purim";
+    await t.stores.books.create(other);
+    expect((await t.call("GET", "purim")).json.familyReadiness.ready).toBe(false);
+  });
+
+  it("reports which pages show the family, or why the book is not ready", async () => {
+    const t = setup();
+    const rec = ready({
+      cast: [
+        ...ready().cast,
+        { id: "family", description: "d", main: false, sheet: null, sheetApproved: false, previousSheet: null },
+      ],
+    });
+    rec.pages[1].scene = { prompt: "p", alt: "a", cast: ["family"], forText: textHash(rec.pages[1]) };
+    await t.stores.books.create(rec);
+    const bare = (await t.call("GET", "purim")).json.familyReadiness;
+    expect(bare).toMatchObject({ ready: false, pages: [1] });
+    expect(bare.reason).toMatch(/no family profile/);
+    await t.call("PUT", "purim/setup", { json: setupBody({ family: PROFILE }) });
+    expect((await t.call("GET", "purim")).json.familyReadiness).toEqual({ ready: true, pages: [1], reason: null });
+    const none = ready();
+    none.id = "other";
+    await t.stores.books.create({ ...none, family: PROFILE });
+    const noPage = (await t.call("GET", "other")).json.familyReadiness;
+    expect(noPage).toMatchObject({ ready: false, pages: [] });
+    expect(noPage.reason).toMatch(/no page shows a family/);
   });
 });
 
@@ -705,6 +853,119 @@ describe("estimates take the same input as a run", () => {
       expect([JSON.stringify(query), run.status]).toEqual([JSON.stringify(query), items > 0 ? 202 : 409]);
       if (items === 0) expect(run.json.error).toMatch(/^nothing to do/);
     }
+  });
+});
+
+describe("pages an upload leaves without a heading, or with only questions", () => {
+  const docxType = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+  const para = (text: string, style = "", pageBreak = false) =>
+    `<w:p>${style ? `<w:pPr><w:pStyle w:val="${style}"/></w:pPr>` : ""}<w:r><w:t>${text}</w:t></w:r>${pageBreak ? '<w:r><w:br w:type="page"/></w:r>' : ""}</w:p>`;
+  /** A stored-entry zip of a .docx with an untitled page, a titled page and a questions page. */
+  function document(): Uint8Array {
+    const body = [
+      para("The first lantern was lit at dusk.", "", true),
+      para("The lamp", "Heading1"),
+      para("The second lantern was lit at dawn.", "", true),
+      para("Questions"),
+      para("Who lit the first lantern?"),
+      para("When was the second lit?"),
+    ].join("");
+    const data = Buffer.from(`<?xml version="1.0"?><w:document xmlns:w="w"><w:body>${body}</w:body></w:document>`);
+    const name = Buffer.from("word/document.xml");
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt32LE(data.length, 18);
+    local.writeUInt32LE(data.length, 22);
+    local.writeUInt16LE(name.length, 26);
+    const cd = Buffer.alloc(46);
+    cd.writeUInt32LE(0x02014b50, 0);
+    cd.writeUInt32LE(data.length, 20);
+    cd.writeUInt32LE(data.length, 24);
+    cd.writeUInt16LE(name.length, 28);
+    const end = Buffer.alloc(22);
+    end.writeUInt32LE(0x06054b50, 0);
+    end.writeUInt16LE(1, 8);
+    end.writeUInt16LE(1, 10);
+    end.writeUInt32LE(46 + name.length, 12);
+    end.writeUInt32LE(30 + name.length + data.length, 16);
+    return Buffer.concat([local, name, data, cd, name, end]);
+  }
+  type PageOut = { number: number; title: string; text: string[]; references: string[]; questions?: string[] };
+  const asWords = (p: PageOut) => ({
+    number: p.number,
+    title: p.title,
+    text: p.text,
+    references: p.references,
+    ...(p.questions ? { questions: p.questions } : {}),
+  });
+
+  it("can be added to, moved, removed, saved and approved", async () => {
+    const t = setup();
+    await t.stores.books.create(bookRecord("purim"));
+    const up = await t.call("PUT", "purim/manuscript", { body: document(), type: docxType });
+    expect(up.status, JSON.stringify(up.json)).toBe(200);
+    const pages: PageOut[] = up.json.pages;
+    const untitled = pages.find((p) => p.title === "" && p.text.length > 0);
+    const asked = pages.find((p) => p.text.length === 0 && (p.questions?.length ?? 0) > 0);
+    expect(untitled, "a page with no heading").toBeDefined();
+    expect(asked, "a page with only questions").toBeDefined();
+
+    // the whole list as the admin page sends it, with a new page added at the end
+    const added = await t.call("PUT", "purim/pages", {
+      json: { pages: [...pages.map(asWords), { title: "Added", text: ["New words."], references: [] }] },
+    });
+    expect(added.status, JSON.stringify(added.json)).toBe(200);
+    expect(added.json.pages).toHaveLength(pages.length + 1);
+
+    // moved: the same pages in the reverse order keep their numbers
+    const reversed = [...added.json.pages].reverse() as PageOut[];
+    const moved = await t.call("PUT", "purim/pages", { json: { pages: reversed.map(asWords) } });
+    expect(moved.status).toBe(200);
+    expect(moved.json.pages.map((p: PageOut) => p.number)).toEqual(reversed.map((p) => p.number));
+
+    // removed
+    const rest = reversed.filter((p) => p.number !== untitled?.number);
+    const removed = await t.call("PUT", "purim/pages", { json: { pages: rest.map(asWords) } });
+    expect(removed.status).toBe(200);
+    expect(removed.json.pages.map((p: PageOut) => p.number)).not.toContain(untitled?.number);
+
+    // saved and approved, the untitled page as it is and the questions page without paragraphs
+    const saved = await t.call("PUT", `purim/pages/${asked?.number}`, { json: asWords(asked as PageOut) });
+    expect(saved.status).toBe(200);
+    for (const p of removed.json.pages as Array<PageOut & { textHash: string }>) {
+      const r = await t.call("PUT", `purim/pages/${p.number}/approval`, {
+        json: { approved: true, textHash: p.textHash },
+      });
+      expect([p.number, r.status]).toEqual([p.number, 200]);
+    }
+    expect((await t.call("GET", "purim")).json.locked).toBe(true);
+  });
+
+  it("keeps an untitled page savable, but a page with neither words nor questions cannot be saved or approved", async () => {
+    const t = setup();
+    await t.stores.books.create(
+      bookRecord("purim", { pages: [page(1, { title: "", approved: false, approvedHash: null })] }),
+    );
+    const same = await t.call("PUT", "purim/pages/1", {
+      json: { title: "", text: ["Words of page 1."], references: [] },
+    });
+    expect(same.status).toBe(200);
+    const hash = same.json.pages[0].textHash;
+    expect((await t.call("PUT", "purim/pages/1/approval", { json: { approved: true, textHash: hash } })).status).toBe(
+      200,
+    );
+    const empty = await t.call("PUT", "purim/pages/1", { json: { title: "", text: [], references: [] } });
+    expect(empty.status).toBe(400);
+    expect((await t.stores.books.get("purim"))?.pages[0].approved).toBe(true);
+    // a page that somehow has neither is refused its approval, whatever hash the caller sends
+    await t.stores.books.create(
+      bookRecord("empty", { pages: [page(1, { title: "", text: [], approved: false, approvedHash: null })] }),
+    );
+    const bare = await t.call("PUT", "empty/pages/1/approval", {
+      json: { approved: true, textHash: textHash({ text: [] }) },
+    });
+    expect(bare.status).toBe(409);
+    expect(bare.json.error).toMatch(/no words and no questions/);
   });
 });
 

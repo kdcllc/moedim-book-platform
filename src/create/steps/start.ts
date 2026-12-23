@@ -33,7 +33,8 @@ export const step: StepModule = {
     const choose = books.length >= 2;
     let chosen = books.some((b) => b.id === "hanukkah") ? "hanukkah" : (books[0]?.id ?? "hanukkah");
     const titleOf = (id: string) => books.find((b) => b.id === id)?.title ?? "";
-    if (choose) intro.textContent = introFor(chosen, titleOf(chosen));
+    // One personalizable book that is not Hanukkah: the order is for it, so the text names it.
+    if (choose || chosen !== "hanukkah") intro.textContent = introFor(chosen, titleOf(chosen));
     const choice = choose
       ? h("fieldset", { class: "book-choice" }, [
           h("legend", {}, "Which book?"),
@@ -58,7 +59,7 @@ export const step: StepModule = {
         start.disabled = true;
         errHolder.replaceChildren();
         try {
-          ctx.setOrder(await ctx.api.createOrder(choose ? chosen : undefined));
+          ctx.setOrder(await ctx.api.createOrder(choose || chosen !== "hanukkah" ? chosen : undefined));
           await ctx.go("family");
         } catch (e) {
           errHolder.replaceChildren(errorBox(e));

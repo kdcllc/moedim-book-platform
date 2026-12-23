@@ -34,7 +34,10 @@ export function siteUrlOf(env: Env): string | null {
   return v ? v : null;
 }
 
-const TITLE = "The Story of Hanukkah";
+/** The title of the Hanukkah book. */
+export const HANUKKAH_TITLE = "The Story of Hanukkah";
+/** The heading when the order's book is not known: never a wrong title. */
+const NEUTRAL_TITLE = "Your family book";
 
 function esc(s: string): string {
   return s
@@ -45,14 +48,22 @@ function esc(s: string): string {
     .replace(/'/g, "&#39;");
 }
 
-function build(to: string, subject: string, sentence: string, linkText: string, link: string | null): EmailMessage {
-  const text = [TITLE, "", sentence, ...(link ? ["", `${linkText}: ${link}`] : []), ""].join("\n");
+function build(
+  to: string,
+  subject: string,
+  sentence: string,
+  linkText: string,
+  link: string | null,
+  bookTitle: string | null,
+): EmailMessage {
+  const heading = bookTitle?.trim() || NEUTRAL_TITLE;
+  const text = [heading, "", sentence, ...(link ? ["", `${linkText}: ${link}`] : []), ""].join("\n");
   const html = `<!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><title>${esc(subject)}</title></head>
 <body style="margin:0;padding:24px;background:#f6f1e7;font-family:Georgia,'Times New Roman',serif;color:#2b2118;">
 <div style="max-width:480px;margin:0 auto;background:#ffffff;border:1px solid #e4d9c3;border-radius:8px;padding:28px;">
-<h1 style="margin:0 0 16px;font-size:22px;color:#1d3a6b;">${TITLE}</h1>
+<h1 style="margin:0 0 16px;font-size:22px;color:#1d3a6b;">${esc(heading)}</h1>
 <p style="margin:0 0 16px;font-size:16px;">${esc(sentence)}</p>
 ${link ? `<p style="margin:0;font-size:16px;"><a href="${esc(link)}" style="color:#1d3a6b;">${esc(linkText)}</a></p>\n` : ""}</div>
 </body>
@@ -61,24 +72,36 @@ ${link ? `<p style="margin:0;font-size:16px;"><a href="${esc(link)}" style="colo
   return { to, subject, html, text };
 }
 
-/** To an admin: a customer wrote. `site` is the cleaned SITE_URL or null. */
-export function buildAdminNotice(to: string, tid: string, site: string | null): EmailMessage {
+/** To an admin: a customer wrote. `site` is the cleaned SITE_URL or null; `bookTitle` is the title of the order's book (Hanukkah's when not given, neutral wording when null). */
+export function buildAdminNotice(
+  to: string,
+  tid: string,
+  site: string | null,
+  bookTitle: string | null = HANUKKAH_TITLE,
+): EmailMessage {
   return build(
     to,
     "New support message",
     "A customer wrote a new support message.",
     "Open the support inbox",
     site ? `${site}/admin.html#support/${tid}` : null,
+    bookTitle,
   );
 }
 
 /** To the customer: support replied. */
-export function buildCustomerNotice(to: string, tid: string, site: string | null): EmailMessage {
+export function buildCustomerNotice(
+  to: string,
+  tid: string,
+  site: string | null,
+  bookTitle: string | null = HANUKKAH_TITLE,
+): EmailMessage {
   return build(
     to,
     "You have a reply from support",
     "Support has replied to your message.",
     "Read the reply",
     site ? `${site}/create.html#support/${tid}` : null,
+    bookTitle,
   );
 }

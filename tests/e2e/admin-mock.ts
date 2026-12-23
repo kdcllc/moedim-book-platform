@@ -1,7 +1,13 @@
 // Reusable mock of the hosted admin API for the new admin specs: /api/auth/me and /api/admin/** answered from
 // synthetic data, plus a call log. Nothing leaves localhost. Synthetic people only.
 import type { Page, Route } from "@playwright/test";
-import type { BookProjectSummary, BookProjectView, BookRunView } from "../../src/create/api-types";
+import type {
+  BookFamilyProfile,
+  BookProjectSummary,
+  BookProjectView,
+  BookRefusedItem,
+  BookRunView,
+} from "../../src/create/api-types";
 
 interface Call {
   method: string;
@@ -19,6 +25,8 @@ export interface MockData {
   catalogWrites: Array<Record<string, unknown>>;
   /** Paths below /api/admin/ (for example "orders") that answer 500. */
   failing: string[];
+  /** The next catalog PUT that ticks "personalizable" answers 400 with this reason, once. */
+  familiesRefuse: string | null;
 }
 
 export const TID = "t".repeat(30);
@@ -130,6 +138,7 @@ function defaultData(): MockData {
     },
     failing: [],
     catalogWrites: [],
+    familiesRefuse: null,
   };
 }
 
@@ -166,6 +175,11 @@ export async function mockAdmin(page: Page, over: Partial<MockData> = {}): Promi
       const id = decodeURIComponent(cat[1] ?? "");
       const sentBody = jsonBody(route);
       data.catalogWrites.push(sentBody);
+      if (sentBody.personalizable === true && data.familiesRefuse) {
+        const reason = data.familiesRefuse;
+        data.familiesRefuse = null;
+        return json(route, 400, { error: reason });
+      }
       const { expectedUpdatedAt: _e, ...rest } = sentBody;
       const saved = { ...rest, id, updatedAt: "2026-12-03T10:00:00.000Z" };
       data.catalog = [...data.catalog.filter((b) => (b as { id: string }).id !== id), saved];
@@ -246,6 +260,8 @@ export interface MockProject {
   versions: Array<{ version: string; at: string; by: string }>;
   /** Counts the files made, so every file name is new. */
   made: number;
+  /** The family profile the admin saved; absent = none. */
+  family?: BookFamilyProfile | null;
   /** The step the API stored; when set it replaces the step worked out from the pages (a stored step can lag behind). */
   step?: BookProjectView["step"];
 }
@@ -258,6 +274,8 @@ export interface MockProjects {
   conflictNext: boolean;
   /** The next job ends failed. */
   failRun: boolean;
+  /** The next picture run cannot draw these pages (they get a refused item with a reason). */
+  refusePages: number[];
   /** A write is applied at once but answers this many ms later. */
   delayMs: number;
   /** The next run start answers 409 "the spending limit ..." once. */
@@ -276,6 +294,7 @@ export function newProjects(): MockProjects {
     publishedIds: [],
     conflictNext: false,
     failRun: false,
+    refusePages: [],
     delayMs: 0,
     capItems: null,
     capRefuseNext: false,
@@ -294,6 +313,7 @@ const idleRun = (): BookRunView => ({
   finishedAt: null,
   spentUsd: 0,
   error: null,
+  refused: [],
 });
 
 export function mockProject(over: Partial<MockProject> & { id: string }): MockProject {
@@ -356,6 +376,16 @@ const stepOf = (m: MockProject): BookProjectView["step"] => {
 const fileUrl = (m: MockProject, kind: "images" | "coloring" | "sheets", file: string): string =>
   `/api/admin/projects/${m.id}/files/draft/${kind}/${file}`;
 
+/** Ready for families: a profile, and a page whose scene has the character "family" or "modern". */
+function readiness(m: MockProject): BookProjectView["familyReadiness"] {
+  const pages = m.pages.filter((p) => p.scene?.cast.some((c) => c === "family" || c === "modern")).map((p) => p.number);
+  const missing = [
+    ...(m.family || m.id === "hanukkah" ? [] : ["the book has no family profile"]),
+    ...(pages.length ? [] : ['no page shows a family: put the character "family" or "modern" in the scene of a page']),
+  ];
+  return { ready: missing.length === 0, pages, reason: missing.length ? missing.join("; ") : null };
+}
+
 function viewOf(m: MockProject): BookProjectView {
   return {
     id: m.id,
@@ -403,6 +433,8 @@ function viewOf(m: MockProject): BookProjectView {
       sheetApproved: !!c.sheet && c.approved,
       previousSheet: c.previous,
     })),
+    family: m.family ?? null,
+    familyReadiness: readiness(m),
     locked: locked(m),
     capUsd: m.capUsd,
     spentUsd: m.spentUsd,
@@ -524,9 +556,16 @@ function startWork(
   m: MockProject,
   body: { stage: string; pages?: number[]; cast?: string[]; redo?: boolean },
   cap: number | null,
+  refuse: number[] = [],
 ): void {
   const targets = targetsOf(m, body.stage, body.pages, body.cast, !!body.redo);
-  const doing = cap === null ? targets : targets.slice(0, cap);
+  const turnedDown = body.stage === "pictures" ? targets.filter((t) => refuse.includes(Number(t))) : [];
+  const doing = (cap === null ? targets : targets.slice(0, cap)).filter((t) => !turnedDown.includes(t));
+  const refused: BookRefusedItem[] = turnedDown.map((t) => ({
+    stage: "pictures",
+    page: Number(t),
+    reason: "Its description holds a word the image service refuses (blood). Reword it and draw it again.",
+  }));
   const running = (index: number): BookRunView => ({
     ...idleRun(),
     state: "running",
@@ -551,9 +590,21 @@ function startWork(
       m.cast = [
         { id: "maya", description: "A girl with a lamp.", main: true, sheet: null, approved: false, previous: null },
         { id: "dov", description: "Her grandfather.", main: false, sheet: null, approved: false, previous: null },
+        {
+          id: "family",
+          description: "An ordinary family of that time.",
+          main: false,
+          sheet: null,
+          approved: false,
+          previous: null,
+        },
       ];
       for (const p of m.pages)
-        p.scene = { prompt: `Scene of page ${p.number}.`, alt: `Alt of page ${p.number}.`, cast: ["maya"] };
+        p.scene = {
+          prompt: `Scene of page ${p.number}.`,
+          alt: `Alt of page ${p.number}.`,
+          cast: p.number === 1 ? ["maya", "family"] : ["maya"],
+        };
     } else if (body.stage === "sheets") {
       const c = m.cast.find((x) => x.id === key);
       if (c) Object.assign(c, { previous: c.sheet, sheet: name("png"), approved: false });
@@ -575,7 +626,7 @@ function startWork(
   m.plan.push((p) => {
     p.rev += 1;
     p.run =
-      doing.length < targets.length
+      doing.length + turnedDown.length < targets.length
         ? {
             ...idleRun(),
             state: "stopped",
@@ -583,7 +634,7 @@ function startWork(
             finishedAt: stamp(p.rev),
             spentUsd: doing.length / 2,
           }
-        : { ...idleRun(), state: "done", finishedAt: stamp(p.rev), spentUsd: doing.length / 2 };
+        : { ...idleRun(), state: "done", finishedAt: stamp(p.rev), spentUsd: doing.length / 2, refused };
   });
 }
 
@@ -734,6 +785,7 @@ async function handleProject(route: Route, hit: RegExpExecArray, m: MockProjects
   if (method === "PUT" && rest === "setup") {
     const b = body as { style: MockProject["style"]; cast: Array<{ id: string; description: string; main: boolean }> };
     rec.style = b.style;
+    if ("family" in body) rec.family = body.family as BookFamilyProfile | null;
     rec.cast = b.cast.map((c) => {
       const old = rec.cast.find((x) => x.id === c.id);
       return { sheet: null, approved: false, previous: null, ...old, ...c };
@@ -840,7 +892,8 @@ async function handleProject(route: Route, hit: RegExpExecArray, m: MockProjects
         return fail(409, "nothing to do: no item is missing or out of date for this step");
       if (w.stage === "pictures" && rec.cast.some((c) => c.main && !c.approved))
         return fail(409, "approve the sheet of every main character first");
-      startWork(rec, w, m.capItems);
+      startWork(rec, w, m.capItems, m.refusePages);
+      m.refusePages = [];
       m.capItems = null;
     } else startJob(rec, b, m.failRun);
     m.failRun = false;

@@ -5,6 +5,9 @@ import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 // @ts-expect-error plain .mjs script, no type declarations
+const { HANUKKAH_PROFILE } = (await import("../../scripts/family/profile.mjs")) as Record<string, any>;
+
+// @ts-expect-error plain .mjs script, no type declarations
 const order = (await import("../../scripts/family/order.mjs")) as Record<string, any>;
 const { buildOrderBook, makePersonalization, personalizedPages, orderFileUrl } = order;
 
@@ -52,7 +55,7 @@ function makeOrder(
     plan,
     createdAt: "2026-01-01T00:00:00Z",
   });
-  const book = buildOrderBook(foundation, pz, replaced);
+  const book = buildOrderBook(foundation, pz, replaced, HANUKKAH_PROFILE);
   tweak(book);
   mkdirSync(join(root, "orders", id), { recursive: true });
   writeFileSync(join(root, "orders", id, "book.json"), JSON.stringify(book));
@@ -246,6 +249,22 @@ describe("validate-book: hiddenMouse", () => {
     const r = run("--order", ID);
     expect(r.code).toBe(1);
     expect(r.out).toContain(`PROBLEM: page ${n}: "hiddenMouse" must be`);
+  });
+
+  it("accepts a hint with a name of 1 to 40 characters and rejects an empty or longer name", () => {
+    const n = firstFamilyPage();
+    makeOrder(ID, (b) => {
+      page(b, n).hiddenMouse = { hint: "under the bench", name: "garden mouse" };
+    });
+    expect(run("--order", ID).code).toBe(0);
+    for (const name of ["", "n".repeat(41), 7]) {
+      makeOrder(ID, (b) => {
+        page(b, n).hiddenMouse = { hint: "under the bench", name };
+      });
+      const r = run("--order", ID);
+      expect(r.code).toBe(1);
+      expect(r.out).toContain(`PROBLEM: page ${n}: hiddenMouse.name must be 1 to 40 characters`);
+    }
   });
 
   it("rejects a hiddenMouse on a page whose picture is the foundation's", () => {

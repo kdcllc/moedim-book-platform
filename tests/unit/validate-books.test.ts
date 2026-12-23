@@ -248,3 +248,50 @@ describe("validateBook (pure rules)", () => {
     expect(withVersion("0.0.1")).toBe("");
   });
 });
+
+describe("validate-book: the family profile", () => {
+  const profile = {
+    setting: "a walled hill town of a made-up kingdom",
+    clothing: "plain woollen robes",
+    heroes: ["pip"],
+    notes: ["Guards wear grey cloaks."],
+    mouse: { name: "garden mouse", look: "a little mouse in a green cap" },
+  };
+  const withFamily = (family: unknown) => {
+    editSample((b) => {
+      Object.assign(b, { family });
+    });
+    return run("public", "--book", "sample");
+  };
+
+  it("accepts a book without a family profile and one with a valid profile", () => {
+    expect(run("public", "--book", "sample").code).toBe(0);
+    expect(withFamily(profile).code).toBe(0);
+    expect(withFamily({ ...profile, heroes: [], notes: [] }).code).toBe(0);
+  });
+
+  it.each([
+    ["an empty setting", { ...profile, setting: "" }, "family.setting must be 1 to 300 characters"],
+    [
+      "a clothing text over 500 characters",
+      { ...profile, clothing: "c".repeat(501) },
+      "family.clothing must be 1 to 500",
+    ],
+    [
+      "a hero that is not in the cast",
+      { ...profile, heroes: ["nobody"] },
+      'family.heroes: "nobody" is not in the cast',
+    ],
+    ["eleven notes", { ...profile, notes: Array(11).fill("note") }, "family.notes must be a list of at most 10"],
+    [
+      "a mouse name over 40 characters",
+      { ...profile, mouse: { name: "m".repeat(41), look: "x" } },
+      "family.mouse must be",
+    ],
+    ["an unknown key", { ...profile, extra: 1 }, 'family: unknown key "extra"'],
+  ])("rejects %s", (_label, family, message) => {
+    const r = withFamily(family);
+    expect(r.code).toBe(1);
+    expect(r.out).toContain(message);
+  });
+});

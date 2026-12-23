@@ -375,6 +375,16 @@ export const BOOK_NOTE_MAX = 500;
 /** One style rule, and how many a book may have. */
 export const BOOK_RULE_MAX = 1000;
 export const BOOK_RULES_MAX = 20;
+/** The family profile of a book (design, "Family profile"): its own facts for the family-book prompts. */
+export const BOOK_FAMILY_SETTING_MAX = 300;
+export const BOOK_FAMILY_CLOTHING_MAX = 500;
+export const BOOK_FAMILY_HEROES_MAX = 12;
+export const BOOK_FAMILY_NOTES_MAX = 10;
+export const BOOK_FAMILY_NOTE_MAX = 300;
+export const BOOK_FAMILY_MOUSE_NAME_MAX = 40;
+export const BOOK_FAMILY_MOUSE_LOOK_MAX = 300;
+/** The cast ids that decide which pages a family book personalizes: the family of the story's time, and the family of today. */
+export const BOOK_FAMILY_CAST_IDS = ["family", "modern"] as const;
 /** An upload: .docx or .odt, at most 5 MB, at most 50 MB unpacked. */
 export const MAX_MANUSCRIPT_BYTES = 5 * 1024 * 1024;
 export const MAX_MANUSCRIPT_UNPACKED_BYTES = 50 * 1024 * 1024;
@@ -387,6 +397,15 @@ export const BOOK_PICTURE_NAME = /^[a-z0-9][a-z0-9-]{0,63}\.(jpg|png)$/;
 /** A published version: `x.y.z`. */
 export const BOOK_VERSION = CATALOG_VERSION;
 
+/** An item a run could not make: a page or a character, with a plain reason. */
+export interface BookRefusedItem {
+  /** The stage that could not make it. */
+  stage: "sheets" | "pictures" | "coloring";
+  page?: number;
+  castId?: string;
+  reason: string;
+}
+
 export interface BookRunView {
   state: RunState;
   /** E.g. "stopped: spend cap". */
@@ -396,6 +415,8 @@ export interface BookRunView {
   spentUsd: number;
   error: string | null;
   current?: RunCurrent | null;
+  /** What the newest run could not make; empty when nothing was left out. */
+  refused: BookRefusedItem[];
 }
 
 export interface BookProjectSummary {
@@ -486,6 +507,25 @@ export interface BookGlossaryItem {
   definition: string;
 }
 
+/** The facts a family book of this book needs; the same shape as `family` in book.json. */
+export interface BookFamilyProfile {
+  setting: string;
+  clothing: string;
+  /** Cast ids shown with a face. */
+  heroes: string[];
+  notes: string[];
+  mouse: { name: string; look: string };
+}
+
+/** Whether the book can be made into family books, and which pages show the family. */
+export interface BookFamilyReadiness {
+  ready: boolean;
+  /** Pages whose scene has the cast id `family` or `modern`. */
+  pages: number[];
+  /** Why it is not ready; null when it is. */
+  reason: string | null;
+}
+
 export interface BookVersionView {
   version: string;
   at: string;
@@ -505,6 +545,8 @@ export interface BookProjectView {
   glossary: BookGlossaryItem[];
   style: BookStyleView | null;
   cast: BookCastMemberView[];
+  family: BookFamilyProfile | null;
+  familyReadiness: BookFamilyReadiness;
   /** Every page approved for its current words. */
   locked: boolean;
   capUsd: number;
@@ -562,11 +604,13 @@ export interface BookPagesInput {
   expectedUpdatedAt?: string;
 }
 
-/** `PUT /{id}/setup`: style, cast and glossary. */
+/** `PUT /{id}/setup`: style, cast, glossary and family profile. */
 export interface BookSetupInput {
   style: BookStyleView;
   cast: Array<{ id: string; description: string; main: boolean }>;
   glossary: BookGlossaryItem[];
+  /** Absent keeps the profile; null clears it. */
+  family?: BookFamilyProfile | null;
   expectedUpdatedAt?: string;
 }
 

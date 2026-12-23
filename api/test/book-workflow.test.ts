@@ -116,6 +116,40 @@ describe("bookRun activity", () => {
     expect(await stores.costs.listByOrder("book-purim")).toHaveLength(6); // each call once, under book-<id>
   });
 
+  it("saves what the stage could not make in the run, and the next run starts with none", async () => {
+    const { stores, ws } = await setup({ pages: [page(0), page(1)] });
+    const refused = [
+      {
+        stage: "pictures" as const,
+        page: 1,
+        reason: "Its description holds a word the image service refuses (kill). Reword it and draw it again.",
+      },
+    ];
+    const r = await runBookStageActivity(
+      input(),
+      deps(stores, ws, async () => ({ status: "done", changes: {}, spentUsd: 0, refused })),
+    );
+    expect(r).toMatchObject({ ok: true, status: "done", refused });
+    await finishBookRun(
+      { bookId: "purim", ...r, instanceId: "inst-1" },
+      deps(stores, ws, async () => ({ status: "done", changes: {}, spentUsd: 0 })),
+    );
+    expect(((await stores.books.get("purim")) as BookProjectRecord).run).toMatchObject({ state: "done", refused });
+    // a run that makes everything leaves none behind
+    const cur = (await stores.books.get("purim")) as BookProjectRecord;
+    await stores.books.put({ ...cur, run: { ...cur.run, state: "running", refused: [] } });
+    const ok = await runBookStageActivity(
+      input(),
+      deps(stores, ws, async () => ({ status: "done", changes: {}, spentUsd: 0 })),
+    );
+    expect(ok.refused).toBeUndefined();
+    await finishBookRun(
+      { bookId: "purim", ...ok, instanceId: "inst-1" },
+      deps(stores, ws, async () => ({ status: "done", changes: {}, spentUsd: 0 })),
+    );
+    expect(((await stores.books.get("purim")) as BookProjectRecord).run.refused).toEqual([]);
+  });
+
   it("stops at the cap without calling the engine; the cap is the book cap less the lifetime total", async () => {
     const { stores, ws } = await setup({ capUsd: 1 });
     await stores.costs.add({
@@ -375,6 +409,23 @@ describe("bookRun orchestration and client", () => {
     calls.push(step.value as never);
     expect(calls.map((c) => c.name)).toEqual(["runBookStage", "finishBookRun"]);
     expect(calls[1]?.input).toMatchObject({ bookId: "purim", ok: false, error: "boom", instanceId: "book-purim-1" });
+  });
+
+  it("hands what the stage could not make on to the closing step", () => {
+    const refused = [{ stage: "pictures", page: 2, reason: "No." }];
+    const context = {
+      df: {
+        getInput: () => ({ bookId: "purim", req: { stage: "pictures" } }),
+        instanceId: "book-purim-1",
+        currentUtcDateTime: new Date(AT),
+        callActivityWithRetry: (name: string, _r: unknown, input: unknown) => ({ kind: "retry", name, input }),
+        callActivity: (name: string, input: unknown) => ({ kind: "plain", name, input }),
+      },
+    } as unknown as OrchestrationContext;
+    const gen = bookRun(context);
+    gen.next();
+    const finish = gen.next({ ok: true, status: "done", error: null, refused }).value as unknown as { input: unknown };
+    expect(finish.input).toMatchObject({ bookId: "purim", ok: true, status: "done", refused });
   });
 
   it("startBook starts the bookRun orchestration", async () => {

@@ -26,6 +26,10 @@ export interface OrderBookOptions {
   orderId?: string;
   titleLine?: string;
   dedication?: string;
+  /** A hidden mouse on page 4 (`name` is the mouse's name in the reader's question). */
+  mouse?: { hint: string; name?: string };
+  /** Page 4's title becomes blank. */
+  blankTitle?: boolean;
 }
 
 /** The order book: the foundation with page 4 pointing at the served order picture, plus a personalization block. */
@@ -35,6 +39,8 @@ export function buildFixtureBook(opts: OrderBookOptions = {}): Record<string, un
   const page4 = book.pages.find((p) => p.number === 4);
   if (!page4) throw new Error("foundation book has no page 4");
   page4.image.file = `orders/${orderId}/images/page-04.png`;
+  if (opts.blankTitle) (page4 as unknown as Record<string, unknown>).title = "  ";
+  if (opts.mouse) (page4 as unknown as Record<string, unknown>).hiddenMouse = opts.mouse;
   const personalization: Record<string, unknown> = {
     orderId,
     foundationVersion: foundation.version,

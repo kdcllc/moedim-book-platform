@@ -49,7 +49,12 @@ const client = {
     },
   },
 };
+let imageReply: { status: number; body: string } | null = null;
 const fetchImpl = async (_url: string, init: { body: string | FormData }) => {
+  if (imageReply) {
+    const r = imageReply;
+    return { status: r.status, text: async () => r.body };
+  }
   const body = typeof init.body === "string" ? JSON.parse(init.body).prompt : String(init.body.get("prompt"));
   prompts.push(body);
   const buf = await sharp({ create: { width: 16, height: 24, channels: 3, background: { r: ++counter, g: 9, b: 90 } } })
@@ -57,13 +62,18 @@ const fetchImpl = async (_url: string, init: { body: string | FormData }) => {
     .toBuffer();
   return { status: 200, text: async () => JSON.stringify({ data: [{ [B64_KEY]: buf.toString("base64") }] }) };
 };
-const deps = (extra: Loose = {}) => ({ config, clients: { client, fetchImpl, pacer }, ...extra });
+const deps = (extra: Loose = {}) => ({
+  config,
+  clients: { client, fetchImpl, pacer, sleep: async () => {} },
+  ...extra,
+});
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "engine-run-"));
   replies = [];
   prompts = [];
   counter = 0;
+  imageReply = null;
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -153,6 +163,131 @@ describe("runBookStage", () => {
     const stopped = await runBookStage({ project: { ...project, pages: [] }, dir, stage: "drafts", capUsd: 0 }, deps());
     expect(stopped.status).toBe("stopped: spend cap");
     expect(stopped.changes).toEqual({});
+  });
+
+  it("reports what an image stage could not draw, with its stage, page or character and a plain reason", async () => {
+    const risky = page(1, { scene: { prompt: "A soldier will kill.", alt: "a", cast: [], forText: "x" } });
+    const project = {
+      title: "T",
+      style: { imageStyle: "s", coloringStyle: "c", promptRules: [] },
+      pages: [page(0), risky],
+      cast: [member("a", { description: "He will attack." })],
+    };
+    const pictures = await runBookStage({ project, dir, stage: "pictures", capUsd: 100 }, deps());
+    expect(pictures.status).toBe("done");
+    expect(pictures.refused).toEqual([
+      { stage: "pictures", page: 1, reason: expect.stringMatching(/word the image service refuses \(kill\)/) },
+    ]);
+    const sheets = await runBookStage({ project, dir, stage: "sheets", capUsd: 100 }, deps());
+    expect(sheets.refused).toEqual([
+      { stage: "sheets", castId: "a", reason: expect.stringMatching(/word the image service refuses \(attack\)/) },
+    ]);
+    const outline = await runBookStage(
+      { project: { ...project, pages: [] }, dir, stage: "outline", capUsd: 0 },
+      deps(),
+    );
+    expect(outline.refused).toEqual([]);
+  });
+
+  it("never shows the provider's own text: each outcome has one fixed sentence, and the detail goes to the log", async () => {
+    const project = {
+      title: "T",
+      style: { imageStyle: "s", coloringStyle: "c", promptRules: [] },
+      pages: [page(0), page(1, { scene: { prompt: "A quiet path.", alt: "a", cast: [], forText: "x" } })],
+      cast: [],
+    };
+    const reasonOf = async (status: number, body: string) => {
+      imageReply = { status, body };
+      const lines: string[] = [];
+      const r = await runBookStage(
+        { project, dir, stage: "pictures", capUsd: 100 },
+        deps({ log: (l: string) => lines.push(l) }),
+      );
+      return { reason: r.refused[0]?.reason as string, lines: lines.join("\n") };
+    };
+    const secret = "Provider-Body-9f3 request id abc-123";
+    const refused = await reasonOf(400, `{"error":{"code":"content_policy_violation","message":"${secret}"}}`);
+    expect(refused.reason).toBe(
+      "The picture service refused this picture. Change the description or add a note, then draw it again.",
+    );
+    const broken = await reasonOf(400, `bad request ${secret}`);
+    expect(broken.reason).toBe("The picture service had an error. Try again later.");
+    const down = await reasonOf(503, `unavailable ${secret}`);
+    expect(down.reason).toBe("The picture service did not answer. Try again later.");
+    for (const x of [refused, broken, down]) {
+      expect(x.reason).not.toContain("Provider-Body");
+      expect(x.lines).toContain("pictures page 1");
+    }
+    expect(broken.lines).toContain("Provider-Body-9f3");
+  });
+
+  it("the setup stage of hanukkah keeps no profile, however the model answers", async () => {
+    replies = [
+      {
+        imageStyle: "Soft watercolor storybook pictures with fine ink lines, warm earth colors and gentle light.",
+        coloringStyle: "Clean black outlines on white, closed shapes, no shading, large areas a child can color.",
+        promptRules: ["Show the Temple courts."],
+        cast: [
+          { id: "judah", description: "A tall man in a plain wool tunic with a dark beard.", main: true },
+          { id: "family", description: "An ordinary family of that time walking together in wool robes.", main: false },
+        ],
+        glossary: [],
+      },
+      SCENE,
+      SCENE,
+    ];
+    replies[1] = { ...SCENE, cast: ["judah"] };
+    replies[2] = { ...SCENE, cast: ["judah"] };
+    const r = await runBookStage(
+      {
+        project: { id: "hanukkah", title: "H", brief, style: null, cast: [], pages: [page(1)] },
+        dir,
+        stage: "setup",
+        capUsd: 100,
+      },
+      deps(),
+    );
+    expect(r.status).toBe("done");
+    expect(r.changes.family).toBeUndefined();
+    expect(r.changes.cast.map((c: Loose) => c.id)).toEqual(["judah", "family"]);
+  });
+
+  it("saves the family profile the setup stage proposes, with the cast members that carry it", async () => {
+    const profile = {
+      setting: "a valley by the sea",
+      clothing: "Long robes.",
+      heroes: ["ruth"],
+      notes: [],
+      mouse: { name: "valley mouse", look: "A tiny brown mouse with round ears." },
+    };
+    replies = [
+      {
+        imageStyle: "Soft watercolor storybook pictures with fine ink lines, warm earth colors and gentle light.",
+        coloringStyle: "Clean black outlines on white, closed shapes, no shading, large areas a child can color.",
+        promptRules: ["Show a valley by the sea."],
+        cast: [
+          { id: "ruth", description: "A young woman in a plain wool robe and a linen head covering.", main: true },
+          { id: "family", description: "An ordinary family of that time walking together in wool robes.", main: false },
+        ],
+        family: profile,
+        glossary: [],
+      },
+      SCENE,
+      SCENE,
+    ];
+    const seen: Loose[] = [];
+    const r = await runBookStage(
+      {
+        project: { title: "Ruth", brief, style: null, cast: [], pages: [page(1)] },
+        dir,
+        stage: "setup",
+        capUsd: 100,
+      },
+      deps({ onChange: (c: Loose) => seen.push(c) }),
+    );
+    expect(r.status).toBe("done");
+    expect(r.changes.family).toEqual(profile);
+    expect(seen.find((c) => c.family)?.cast.map((c: Loose) => c.id)).toEqual(["ruth", "family"]);
   });
 
   it("a retried redo run passes only the sheets not redone yet in this run", async () => {

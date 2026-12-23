@@ -531,13 +531,22 @@ export function createCoreHandler(deps: CoreDeps): (req: CoreRequest) => Promise
     const byPerson = await listPhotos(stores.files, id);
     const photos: Record<string, unknown[]> = {};
     for (const p of people) photos[p.id] = [...(byPerson.get(p.id)?.values() ?? [])];
-    const est = estimateRun({
-      family: { people },
-      photos,
-      foundation: (await baseBookOf(order)).book,
-      quality: "high",
-      model: loadConfig(env).claude.deployment,
-    });
+    let est: ReturnType<typeof estimateRun>;
+    try {
+      est = estimateRun({
+        family: { people },
+        photos,
+        foundation: (await baseBookOf(order)).book,
+        quality: "high",
+        model: loadConfig(env).claude.deployment,
+        baseBook: order.baseBook ?? "hanukkah",
+      });
+    } catch (e) {
+      // a book that is not ready for families: say why (a plain 400), never a 500
+      if (e instanceof Error && /not ready for families|family profile/.test(e.message))
+        throw new HttpError(400, e.message);
+      throw e;
+    }
     const settings = await settingsNow();
     const { left, ledgerSpent } = await allowanceOf(who, id, settings);
     const orderCap = Math.max(Number(order.run.capUsd) || 0, settings.orderCapUsd);

@@ -336,7 +336,7 @@ test("the notice shows on every step that starts paid work once the money is spe
   await expect(page.getByRole("region", { name: "Spending limit reached" })).toBeVisible();
 });
 
-test("a style rule over 500 characters is refused at the field and nothing is sent", async ({ page }) => {
+test("a style rule over 1000 characters is refused at the field and nothing is sent", async ({ page }) => {
   const ps = withProject(readyForPictures());
   await open(page, ps, "#books/sukkot/setup");
   await expect(page.getByLabel("Style of the pictures")).toHaveAttribute("maxlength", "1000");
@@ -395,4 +395,120 @@ test("open redo forms and the publish question are forgotten when another book i
   });
   await expect(page.getByRole("button", { name: "Publish version 1.0.1" })).toBeVisible();
   await expect(page.getByText("Publish version 1.0.1 over it?")).toHaveCount(0);
+});
+
+test("pictures: a page that could not be drawn is shown with its page and a plain reason, and drawing it again clears it", async ({
+  page,
+}) => {
+  test.slow();
+  const ps = withProject(readyForPictures());
+  ps.refusePages = [2];
+  await open(page, ps, "#books/sukkot/pictures");
+  await page.getByRole("button", { name: /^Draw the missing pictures \(about/ }).click();
+  const notDrawn = page.getByRole("region", { name: "Not drawn" });
+  await expect(notDrawn).toBeVisible({ timeout: 30000 });
+  await expect(notDrawn.getByRole("heading", { name: "1 picture could not be drawn" })).toBeVisible();
+  await expect(
+    notDrawn.getByText(/^Page 2: Its description holds a word the image service refuses \(blood\)/),
+  ).toBeVisible();
+  await expect(page.getByRole("img", { name: "Alt text of page 1." })).toBeVisible();
+  await expect(page.getByRole("img", { name: "Alt text of page 2." })).toHaveCount(0);
+  // the run said "done", but the page is not silent about it; a new run starts with none
+  await page.getByRole("button", { name: /^Draw the missing pictures \(about/ }).click();
+  await expect(page.getByRole("img", { name: "Alt text of page 2." })).toBeVisible({ timeout: 30000 });
+  await expect(notDrawn).toHaveCount(0);
+});
+
+test("setup: the family facts are edited and saved, and the page says which pages show the family", async ({
+  page,
+}) => {
+  const p = readyForPictures();
+  p.cast.push(cast({ id: "family", description: "An ordinary family of that time.", main: false }));
+  const one = p.pages[1];
+  if (!one?.scene) throw new Error("no scene");
+  one.scene.cast = ["maya", "family"];
+  const ps = withProject(p);
+  await open(page, ps, "#books/sukkot/setup");
+  await expect(page.getByText(/Not ready for families: the book has no family profile/)).toBeVisible();
+
+  await page.getByLabel("Where and when the story happens").fill("a village by the sea, about 30 AD");
+  await page.getByLabel("What an ordinary Jewish family of that time and place wears").fill("Long robes and sandals.");
+  await page.getByLabel("Facts of that time that a picture must respect").fill("Boats are of wood.\nNets are of flax.");
+  await page.getByLabel("Name of the hidden mouse").fill("Galilee mouse");
+  await page.getByLabel("How the hidden mouse looks").fill("A small sandy mouse.");
+  await page.getByRole("group", { name: "Characters of the story shown with a face" }).getByLabel("maya").check();
+  await page.getByRole("button", { name: "Save the family facts" }).click();
+  await expect(page.getByText(/^Ready for families\. The family is in Page 1\./)).toBeVisible();
+  expect(sent(ps, "PUT", "projects/sukkot/setup")[0]?.body).toMatchObject({
+    family: {
+      setting: "a village by the sea, about 30 AD",
+      clothing: "Long robes and sandals.",
+      heroes: ["maya"],
+      notes: ["Boats are of wood.", "Nets are of flax."],
+      mouse: { name: "Galilee mouse", look: "A small sandy mouse." },
+    },
+  });
+  // the typed words are what the API now holds
+  await page.reload();
+  await expect(page.getByLabel("Name of the hidden mouse")).toHaveValue("Galilee mouse");
+  await expect(page.getByLabel("Facts of that time that a picture must respect")).toHaveValue(
+    "Boats are of wood.\nNets are of flax.",
+  );
+  // a half-filled form is refused at the field and nothing more is sent
+  await page.getByLabel("Name of the hidden mouse").fill("");
+  await page.getByRole("button", { name: "Save the family facts" }).click();
+  await expect(page.getByText("Give the hidden mouse a name and a look.")).toBeVisible();
+  expect(sent(ps, "PUT", "projects/sukkot/setup")).toHaveLength(1);
+});
+
+test("publish: the families tick is refused with the reason, and the box goes back to unticked", async ({ page }) => {
+  test.slow();
+  const p = complete();
+  p.step = "publish";
+  p.published = { version: "1.0.0", at: "2026-12-01T09:00:00.000Z" };
+  p.versions = [{ version: "1.0.0", at: "2026-12-01T09:00:00.000Z", by: "owner" }];
+  const entry = {
+    id: "sukkot",
+    title: "The Sukkot Story",
+    language: "en",
+    status: "published",
+    sortOrder: 5,
+    version: "1.0.0",
+    personalizable: false,
+    bundle: { kind: "stored", bookUrl: "/api/books/sukkot/book.json" },
+    updatedAt: "2026-12-01T09:00:00.000Z",
+  };
+  const m = await mockAdmin(page, {
+    projects: withProject(p),
+    catalog: [entry],
+    familiesRefuse: "this book is not ready for families: the book has no family profile",
+  });
+  await page.goto("/admin.html#books/sukkot/publish");
+  const tick = page.getByLabel("Families may order a personalized version of this book");
+  await tick.check();
+  await expect(page.getByRole("alert").filter({ hasText: "Families cannot order this book yet." })).toContainText(
+    "the book has no family profile",
+  );
+  await expect(tick).not.toBeChecked();
+  expect(m.data.catalogWrites).toHaveLength(1);
+  // the refusal was for that one try: ticking again goes through
+  await tick.check();
+  await expect.poll(() => m.data.catalogWrites.length).toBe(2);
+  await expect(page.getByRole("alert").filter({ hasText: "Families cannot order this book yet." })).toBeHidden();
+});
+
+test("setup: Hanukkah shows its built-in family details and no editor, and is ready when a page shows the family", async ({
+  page,
+}) => {
+  const p = readyForPictures();
+  p.id = "hanukkah";
+  p.cast.push(cast({ id: "family", description: "An ordinary family of that time.", main: false }));
+  const one = p.pages[1];
+  if (!one?.scene) throw new Error("no scene");
+  one.scene.cast = ["maya", "family"];
+  await open(page, withProject(p), "#books/hanukkah/setup");
+  await expect(page.getByText("Hanukkah uses its own built-in family details.")).toBeVisible();
+  await expect(page.getByText(/^Ready for families\. The family is in Page 1\./)).toBeVisible();
+  await expect(page.getByLabel("Where and when the story happens")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Save the family facts" })).toHaveCount(0);
 });

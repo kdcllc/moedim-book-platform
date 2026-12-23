@@ -1,8 +1,8 @@
 // Family book, Phase 1a: the per-person steps of one order.
 //   A  checkPhotos    Claude vision checks each photo (usable? problems? apparent age group)
 //   B  describePeople Claude vision writes an editable appearance description per person
-//   C  makeSheets     the image model draws one character sheet per person (modern and Judean
-//                     165 BC outfits, front and 3/4 view)
+//   C  makeSheets     the image model draws one character sheet per person (a modern and a period
+//                     outfit of the book's profile, front and 3/4 view)
 // Each person ends in REFERENCE mode (photos sent to the image model as references) or DESCRIBED
 // mode (text only; photos never reach the image model). Results live in the order's work folder
 // (never under public/) and are reused on a re-run.
@@ -28,6 +28,7 @@ import {
   redactKeys,
   writeJson,
 } from "./lib.mjs";
+import { HANUKKAH_PROFILE, unshield } from "./profile.mjs";
 
 const SCRIPT = "book-people";
 const SIZE = "1024x1536";
@@ -352,9 +353,10 @@ export async function makeSheets({
   deps,
   quality = "medium",
   redo = false,
+  profile = HANUKKAH_PROFILE,
 }) {
   const d = resolveDeps(deps, paths);
-  const sec = sections(loadPrompt("character-sheet").text);
+  const sec = sections(loadPrompt("character-sheet", profile, { shield: true }).text);
   const out = {};
   // The people whose sheet is kept as it is are not counted: they are not worked on in this run.
   const sheetKept = (p) => {
@@ -411,7 +413,7 @@ export async function makeSheets({
 
     const vars = { style: book.imageStyle, name: p.name, role: p.role, ageGroup: p.ageGroup, description };
     const common = (text) => ({
-      prompt: `${fill(sec.common, vars)}\n\n${text}`,
+      prompt: `${unshield(fill(sec.common, vars))}\n\n${text}`,
       cfg: d.config.image,
       quality,
       size: SIZE,
