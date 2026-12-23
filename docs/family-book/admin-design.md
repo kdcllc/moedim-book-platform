@@ -1,7 +1,7 @@
 # Admin design system (`/admin.html`)
 
 The admin page is a sidebar app: one view per area, chosen by the URL hash. This file is the contract the view
-modules in `src/admin/` build against (tokens, shell, routes, components, statuses, stepper, accessibility). API
+modules in `src/admin/` build against (tokens, shell, routes, components, statuses, the book steps, accessibility). API
 routes are in [ux-api.md](ux-api.md) (Admin API, Catalog, Support).
 
 Guidance used: `ui-ux-pro-max` searches run with `--domain style` ("admin dashboard small book publisher warm"),
@@ -73,9 +73,10 @@ part after `?` inside the hash (`#orders?state=failed`) is parsed into `ctx.quer
 | `#orders` | Orders list; `#orders?state=<progress\|failed\|finished\|deleted>` filters, absent = all |
 | `#orders/<orderId>` | Order detail |
 | `#books` | Books list |
-| `#books/new` | New book stepper |
-| `#books/<id>/edit` | Edit a catalog entry |
-| `#books/<id>/setup` | Stepper on an existing draft |
+| `#books/new` | Start a book (id, title, subtitle, ages) |
+| `#books/<id>` | The book's engine steps (opens at the step it has reached) |
+| `#books/<id>/<step>` | One step: `manuscript`, `approve`, `setup`, `pictures` or `publish` |
+| `#books/<id>/edit` | Catalog details of an entry |
 | `#support` | Support inbox |
 | `#support/<tid>` | Support thread (existing deep link, kept; used by notice emails) |
 | `#settings` | Settings and Admins |
@@ -142,27 +143,28 @@ is `failed`; `done` is `finished`; `idle`, `running` and `stopped` are `progress
 
 Catalog status: `published` is "Published" (success), `draft` is "Draft" (warning), `hidden` is "Hidden" (neutral).
 
-## New book stepper
+## Books: the engine steps
 
-Route `#books/new` (and `#books/<id>/setup` for a saved draft). Steps: 1 Details, 2 Files, 3 Review, 4 Publish.
+Built in `src/admin/views/books.ts` (list, Start a book, catalog details) and `book-project.ts` (the frame of the steps, one
+file per step: `book-manuscript.ts`, `book-setup.ts`, `book-pictures.ts`, `book-publish.ts`). The rules and routes are in
+[book-engine.md](book-engine.md); this section is only what the screens do.
 
-1. **Details**: id (new only; `isBookId`; an id already in the catalog list is refused in the page with "A book with
-   this id already exists" and a link to its Edit view, and nothing is sent), title, subtitle, ages, language,
-   version, sort order, personalizable. "Save draft" calls `PUT /api/admin/catalog/{id}` with status `draft` and
-   bundle `{ kind: "static", bookUrl: bookUrls(id).bookJson }` (`src/books.ts`); a resumed save sends
-   `expectedUpdatedAt`. After this the entry is resumable from the Books list (`#books/<id>/setup`). The id is fixed
-   once saved.
-2. **Files**: a checklist with two items. `book.json`: the browser fetches `bundle.bookUrl` with `GET` and
-   `cache: "no-store"`; ready when the answer is 200 with JSON that has `pages`. Cover image: fetches `coverImage`
-   when set (ready on 200), else "not set" with the field to set it. Each item is ready, missing or unknown (network
-   error), by text and icon, with the command that fixes it: `npm run book -- --book <id>`,
-   `BOOK_ID=<id> scripts/generate-images.sh`, `npm run art:copies -- --book <id>`,
-   `npm run validate -- --book <id>`, each with a copy button. No API call. A "Re-check" button repeats the probe.
-   Missing items do not block the next step; the review warns.
-3. **Review**: the details and the checklist result as a summary; "Back" to edit. No API call.
-4. **Publish**: "Publish" calls `PUT /api/admin/catalog/{id}` with status `published`; the result is announced and
-   a "Published" message shows with a "Read the book" link to `/?book=<id>` and a "Back to Books" button.
-   "Keep as draft" leaves the entry as saved.
+- **List** (`#books`): books and drafts with their status and step; "New book" starts one. A published book without a
+  project (an imported one) is opened as a project with "Start from the published version" (`from-published`).
+- **Start a book** (`#books/new`): id, title, subtitle, ages; "Start the book" creates the draft project (409 when the id exists).
+- **Frame**: a step bar (Manuscript, Approve text, Characters and scenes, Pictures, Publish; a later step opens when the
+  one before is done), the spend line (spent and cap), the estimate before a paid run, and a progress bar with the
+  item being made while a run goes (the page polls only while it is visible). A stale save (409) tells the admin the
+  book changed and offers a reload. Unsaved words ask before the admin leaves.
+- **Manuscript**: upload a .docx or .odt, or write from a brief and make an outline and drafts; then edit every page.
+- **Approve text**: the pages as readers see them, approved one by one; changing words clears that page's approval only.
+- **Characters and scenes**: art style, cast (main characters), glossary, the family profile (not for Hanukkah), and a
+  scene for each page.
+- **Pictures**: character sheets (approve each main one), page pictures and coloring pages; redo, "use previous", accept;
+  refused items are listed as "could not be drawn".
+- **Publish**: what is still missing, each with a link to the step that fixes it; a preview; first publish or a new
+  version (patch or minor); the earlier versions with Restore; the personalizable tick. Publishing over a published
+  book and Restore ask first.
 
 ## Accessibility
 
@@ -185,7 +187,7 @@ Later tasks keep these accessible names so the existing end-to-end tests keep pa
 
 - Headings: "Admin: family book preview" (the shell `h1` on every page; "Please sign in" is the heading of the signed-out page), "People",
   "Person", "Settings", "Admins", "Books" (exact), "Support" (with the unread count in its name, for
-  example "Support, 1 unread") and "Support thread" are `h2` view titles (Person, Support and Support thread at level 2 as the specs assert). "Add a book" (the stepper's details form) and "Costs of <orderId>" (in the Person view) are `h3` sections, not view titles; thread titles and the person email are `h3` too.
+  example "Support, 1 unread") and "Support thread" are `h2` view titles (Person, Support and Support thread at level 2 as the specs assert). "Start a book" (the details form) and "Costs of <orderId>" (in the Person view) are `h3` sections, not view titles; thread titles and the person email are `h3` too.
 - Regions and lists: "People and their spending", "Books of this person", "Cost log of <orderId>", "Support threads",
   "Messages and notes in this thread", list "Admins", table "Books in the catalog".
 - Person view order: the person email, the Books table, then the Allowance, Sign-in email and Admin cards, then the "All
