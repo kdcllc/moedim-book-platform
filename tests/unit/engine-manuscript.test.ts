@@ -195,6 +195,9 @@ describe("a file that cannot be read", () => {
 
   it("names a file that is not a zip", () => {
     fails(() => readBlocks(Buffer.from("just some plain text, not a document at all"), ".docx"), "NOT_ZIP");
+    expect(() => readBlocks(Buffer.from("plain text, not a document"), ".docx")).toThrow(
+      "This file is not a .docx or .odt document. Save it from Word or LibreOffice and upload it again.",
+    );
   });
   it("names an empty file", () => {
     fails(() => readBlocks(Buffer.alloc(0), ".odt"), "EMPTY");

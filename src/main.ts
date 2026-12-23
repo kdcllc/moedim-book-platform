@@ -96,6 +96,12 @@ function showWait(state: WaitState): void {
   if (line.textContent !== text) line.textContent = text;
 }
 
+// Until the book's own title is known, another book's page must not name Hanukkah (the static page does).
+if (isFamilyBook || (bookId !== null && bookId !== DEFAULT_BOOK_ID)) {
+  ui.title.textContent = "moedim.dev";
+  document.title = "moedim.dev";
+}
+
 async function start(): Promise<void> {
   if (badShare) throw new BookLoadError("shared book: invalid link", 404);
   if (bookId === null) throw new BookLoadError("book: invalid id", 404);

@@ -171,7 +171,9 @@ test("coloring pages open for each accepted picture", async ({ page }) => {
   const ps = withProject(p);
   await open(page, ps, "#books/sukkot/pictures");
   await expect(page.getByRole("list", { name: "Coloring pages" }).getByRole("listitem")).toHaveCount(1);
-  await expect(page.getByText(/2 pages are waiting for one/)).toBeVisible();
+  await expect(
+    page.getByText("Page 2 and Page 3 get their coloring pages after their pictures are accepted."),
+  ).toBeVisible();
   await page.getByRole("button", { name: /^Make the missing coloring pages \(about/ }).click();
   await expect(page.getByRole("img", { name: "Coloring page for Page 1" })).toBeVisible({ timeout: 25000 });
   expect(sent(ps, "POST", "projects/sukkot/run").at(-1)?.body).toMatchObject({ stage: "coloring" });
@@ -413,6 +415,10 @@ test("pictures: a page that could not be drawn is shown with its page and a plai
   ).toBeVisible();
   await expect(page.getByRole("img", { name: "Alt text of page 1." })).toBeVisible();
   await expect(page.getByRole("img", { name: "Alt text of page 2." })).toHaveCount(0);
+  // one run note, no leftover "started" line, no price on a button that has nothing to do, and a way forward
+  await expect(page.getByText("The work has started.")).toHaveCount(0);
+  await expect(runBox(page).getByText(/^The last run finished/)).toHaveCount(1);
+  await expect(notDrawn.getByText(/Page 2 has no picture yet\./)).toBeVisible();
   // the run said "done", but the page is not silent about it; a new run starts with none
   await page.getByRole("button", { name: /^Draw the missing pictures \(about/ }).click();
   await expect(page.getByRole("img", { name: "Alt text of page 2." })).toBeVisible({ timeout: 30000 });
@@ -511,4 +517,47 @@ test("setup: Hanukkah shows its built-in family details and no editor, and is re
   await expect(page.getByText(/^Ready for families\. The family is in Page 1\./)).toBeVisible();
   await expect(page.getByLabel("Where and when the story happens")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Save the family facts" })).toHaveCount(0);
+});
+
+test("a refused redo keeps the earlier picture and says how to try again; nothing shows $0.00; the run note stays on its step", async ({
+  page,
+}) => {
+  test.slow();
+  const ps = withProject(complete());
+  ps.refusePages = [1];
+  await open(page, ps, "#books/sukkot/pictures");
+  await expect(page.getByText(/About \$0\.00|about \$0\.00/)).toHaveCount(0);
+  await expect(page.getByText(/0 items/)).toHaveCount(0);
+  await page.getByRole("button", { name: "Redo the picture of Page 1 with a note" }).click();
+  await page.getByRole("button", { name: /^Redo Page 1 \(about/ }).click();
+  const notDrawn = page.getByRole("region", { name: "Not drawn" });
+  await expect(notDrawn).toBeVisible({ timeout: 30000 });
+  await expect(
+    notDrawn.getByText(/Page 1 still has its earlier picture\. Use Redo with a note on Page 1 to try again\./),
+  ).toBeVisible();
+  await expect(page.getByText("The work has started.")).toHaveCount(0);
+  await expect(runBox(page).getByText(/^The last run finished/)).toHaveCount(1);
+  await page.evaluate(() => {
+    window.location.hash = "#books/sukkot/approve";
+  });
+  await expect(page.getByRole("heading", { name: "Approve text" })).toBeVisible();
+  await expect(runBox(page).getByText(/^The last run finished/)).toHaveCount(0);
+});
+
+test("Approve text has no 'Approve all 0 remaining pages' button once every page is approved", async ({ page }) => {
+  const ps = withProject(readyForPictures());
+  await open(page, ps, "#books/sukkot/approve");
+  await expect(page.getByText("All 4 pages are approved.")).toBeVisible();
+  await expect(page.getByRole("button", { name: /Approve all|Approve the last page/ })).toHaveCount(0);
+});
+
+test("coloring says which pages wait for their picture, in one line, and has no $0.00 button", async ({ page }) => {
+  const p = readyForPictures();
+  for (const pg of p.pages) mockPicture(pg, `p${pg.number}-a.jpg`, pg.number === 1);
+  const ps = withProject(p);
+  await open(page, ps, "#books/sukkot/pictures");
+  await expect(
+    page.getByText("Page 2 and Page 3 get their coloring pages after their pictures are accepted."),
+  ).toBeVisible();
+  await expect(page.getByText(/waiting for one/)).toHaveCount(0);
 });

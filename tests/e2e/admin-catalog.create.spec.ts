@@ -575,7 +575,7 @@ test("a built-in list shows the seed note", async ({ page }) => {
   const m = fresh();
   m.source = "built-in";
   await open(page, m);
-  await expect(page.getByText(/catalog is empty and the seed has not run/)).toBeVisible();
+  await expect(page.getByText(/No books are published yet\. Readers see an empty library/)).toBeVisible();
 });
 
 test("the page stays usable when the catalog call fails", async ({ page }) => {

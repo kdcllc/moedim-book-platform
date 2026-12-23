@@ -206,8 +206,14 @@ describe("book:import --publish", () => {
   it("a hidden entry stays hidden with --publish, on a plain import and with --catalog-only", async () => {
     await imp();
     put(catalogFile(), JSON.stringify({ ...catalog(), status: "hidden" }));
+    lines.length = 0;
+    expect(await imp("--dry-run", "--publish")).toBe(0);
+    expect(lines.join("\n")).toMatch(/would write the catalog entry of demo as hidden/);
+    lines.length = 0;
     expect(await imp("--publish")).toBe(0);
     expect(catalog().status).toBe("hidden");
+    expect(lines.join("\n")).toMatch(/\(stored, hidden\)/);
+    expect(lines.join("\n")).not.toMatch(/published/);
     put(
       catalogFile(),
       JSON.stringify({ ...catalog(), status: "hidden", bundle: { kind: "static", bookUrl: "/book/book.json" } }),

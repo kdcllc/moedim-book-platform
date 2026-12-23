@@ -117,6 +117,17 @@ function drawHead(l: Live): void {
   );
 }
 
+const STAGE_STEP: Record<string, BookStep> = {
+  outline: "manuscript",
+  drafts: "manuscript",
+  setup: "setup",
+  sheets: "setup",
+  pictures: "pictures",
+  coloring: "pictures",
+};
+/** The step each book's newest run belongs to, kept while the page is open (a finished run does not say). */
+const lastRunStep = new Map<string, BookStep>();
+
 function drawRun(l: Live): void {
   const run = l.view.run;
   const p = runProgress(run);
@@ -138,7 +149,8 @@ function drawRun(l: Live): void {
     return;
   }
   const note = runNote(run);
-  if (!note) {
+  // The note of a finished run shows on the step that ran it, not on every step.
+  if (!note || (lastRunStep.get(l.id) ?? l.view.step) !== l.shown) {
     l.runBox.replaceChildren();
     return;
   }
@@ -178,6 +190,8 @@ function applyView(l: Live, v: BookProjectView, saved?: string | null, side = fa
   const caret = typing ? [(typing as Draft).selectionStart, (typing as Draft).selectionEnd] : null;
   const focusKey = (active && l.body.contains(active) ? active.dataset.key : undefined) ?? (l.wantFocus || undefined);
   l.wantFocus = null;
+  const ranStep = v.run.state === "running" ? STAGE_STEP[v.run.current?.step ?? ""] : undefined;
+  if (ranStep) lastRunStep.set(l.id, ranStep);
   if (v.capUsd > l.view.capUsd) {
     l.capRefused = false;
     l.capDismissed = runKey(v.run);
@@ -259,6 +273,7 @@ async function tick(l: Live): Promise<void> {
   if (v.run.state !== "running") {
     stop(l);
     if (wasRunning) {
+      setMsg(l.msg, "");
       const note = runNote(v.run);
       l.runLive.textContent = note ? note.text : "The work finished.";
     }
@@ -315,13 +330,17 @@ function sessionOf(l: Live): ProjectSession {
       go.setAttribute("aria-describedby", line.id);
       if (opts.key) go.dataset.key = opts.key;
       const why = opts.disabledWhy ?? (busy() ? "Work is already going on in this book." : null);
+      if (why) {
+        line.textContent = why;
+        go.disabled = true;
+        return h("div", { class: "books-spend" }, [line, go]);
+      }
       void priceOf(l, opts).then(
         (price) => {
           if (live !== l || !line.isConnected) return;
           line.textContent = estimateLine(price.usd, price.items, l.view.spentUsd, l.view.capUsd);
-          if (why) line.textContent = `${why} ${line.textContent}`;
           go.textContent = `${opts.label} (about ${dollars(price.usd)})`;
-          go.disabled = !!why;
+          go.disabled = false;
         },
         (e) => {
           if (live !== l || !line.isConnected) return;
@@ -371,6 +390,7 @@ async function start(l: Live, opts: SpendOptions, go: HTMLButtonElement): Promis
     try {
       const v = await adminApi.runStage(l.id, { ...opts.request(), expectedUpdatedAt: l.view.updatedAt });
       opts.started?.();
+      lastRunStep.set(l.id, STAGE_STEP[opts.stage] ?? l.shown);
       applyView(l, v, opts.used);
       setMsg(l.msg, "The work has started.");
     } catch (e) {

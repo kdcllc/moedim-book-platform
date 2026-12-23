@@ -251,7 +251,9 @@ export async function run(argv, env = process.env, log = console.log, stores = {
     const backup = args.backup ?? join("orders-work", `catalog-backup-${id}.json`);
     const next = catalogRecord(id, book, old, now, args.publish);
     if (args.dryRun) {
-      log(`would save the old record to ${backup} and switch ${id} to stored${args.publish ? " and published" : ""}`);
+      log(
+        `would save the old record to ${backup} and switch ${id} to stored${next.status === "published" ? " and published" : ""}`,
+      );
       return 0;
     }
     await writeBackup(backup, old);
@@ -277,7 +279,11 @@ export async function run(argv, env = process.env, log = console.log, stores = {
   );
   if (args.dryRun) {
     for (const e of toWrite) log(`  would upload ${e.key}`);
-    if (args.publish) log(`would write the catalog entry of ${id} as published`);
+    if (args.publish) {
+      const catalog = stores.catalog ?? (await openCatalogStore(env));
+      const next = catalogRecord(id, book, await catalog.get(id), now, true);
+      log(`would write the catalog entry of ${id} as ${next.status}`);
+    }
     return 0;
   }
   // Pool pictures and the record first, then the version file.
@@ -305,8 +311,9 @@ export async function run(argv, env = process.env, log = console.log, stores = {
     await writeBackup(backup, old);
     log(`Saved the old record to ${backup}.`);
   }
-  await catalog.put(catalogRecord(id, book, old, now, args.publish));
-  log(`Catalog entry of ${id}: ${old ? "updated" : "created"} (stored${args.publish ? ", published" : ""}).`);
+  const written = catalogRecord(id, book, old, now, args.publish);
+  await catalog.put(written);
+  log(`Catalog entry of ${id}: ${old ? "updated" : "created"} (stored, ${written.status}).`);
   return 0;
 }
 

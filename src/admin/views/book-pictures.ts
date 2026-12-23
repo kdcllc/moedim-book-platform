@@ -53,13 +53,27 @@ export function refusedNotice(s: ProjectSession, stage: BookRefusedItem["stage"]
       : r.castId !== undefined
         ? `Character ${r.castId}`
         : "An item";
+  const thing = stage === "sheets" ? "sheet" : stage === "coloring" ? "coloring page" : "picture";
+  // What the admin can do about it: redo the earlier one with a note, or draw the missing one again.
+  const advice = (r: BookRefusedItem): string => {
+    const who = what(r);
+    const has =
+      r.castId !== undefined
+        ? !!v.cast.find((c) => c.id === r.castId)?.sheetUrl
+        : stage === "coloring"
+          ? !!v.pages.find((p) => p.number === r.page)?.coloring
+          : !!v.pages.find((p) => p.number === r.page)?.image;
+    return has
+      ? `${who} still has its earlier ${thing}. Use Redo with a note on ${who} to try again.`
+      : `${who} has no ${thing} yet. Change what it shows, then use the button above to try again.`;
+  };
   const noun = stage === "sheets" ? "character sheet" : stage === "coloring" ? "coloring page" : "picture";
   return h("section", { class: "books-warn books-refused", "aria-label": "Not drawn" }, [
     h("h4", {}, `${items.length} ${items.length === 1 ? noun : `${noun}s`} could not be drawn`),
     h(
       "ul",
       { class: "books-problems" },
-      items.map((r) => h("li", {}, `${what(r)}: ${r.reason}`)),
+      items.map((r) => h("li", {}, `${what(r)}: ${r.reason} ${advice(r)}`)),
     ),
   ]);
 }
@@ -306,10 +320,21 @@ function coloringBlock(s: ProjectSession, labelOf: (p: BookPageView) => string):
       open.length === 0
         ? "Accept a picture first."
         : done
-          ? "Every accepted picture has a coloring page. Use Redo on a page to draw it again."
+          ? "Nothing to draw: every accepted picture has a coloring page."
           : null,
     request: () => ({ stage: "coloring" }),
   });
+  const waitingPages = v.pages.filter((p) => p.number !== 0 && !(p.image?.accepted && !p.image.stale));
+  const names = waitingPages.map(labelOf);
+  const list = names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : (names[0] ?? "");
+  const hintLine = [
+    waiting > 0
+      ? `${list} ${names.length === 1 ? "gets its coloring page" : "get their coloring pages"} after ${names.length === 1 ? "its picture is" : "their pictures are"} accepted.`
+      : "Every picture is accepted.",
+    done ? "Every accepted picture has a coloring page. Use Redo on a page to draw it again." : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
   const cards = open.map((p) => {
     const label = labelOf(p);
     const st = coloringState(p);
@@ -354,13 +379,7 @@ function coloringBlock(s: ProjectSession, labelOf: (p: BookPageView) => string):
   });
   return h("section", { class: "books-block" }, [
     h("h4", {}, "Coloring pages"),
-    h(
-      "p",
-      { class: "hint" },
-      waiting > 0
-        ? `A coloring page opens for each accepted picture. ${waiting} ${waiting === 1 ? "page is" : "pages are"} waiting for one.`
-        : "Every picture is accepted.",
-    ),
+    h("p", { class: "hint" }, hintLine),
     refusedNotice(s, "coloring"),
     make,
     h("ol", { class: "books-cards books-grid", "aria-label": "Coloring pages" }, cards),

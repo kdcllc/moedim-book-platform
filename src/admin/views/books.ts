@@ -206,7 +206,7 @@ function renderList(ctx: ViewContext, loaded: Loaded): void {
     const seedNote = h(
       "p",
       { class: "hint books-note" },
-      "The catalog is empty and the seed has not run, so the reader shows the built-in Hanukkah entry.",
+      "No books are published yet. Readers see an empty library until a book is published here.",
     );
     holder.replaceChildren(
       ...(loaded.source === "built-in" ? [seedNote] : []),

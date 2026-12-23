@@ -643,7 +643,7 @@ export function renderApprove(s: ProjectSession): HTMLElement {
     ),
     h("p", { class: "hint" }, EDIT_APPROVED_NOTE),
     h("p", { class: "books-count", role: "status" }, approvalLine(left, v.pages.length)),
-    h("div", { class: "books-actions" }, [approveAll]),
+    left > 0 ? h("div", { class: "books-actions" }, [approveAll]) : false,
     h("ol", { class: "books-cards", "aria-label": "Pages to approve" }, previews),
     v.locked && canOpen(v.step, "setup")
       ? h("div", { class: "books-actions" }, [

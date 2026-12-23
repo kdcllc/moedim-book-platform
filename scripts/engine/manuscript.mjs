@@ -73,7 +73,11 @@ function readZip(buf, { maxUnpacked = MAX_UNPACKED_BYTES } = {}) {
       eocd = i;
       break;
     }
-  if (eocd < 0) throw new ManuscriptError("This file is not a valid .odt or .docx (it is not a zip file).", "NOT_ZIP");
+  if (eocd < 0)
+    throw new ManuscriptError(
+      "This file is not a .docx or .odt document. Save it from Word or LibreOffice and upload it again.",
+      "NOT_ZIP",
+    );
   try {
     const count = buf.readUInt16LE(eocd + 10);
     if (count > MAX_ENTRIES) throw tooBig();
