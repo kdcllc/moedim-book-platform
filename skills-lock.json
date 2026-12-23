@@ -90,7 +90,8 @@
       "sourceType": "github"
     },
     "ui-ux-pro-max": {
-      "computedHash": "9700c4f6c9460810a4158f3a6d3238d8ee58bc682e0aa7190c2c333cf6c666b1",
+      "commit": "dfb47a4fd6861a50da10e1591ea78d74fe583e1b",
+      "computedHash": "4e96bfa8a5bf13cc1899ac9b9bbfb949d0144cec1ff7ab466b8b90f31587ad41",
       "skillPath": ".claude/skills/ui-ux-pro-max/SKILL.md",
       "source": "nextlevelbuilder/ui-ux-pro-max-skill",
       "sourceType": "github"

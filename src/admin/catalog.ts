@@ -1,5 +1,5 @@
-// The "Books" section of /admin.html: list, add, edit, hide and delete catalog entries (docs/family-book/ux-api.md, Catalog).
-
+// Shared by the Books views: the details form of a catalog entry and the pure checks behind it
+// (docs/family-book/ux-api.md, Catalog). Nothing here touches the DOM at import time.
 import { bookUrls, isBookId } from "../books";
 import {
   type AdminCatalogInput,
@@ -12,344 +12,224 @@ import {
   CATALOG_VERSION,
   type CatalogEntryView,
   type CatalogStatus,
-  DEFAULT_BOOK_ID,
 } from "../create/api-types";
+import { focusFirstInvalid } from "../create/ui";
 import { AdminApiError, adminApi } from "./api";
+import { type BadgeVariant, badge, button, type Child, field, h, setMsg } from "./ui";
 
-type Child = Node | string | null | false;
+type DetailsField = "id" | "title" | "subtitle" | "ages" | "language" | "cover" | "status" | "sort" | "version";
 
-function h<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  attrs: Record<string, string | boolean | ((ev: Event) => void)> = {},
-  children: Child[] | Child = [],
-): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs)) {
-    if (v === false) continue;
-    if (typeof v === "function") node.addEventListener(k.replace(/^on/, ""), v);
-    else if (v === true) node.setAttribute(k, "");
-    else node.setAttribute(k, v);
-  }
-  for (const c of Array.isArray(children) ? children : [children]) if (c) node.append(c);
-  return node;
+interface DetailsValues {
+  id: string;
+  title: string;
+  subtitle: string;
+  ages: string;
+  language: string;
+  cover: string;
+  status: CatalogStatus;
+  sort: string;
+  version: string;
+  personalizable: boolean;
 }
 
-const btn = (label: string, onClick: () => void, aria: string, primary = false, type: "button" | "submit" = "button") =>
-  h("button", { type, class: primary ? "btn primary" : "btn", "aria-label": aria, onclick: onClick }, label);
+type Checked = { ok: true; id: string; input: AdminCatalogInput } | { ok: false; field: DetailsField; message: string };
 
-let uid = 0;
-function labelled(label: string, control: HTMLElement, hint?: string): { root: HTMLElement; err: HTMLElement } {
-  const id = `cat-f${++uid}`;
-  control.id = id;
-  const err = h("p", { class: "field-error", id: `${id}-err`, role: "alert" });
-  err.hidden = true;
-  control.setAttribute("aria-describedby", `${id}-err${hint ? ` ${id}-hint` : ""}`);
-  const root = h("div", { class: "field" }, [
-    h("label", { for: id }, label),
-    control,
-    hint ? h("p", { class: "hint", id: `${id}-hint` }, hint) : false,
-    err,
-  ]);
-  return { root, err };
+interface CheckOptions {
+  /** The saved entry this form edits; absent for a new book. */
+  entry?: CatalogEntryView | null;
+  /** Ids already in the catalog: a new book may not reuse one. */
+  existingIds?: string[];
 }
 
-const when = (iso: string): string => {
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? iso : d.toLocaleString();
+const DUPLICATE_ID = "A book with this id already exists";
+
+/** Validates the form values and builds the PUT body (default bundle from the id, `expectedUpdatedAt` when saved). */
+function checkDetails(v: DetailsValues, o: CheckOptions = {}): Checked {
+  const bad = (f: DetailsField, message: string): Checked => ({ ok: false, field: f, message });
+  const id = v.id.trim();
+  if (!isBookId(id)) return bad("id", "Use lowercase letters, digits and hyphens, up to 40 characters.");
+  if (!o.entry && o.existingIds?.includes(id)) return bad("id", DUPLICATE_ID);
+  if (!v.title.trim()) return bad("title", "Enter a title.");
+  if (!CATALOG_LANGUAGE.test(v.language.trim())) return bad("language", "Use a code like en or en-US.");
+  const n = Number(v.sort);
+  if (v.sort.trim() === "" || !Number.isInteger(n) || n < 0 || n > CATALOG_SORT_MAX)
+    return bad("sort", `Enter a whole number from 0 to ${CATALOG_SORT_MAX}.`);
+  if (!CATALOG_VERSION.test(v.version.trim())) return bad("version", "Use the form 1.0.0.");
+  const input: AdminCatalogInput = {
+    title: v.title.trim(),
+    language: v.language.trim(),
+    status: v.status,
+    sortOrder: n,
+    version: v.version.trim(),
+    personalizable: v.personalizable,
+    bundle: { kind: "static", bookUrl: bookUrls(id).bookJson },
+  };
+  if (v.subtitle.trim()) input.subtitle = v.subtitle.trim();
+  if (v.ages.trim()) input.ages = v.ages.trim();
+  if (v.cover.trim()) input.coverImage = v.cover.trim();
+  if (o.entry) input.expectedUpdatedAt = o.entry.updatedAt;
+  return { ok: true, id, input };
+}
+
+/** A PUT body that repeats a saved entry with some changes and its `updatedAt` as `expectedUpdatedAt`. */
+export function inputFromEntry(e: CatalogEntryView, change: Partial<AdminCatalogInput> = {}): AdminCatalogInput {
+  const { id: _id, updatedAt, ...rest } = e;
+  return { ...rest, ...change, expectedUpdatedAt: updatedAt };
+}
+
+/** The message under a failed save; a 409 gets the reload wording. */
+export function problem(e: unknown): string {
+  if (e instanceof AdminApiError && e.status === 409) return "Someone else changed this book; reload and try again.";
+  return e instanceof Error ? e.message : "Something went wrong.";
+}
+
+const STATUS_BADGE: Record<CatalogStatus, [string, BadgeVariant]> = {
+  published: ["Published", "success"],
+  draft: ["Draft", "warning"],
+  hidden: ["Hidden", "neutral"],
 };
+export const statusBadge = (s: CatalogStatus): HTMLElement => badge(...STATUS_BADGE[s]);
 
-export function mountCatalog(holder: HTMLElement): Promise<void> {
-  let books: CatalogEntryView[] = [];
-  let source: "database" | "built-in" = "database";
-  let editing: CatalogEntryView | null = null;
-  let confirming: string | null = null;
-  let loadError: string | null = null;
-  const msg = h("p", { class: "adm-msg", "aria-live": "polite" });
-  const say = (text: string, bad = false): void => {
-    msg.textContent = text;
-    msg.classList.toggle("bad", bad);
+export interface DetailsFormConfig {
+  /** `new`: id editable, no cover or status field. `resume`: the stepper on a saved draft. `edit`: every field. */
+  mode: "new" | "resume" | "edit";
+  entry: CatalogEntryView | null;
+  existingIds: string[];
+  heading: string;
+  submitLabel: string;
+  /** Where the save result shows. */
+  msg: HTMLElement;
+  onSaved(saved: CatalogEntryView): void;
+  /** Extra buttons next to the submit button. */
+  extra?: Child[];
+}
+
+export function detailsForm(cfg: DetailsFormConfig): HTMLFormElement {
+  const { entry: e, mode } = cfg;
+  const text = (value: string, max: number, extra: Record<string, string | boolean> = {}) =>
+    h("input", { type: "text", maxlength: String(max), value, ...extra });
+  const idIn = h("input", {
+    type: "text",
+    maxlength: "40",
+    autocomplete: "off",
+    value: e?.id ?? "",
+    readonly: !!e,
+  });
+  const title = text(e?.title ?? "", CATALOG_TITLE_MAX, { required: true });
+  const subtitle = text(e?.subtitle ?? "", CATALOG_SUBTITLE_MAX);
+  const ages = text(e?.ages ?? "", CATALOG_AGES_MAX);
+  const language = text(e?.language ?? "en", 5, { required: true });
+  const cover = text(e?.coverImage ?? "", 300);
+  const statusSel = h(
+    "select",
+    {},
+    CATALOG_STATUSES.map((s) => h("option", { value: s }, s)),
+  );
+  statusSel.value = e?.status ?? "draft";
+  const sort = h("input", {
+    type: "number",
+    step: "1",
+    min: "0",
+    max: String(CATALOG_SORT_MAX),
+    required: true,
+    value: String(e?.sortOrder ?? 0),
+  });
+  const version = text(e?.version ?? "1.0.0", 20, { required: true });
+  const pers = h("input", { type: "checkbox", id: `books-pers-${mode}` });
+  pers.checked = e?.personalizable ?? false;
+  const bookUrl = h("input", { type: "text", readonly: true, value: e ? e.bundle.bookUrl : "" });
+
+  const f = {
+    id: field("Book id", idIn, "Lowercase letters, digits and hyphens, up to 40. It cannot change after saving."),
+    title: field("Title", title),
+    subtitle: field("Subtitle", subtitle),
+    ages: field("Ages", ages),
+    language: field("Language", language, "For example en or en-US."),
+    cover: field("Cover image URL", cover),
+    status: field("Status", statusSel, "Only published books show in the reader's library."),
+    sort: field("Sort order", sort, `A whole number from 0 to ${CATALOG_SORT_MAX}.`),
+    version: field("Version", version, "Like 1.0.0."),
+    bookUrl: field("Book file URL", bookUrl, "Filled from the book id."),
   };
-  const problem = (e: unknown, conflict = false): string => {
-    if (conflict && e instanceof AdminApiError && e.status === 409)
-      return "Someone else changed this book; reload and try again.";
-    return e instanceof Error ? e.message : "Something went wrong.";
+  const dup = h("p", { class: "books-dup" });
+  dup.hidden = true;
+  const syncUrl = (): void => {
+    const v = idIn.value.trim();
+    bookUrl.value = isBookId(v) ? bookUrls(v).bookJson : "";
   };
+  idIn.addEventListener("input", syncUrl);
+  syncUrl();
 
-  async function reload(): Promise<void> {
-    try {
-      const list = await adminApi.listCatalog();
-      books = list.books;
-      source = list.source;
-      loadError = null;
-    } catch (e) {
-      loadError = problem(e);
-    }
-    render();
-  }
-
-  function formEl(): HTMLElement {
-    const e = editing;
-    const text = (value: string, max: number, extra: Record<string, string | boolean> = {}) =>
-      h("input", { type: "text", maxlength: String(max), value, ...extra });
-    const idIn = h("input", {
-      type: "text",
-      maxlength: "40",
-      pattern: "[a-z0-9][a-z0-9\\-]{0,39}",
-      autocomplete: "off",
-      value: e?.id ?? "",
-      readonly: !!e,
-    });
-    const title = text(e?.title ?? "", CATALOG_TITLE_MAX, { required: true });
-    const subtitle = text(e?.subtitle ?? "", CATALOG_SUBTITLE_MAX);
-    const ages = text(e?.ages ?? "", CATALOG_AGES_MAX);
-    const language = text(e?.language ?? "en", 5, { required: true, pattern: "[a-z]{2}(-[A-Z]{2})?" });
-    const cover = text(e?.coverImage ?? "", 300);
-    const statusSel = h(
-      "select",
-      {},
-      CATALOG_STATUSES.map((s) => h("option", { value: s }, s)),
-    );
-    statusSel.value = e?.status ?? "draft";
-    const sort = h("input", {
-      type: "number",
-      step: "1",
-      min: "0",
-      max: String(CATALOG_SORT_MAX),
-      required: true,
-      value: String(e?.sortOrder ?? 0),
-    });
-    const version = text(e?.version ?? "1.0.0", 20, { required: true, pattern: "\\d+\\.\\d+\\.\\d+" });
-    const persId = `cat-f${++uid}`;
-    const pers = h("input", { type: "checkbox", id: persId });
-    pers.checked = e?.personalizable ?? false;
-    const bookUrl = h("input", { type: "text", readonly: true, value: e ? e.bundle.bookUrl : "" });
-
-    const f = {
-      id: labelled("Book id", idIn, "Lowercase letters, digits and hyphens, up to 40. It cannot change after saving."),
-      title: labelled("Title", title),
-      subtitle: labelled("Subtitle", subtitle),
-      ages: labelled("Ages", ages),
-      language: labelled("Language", language, "For example en or en-US."),
-      cover: labelled("Cover image URL", cover),
-      status: labelled("Status", statusSel, "Only published books show in the reader's library."),
-      sort: labelled("Sort order", sort, `A whole number from 0 to ${CATALOG_SORT_MAX}.`),
-      version: labelled("Version", version, "Like 1.0.0."),
-      bookUrl: labelled("Book file URL", bookUrl, "Filled from the book id."),
-    };
-    const syncUrl = (): void => {
-      const v = idIn.value.trim();
-      bookUrl.value = isBookId(v) ? bookUrls(v).bookJson : "";
-    };
-    idIn.addEventListener("input", syncUrl);
-    syncUrl();
-
-    const save = btn(e ? "Save changes" : "Add book", () => {}, e ? "Save changes" : "Add book", true, "submit");
-    const cancel = btn(
-      "Cancel",
-      () => {
-        editing = null;
-        say("");
-        render();
+  const save = button(cfg.submitLabel, () => {}, { primary: true, type: "submit" });
+  const status = (): CatalogStatus => (mode === "edit" ? (statusSel.value as CatalogStatus) : (e?.status ?? "draft"));
+  const form = h(
+    "form",
+    {
+      class: "books-form",
+      novalidate: true,
+      onsubmit: (ev: Event) => {
+        ev.preventDefault();
+        for (const x of Object.values(f)) x.setError(null);
+        dup.hidden = true;
+        const r = checkDetails(
+          {
+            id: idIn.value,
+            title: title.value,
+            subtitle: subtitle.value,
+            ages: ages.value,
+            language: language.value,
+            cover: mode === "edit" ? cover.value : (e?.coverImage ?? ""),
+            status: status(),
+            sort: sort.value,
+            version: version.value,
+            personalizable: pers.checked,
+          },
+          { entry: e, existingIds: cfg.existingIds },
+        );
+        if (!r.ok) {
+          f[r.field].setError(r.message);
+          if (r.message === DUPLICATE_ID) {
+            dup.replaceChildren(
+              h("a", { href: `#books/${encodeURIComponent(idIn.value.trim())}/edit` }, `Edit ${idIn.value.trim()}`),
+            );
+            dup.hidden = false;
+          }
+          focusFirstInvalid(form);
+          return;
+        }
+        save.disabled = true;
+        setMsg(cfg.msg, "Saving…");
+        void adminApi
+          .putCatalog(r.id, r.input)
+          .then((saved) => cfg.onSaved(saved))
+          .catch((err) => setMsg(cfg.msg, `That did not work. ${problem(err)}`, true))
+          .finally(() => {
+            save.disabled = false;
+          });
       },
-      "Cancel editing",
-    );
-    const check = (): AdminCatalogInput | null => {
-      for (const x of Object.values(f)) {
-        x.err.hidden = true;
-        x.err.textContent = "";
-      }
-      const bad = (k: keyof typeof f, t: string): null => {
-        f[k].err.textContent = t;
-        f[k].err.hidden = false;
-        return null;
-      };
-      const id = idIn.value.trim();
-      if (!isBookId(id)) return bad("id", "Use lowercase letters, digits and hyphens, up to 40 characters.");
-      if (!title.value.trim()) return bad("title", "Enter a title.");
-      if (!CATALOG_LANGUAGE.test(language.value.trim())) return bad("language", "Use a code like en or en-US.");
-      const n = Number(sort.value);
-      if (!Number.isInteger(n) || n < 0 || n > CATALOG_SORT_MAX)
-        return bad("sort", `Enter a whole number from 0 to ${CATALOG_SORT_MAX}.`);
-      if (!CATALOG_VERSION.test(version.value.trim())) return bad("version", "Use the form 1.0.0.");
-      const input: AdminCatalogInput = {
-        title: title.value.trim(),
-        language: language.value.trim(),
-        status: statusSel.value as CatalogStatus,
-        sortOrder: n,
-        version: version.value.trim(),
-        personalizable: pers.checked,
-        bundle: { kind: "static", bookUrl: bookUrls(id).bookJson },
-      };
-      if (subtitle.value.trim()) input.subtitle = subtitle.value.trim();
-      if (ages.value.trim()) input.ages = ages.value.trim();
-      if (cover.value.trim()) input.coverImage = cover.value.trim();
-      if (e) input.expectedUpdatedAt = e.updatedAt;
-      return input;
-    };
-    const form = h(
-      "form",
-      {
-        class: "adm-cat-form",
-        novalidate: true,
-        "aria-labelledby": "h-cat-form",
-        onsubmit: (ev: Event) => {
-          ev.preventDefault();
-          const input = check();
-          if (!input) return;
-          const id = idIn.value.trim();
-          save.disabled = true;
-          say("Saving…");
-          void adminApi
-            .putCatalog(id, input)
-            .then(async () => {
-              editing = null;
-              await reload();
-              say(`Saved ${id}.`);
-            })
-            .catch((err) => say(`That did not work. ${problem(err, true)}`, true))
-            .finally(() => {
-              save.disabled = false;
-            });
-        },
-      },
-      [
-        h("h3", { id: "h-cat-form" }, e ? `Edit ${e.id}` : "Add a book"),
-        h("fieldset", {}, [
-          f.id.root,
-          f.title.root,
-          f.subtitle.root,
-          f.ages.root,
-          f.language.root,
-          f.cover.root,
-          f.status.root,
-          f.sort.root,
-          f.version.root,
-          h("div", { class: "check" }, [
-            pers,
-            h("label", { for: persId }, "Families can make their own version of this book"),
-          ]),
-          f.bookUrl.root,
+    },
+    [
+      h("h3", {}, cfg.heading),
+      h("fieldset", {}, [
+        f.id.root,
+        dup,
+        f.title.root,
+        f.subtitle.root,
+        f.ages.root,
+        f.language.root,
+        mode === "edit" ? f.cover.root : false,
+        mode === "edit" ? f.status.root : false,
+        f.sort.root,
+        f.version.root,
+        h("div", { class: "check" }, [
+          pers,
+          h("label", { for: pers.id }, "Families can make their own version of this book"),
         ]),
-        h("div", { class: "adm-cat-actions" }, [save, e ? cancel : false]),
-        msg,
-      ],
-    );
-    return form;
-  }
-
-  function actions(b: CatalogEntryView): HTMLElement {
-    if (confirming === b.id) {
-      return h("span", { class: "adm-cat-actions" }, [
-        h("span", {}, `Delete ${b.id}?`),
-        btn(
-          "Yes, delete",
-          () => {
-            say("Deleting…");
-            void adminApi
-              .deleteCatalog(b.id)
-              .then(async () => {
-                confirming = null;
-                await reload();
-                say(`Deleted ${b.id}.`);
-              })
-              .catch((err) => say(`That did not work. ${problem(err)}`, true));
-          },
-          `Yes, delete ${b.id}`,
-          true,
-        ),
-        btn(
-          "Keep it",
-          () => {
-            confirming = null;
-            render();
-          },
-          `Keep ${b.id}`,
-        ),
-      ]);
-    }
-    return h("span", { class: "adm-cat-actions" }, [
-      btn(
-        "Edit",
-        () => {
-          editing = b;
-          confirming = null;
-          say("");
-          render();
-          holder.querySelector<HTMLElement>("#h-cat-form")?.scrollIntoView?.({ block: "center" });
-          holder.querySelector<HTMLInputElement>("#h-cat-form ~ fieldset input:not([readonly])")?.focus();
-        },
-        `Edit ${b.id}`,
-      ),
-      b.id === DEFAULT_BOOK_ID
-        ? false
-        : btn(
-            "Delete",
-            () => {
-              confirming = b.id;
-              render();
-            },
-            `Delete ${b.id}`,
-          ),
-    ]);
-  }
-
-  function render(): void {
-    const rows = books.map((b) =>
-      h("tr", {}, [
-        h("td", {}, b.title),
-        h("td", {}, b.id),
-        h("td", {}, b.status),
-        h("td", { class: "num" }, String(b.sortOrder)),
-        h("td", {}, b.personalizable ? "yes" : "no"),
-        h("td", {}, b.version),
-        h("td", { class: "nowrap" }, when(b.updatedAt)),
-        h("td", {}, actions(b)),
+        f.bookUrl.root,
       ]),
-    );
-    const th = (c: string, cls = "") => h("th", { scope: "col", class: cls }, c);
-    const table = h("table", { class: "adm-table" }, [
-      h("caption", { class: "sr-only" }, "Books in the catalog"),
-      h(
-        "thead",
-        {},
-        h("tr", {}, [
-          th("Title"),
-          th("Id"),
-          th("Status"),
-          th("Sort order", "num"),
-          th("Personalizable"),
-          th("Version"),
-          th("Updated"),
-          th("Actions"),
-        ]),
-      ),
-      h("tbody", {}, rows),
-    ]);
-    holder.replaceChildren(
-      ...[
-        h("h2", { id: "h-catalog" }, "Books"),
-        loadError
-          ? h("p", { class: "adm-msg bad", "aria-live": "polite" }, `The books could not be loaded. ${loadError}`)
-          : false,
-        source === "built-in"
-          ? h(
-              "p",
-              { class: "hint adm-cat-note" },
-              "The catalog is empty and the seed has not run, so the reader shows the built-in Hanukkah entry.",
-            )
-          : false,
-        loadError
-          ? false
-          : h(
-              "div",
-              { class: "table-wrap", role: "region", "aria-label": "Books in the catalog", tabindex: "0" },
-              table,
-            ),
-        loadError ? false : formEl(),
-      ].filter((n): n is HTMLElement => n !== false),
-    );
-  }
-
-  render();
-  return reload();
+      h("div", { class: "books-actions" }, [save, ...(cfg.extra ?? [])]),
+      cfg.msg,
+    ],
+  );
+  return form;
 }

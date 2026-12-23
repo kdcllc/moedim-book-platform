@@ -362,13 +362,13 @@ and anyone else sees "could not be found" with links to the Hanukkah book and th
 The owner of a finished book can share it: `POST` and `DELETE /api/orders/{id}/share` (owner only) make and stop a link. Anyone with the link opens `/?share=<token>` without signing in; the reader loads it through the anonymous `GET /api/share/{token}/book/<path>`, the only order route that needs no sign-in. A malformed, unknown or stopped link shows "This link does not work any more". Deleting the order removes its link. Details: [docs/family-book/ux-api.md](docs/family-book/ux-api.md) (Share links).
 The reader shows a "Make your own family book" link on the cover and last page of the Hanukkah book and in the contents drawer of every book, only in builds that include the wizard (the dev site, `npm run dev`, or any `VITE_CREATE=1` build).
 
-The admin page is `/admin.html` (also `/admin`), built only with `VITE_CREATE=1`. It is not gated by Static Web Apps
+The admin page is `/admin.html` (also `/admin`), built only with `VITE_CREATE=1`. It is a sidebar app (a top bar with a menu button on a phone, light and dark mode) with six views: Overview, People, Orders, Books, Support and Settings (the admin list is in Settings). The view is in the hash: `#overview` (the default), `#people`, `#orders`, `#books`, `#support`, `#settings`; an unknown hash shows a not-found page. Overview shows counts (open and unread support threads, orders in progress or failed, spend against allowance, published and draft catalog books) with a Retry on each card and a New catalog book button. Orders (`GET /api/admin/orders`) lists every order with its owner, book, status, step, spend against the cap and last update, with filter chips and a search; an order opens at `#orders/<id>` with a step timeline, Read and PDF links and its cost log. The view is read-only. The design system is in [docs/family-book/admin-design.md](docs/family-book/admin-design.md). It is not gated by Static Web Apps
 roles: the API (`/api/admin/*`) enforces access, answering 404 to non-admins and 401 when signed out. Admins see people
-and their spend, each person's books (with Read and PDF links) and each book's cost log, can set one person's cap, and edit
+and their spend, each person's books (with Open reader and Download PDF links) and each book's cost log, can set one person's cap, and edit
 the settings (default per-person allowance and per-book cap) and the admin list. The owner named by `OWNER_EMAIL` is
 always an admin; the other admins are stored in the database, which also holds the settings. `USER_CAP_USD` and
 `FAMILY_ORDER_CAP` apply until settings are first saved, and when the settings store fails. Admins may read an order's
-view, PDF, book and picture files, never the uploaded photos, and cannot write. The owner can also link a sign-in email to a person who has none (an account from the earlier sign-in that stores a name or nothing instead of an address), so their next sign-in finds their old books. The Support section lists the support threads (Open, Closed or All; open first, unread marked), opens one with the replies and internal notes, and lets an admin reply, assign it, close or reopen it, with links to the book, its PDF and the person; `#support/<id>` opens a thread directly and the list refreshes every 30 seconds while the page is visible. Under `npm run dev` the admin page has
+view, PDF, book and picture files, never the uploaded photos, and cannot write. The owner can also link a sign-in email to a person who has none (an account from the earlier sign-in that stores a name or nothing instead of an address), so their next sign-in finds their old books. The Support view lists the support threads (Open, Closed or All; open first, unread marked), opens one with the replies and internal notes, and lets an admin reply, assign it, close or reopen it, with links to the book, its PDF and the person; `#support/<id>` opens a thread directly and the list refreshes every 30 seconds while the page is visible. Under `npm run dev` the admin page has
 no admin API behind it; try it with `npm run api:dev` or mocked routes. Details: [docs/family-book/backend.md](docs/family-book/backend.md).
 
 A real run starts `scripts/family/book.mjs`, so it spends money on the pictures. The spend cap is
@@ -435,7 +435,7 @@ unused files in `<print-dir>/pictures` that are named like the builder's own cac
 - **Other books:** `/?book=<id>` opens a book from the catalog; an unknown id shows a not-found page. Each
   book remembers its own page. On the dev site (`VITE_CREATE=1` build) and in `npm run dev` the contents drawer
   has a link to the library, `/library.html`: the published books, no sign-in. Admins add and edit entries in the
-  Books section of `/admin.html`. `npm run catalog:seed` (`--dry-run` first, `--book <id>`) creates the entries
+  Books view of `/admin.html`; the New book stepper saves a draft entry first (details, files check, review), then publishes it. `npm run catalog:seed` (`--dry-run` first, `--book <id>`) creates the entries
   of the books present; it keeps admin edits and is safe to repeat (`STORE=fs` by default, `STORE=azure`
   with Entra sign-in).
 - **Keyboard:** the first Tab stop is a "Skip to the story" link.
@@ -498,7 +498,7 @@ src/types.ts                  the book.json format
 src/books.ts                  finds a book's files and cache by id (/?book=<id>)
 src/library/                  the library page (library.html)
 src/create/                   the family book wizard (steps, API types, hosted wording)
-src/admin/                    the admin page (api.ts, main.ts, admin.css; dev site build)
+src/admin/                    the admin page (main.ts, shell.ts, router.ts, ui.ts, views/, catalog.ts, book-checklist.ts, api.ts, admin.css; dev site build)
 public/book/book.json         the whole book: story, prompts, prompt rules, glossary
 public/books/<id>/            another book: book.json, images/, coloring/ (art/books/<id>/ and story/books/<id>/ beside them)
 art/                          full-size foundation pictures (images/, coloring/, reader-copies.json; tracked)

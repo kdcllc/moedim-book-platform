@@ -242,13 +242,18 @@ async function mockAdmin(page: Page, m: Mock): Promise<void> {
   });
 }
 
-async function open(page: Page, m: Mock = freshMock()): Promise<Mock> {
+async function open(page: Page, m: Mock = freshMock(), hash = "#people"): Promise<Mock> {
   await mockAdmin(page, m);
-  await page.goto("/admin.html");
+  await page.goto(`/admin.html${hash}`);
   await expect(page.getByRole("heading", { level: 1, name: "Admin: family book preview" })).toBeVisible();
   return m;
 }
 
+/** Moves to another view of the sidebar app. */
+const go = (page: Page, hash: string) =>
+  page.evaluate((h) => {
+    location.hash = h;
+  }, hash);
 const peopleTable = (page: Page) => page.getByRole("region", { name: "People and their spending" });
 const row = (scope: ReturnType<Page["getByRole"]>, text: string | RegExp) => scope.getByRole("row", { name: text });
 /** The result message of an action, shown next to its form (one live region per section). */
@@ -280,7 +285,7 @@ test.describe("who sees the portal", () => {
   test("nobody signed in sees a sign-in link that comes back to /admin.html", async ({ page }) => {
     const m = freshMock();
     m.meStatus = 401;
-    await open(page, m);
+    await open(page, m, "");
     await expect(page.getByRole("heading", { name: "Please sign in" })).toBeVisible();
     const href = (await page.getByRole("link", { name: "Sign in" }).getAttribute("href"))!;
     expect(href.startsWith("/sign-in.html?next=")).toBe(true);
@@ -312,6 +317,7 @@ test.describe("people", () => {
     await expect(row(t, /noa@example\.com/)).toContainText("admin");
     await expect(row(t, /owner@example\.com/)).toContainText("owner");
     await expect(t.getByRole("columnheader")).toHaveText(["Person", "Books", "Spent", "Last activity"]);
+    await go(page, "#settings");
     await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Admins" })).toBeVisible();
   });
@@ -513,14 +519,14 @@ test.describe("linking a sign-in email", () => {
 
 test.describe("settings", () => {
   test("shows the current values and where they come from", async ({ page }) => {
-    await open(page);
+    await open(page, undefined, "#settings");
     await expect(page.getByLabel("Free allowance per person ($)")).toHaveValue("20");
     await expect(page.getByLabel("Most one book may spend ($)")).toHaveValue("20");
     await expect(page.getByText(/Source: deployment defaults · last update never/)).toBeVisible();
   });
 
   test("0 shows a message under the field and sends nothing; both fields are checked", async ({ page }) => {
-    const m = await open(page);
+    const m = await open(page, undefined, "#settings");
     await page.getByLabel("Free allowance per person ($)").fill("0");
     await page.getByLabel("Most one book may spend ($)").fill("600");
     await page.getByRole("button", { name: "Save settings" }).click();
@@ -531,7 +537,7 @@ test.describe("settings", () => {
   });
 
   test("a valid save sends both numbers, says so and shows the saved source", async ({ page }) => {
-    const m = await open(page);
+    const m = await open(page, undefined, "#settings");
     await page.getByLabel("Free allowance per person ($)").fill("25");
     await page.getByLabel("Most one book may spend ($)").fill("12.5");
     await page.getByRole("button", { name: "Save settings" }).click();
@@ -546,20 +552,22 @@ test.describe("settings", () => {
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await open(page);
+    await open(page, undefined, "#people");
     await page.getByRole("button", { name: "Open noa@example.com" }).click();
     await expect(page.getByText("Leave empty to use the default ($20.00)")).toBeVisible();
+    await go(page, "#settings");
     const save = page.getByRole("button", { name: "Save settings" });
     await save.scrollIntoViewIfNeeded();
     await page.getByLabel("Free allowance per person ($)").fill("25");
     await save.click();
     await expect(msg(page, "Settings saved.")).toBeInViewport();
     await expect(save).toBeInViewport();
+    await go(page, "#people/u-noa");
     await expect(page.getByText("Leave empty to use the default ($25.00)")).toBeAttached();
   });
 
   test("a server refusal shows its message", async ({ page }) => {
-    const m = await open(page);
+    const m = await open(page, undefined, "#settings");
     await page.route("**/api/admin/settings", (route) =>
       route.request().method() === "PUT"
         ? json(route, 400, { error: "userCapUsd and orderCapUsd must be a number above 0 and at most 500" })
@@ -576,7 +584,7 @@ test.describe("settings", () => {
 
 test.describe("admins", () => {
   test("lists the owner and the stored admins, and the owner has no Remove button", async ({ page }) => {
-    await open(page);
+    await open(page, undefined, "#settings");
     const list = page.getByRole("list", { name: "Admins" });
     await expect(list.getByRole("listitem")).toHaveCount(2);
     await expect(list.getByRole("listitem").first()).toContainText("owner@example.com");
@@ -586,7 +594,7 @@ test.describe("admins", () => {
   });
 
   test("adding an email lower-cases it, sends the whole list and shows the new admin", async ({ page }) => {
-    const m = await open(page);
+    const m = await open(page, undefined, "#settings");
     await page.getByLabel("Add an admin by email").fill("  Dana.Friend@Example.com ");
     await page.getByRole("button", { name: "Add admin" }).click();
     await expect(msg(page, "dana.friend@example.com added.")).toHaveText("dana.friend@example.com added.");
@@ -596,7 +604,7 @@ test.describe("admins", () => {
   });
 
   test("something that is not an email, or one already listed, shows a message and sends nothing", async ({ page }) => {
-    const m = await open(page);
+    const m = await open(page, undefined, "#settings");
     const input = page.getByLabel("Add an admin by email");
     await input.fill("not-an-email");
     await page.getByRole("button", { name: "Add admin" }).click();
@@ -608,12 +616,14 @@ test.describe("admins", () => {
   });
 
   test("removing an admin sends the list without it and drops the badge in the table", async ({ page }) => {
-    const m = await open(page);
+    const m = await open(page, undefined, "#people");
     await expect(row(peopleTable(page), /noa@example\.com/)).toContainText("admin");
+    await go(page, "#settings");
     await page.getByRole("button", { name: "Remove noa@example.com" }).click();
     await expect(msg(page, "noa@example.com removed.")).toHaveText("noa@example.com removed.");
     expect(puts(m, "admins").map((c) => c.body)).toEqual([{ admins: [] }]);
     await expect(page.getByRole("button", { name: "Remove noa@example.com" })).toHaveCount(0);
+    await go(page, "#people");
     await expect(row(peopleTable(page), /noa@example\.com/)).not.toContainText("admin");
   });
 
@@ -623,7 +633,9 @@ test.describe("admins", () => {
     await page.getByRole("button", { name: "Make admin" }).click();
     await expect(msg(page, "dana@example.com is now an admin.")).toHaveText("dana@example.com is now an admin.");
     expect(puts(m, "admins").map((c) => c.body)).toEqual([{ admins: ["noa@example.com", "u-dana"] }]);
+    await go(page, "#settings");
     await expect(page.getByRole("list", { name: "Admins" })).toContainText("dana@example.com (u-dana)");
+    await go(page, "#people/u-dana");
     await expect(row(peopleTable(page), /dana@example\.com/)).toContainText("admin");
     await page.getByRole("button", { name: "Remove admin" }).click();
     await expect(msg(page, "dana@example.com is no longer an admin.")).toHaveText(
@@ -767,7 +779,7 @@ test.describe("support inbox", () => {
   test("the heading counts unread threads, rows say Unread and Closed, and the filters switch the list", async ({
     page,
   }) => {
-    await open(page, withSupport());
+    await open(page, withSupport(), "#support");
     await expect(page.getByRole("heading", { level: 2, name: named("Support", "2 unread") })).toBeVisible();
     const inbox = page.getByRole("region", { name: "Support threads" });
     await expect(row(inbox, named("Page 4 is blank", "Unread"))).toContainText("dana@example.com");
@@ -787,7 +799,7 @@ test.describe("support inbox", () => {
   });
 
   test("an empty inbox says so", async ({ page }) => {
-    await open(page, freshMock());
+    await open(page, freshMock(), "#support");
     await expect(page.getByText("No open threads.")).toBeVisible();
     await expect(page.getByRole("heading", { level: 2, name: "Support" })).toBeVisible();
   });
@@ -795,7 +807,7 @@ test.describe("support inbox", () => {
   test("a thread opens from #support/<tid> and can be replied to, noted, assigned and closed; the inbox follows", async ({
     page,
   }) => {
-    const m = await open(page, withSupport());
+    const m = await open(page, withSupport(), "#support");
     await page.evaluate((t) => {
       location.hash = `support/${t}`;
     }, T1);
@@ -865,7 +877,7 @@ test.describe("support inbox", () => {
     // back to the inbox: the closed thread has left the open list, the unread one stays
     await page.getByRole("button", { name: "Back to the inbox" }).click();
     await expect(page.getByRole("heading", { level: 3 })).toHaveCount(0);
-    await expect(page).toHaveURL(/\/admin\.html$/);
+    await expect(page).toHaveURL(/\/admin\.html#support$/);
     const inbox = page.getByRole("region", { name: "Support threads" });
     await expect(row(inbox, named("Where is my PDF?", "Unread"))).toBeVisible();
     await expect(row(inbox, /^Page 4 is blank/)).toHaveCount(0);

@@ -91,5 +91,10 @@
     "regex": "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]+",
     "paths": [".agents/skills/playwright-best-practices/**"],
     "reason": "made-up example email addresses in the third-party playwright-best-practices skill (currents-dev/playwright-best-practices-skill)"
+  },
+  {
+    "match": "C:\\Users\\data\\",
+    "paths": [".agents/skills/ui-ux-pro-max/data/stacks/avalonia.csv"],
+    "reason": "example Windows path in the third-party ui-ux-pro-max skill's Avalonia guidance; no real user"
   }
 ]

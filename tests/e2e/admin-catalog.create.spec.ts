@@ -14,6 +14,8 @@ interface Mock {
   /** Status the next catalog PUT answers instead of saving. */
   putFails?: { status: number; error: string };
   failList?: boolean;
+  /** How a probed file answers, by path: absent means 404. */
+  files: Record<string, "ok" | "fail">;
   calls: Call[];
 }
 
@@ -35,13 +37,24 @@ const fresh = (): Mock => ({
     entry({ id: "purim-tale", title: "A Purim Tale", status: "draft", sortOrder: 20 }),
   ],
   source: "database",
+  files: {},
   calls: [],
 });
 
 const json = (route: Route, status: number, body: unknown) =>
   route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
 
-async function open(page: Page, m: Mock): Promise<void> {
+const BOOK_JSON = (id: string) => `/books/${id}/book.json`;
+const COVER = (id: string) => `/books/${id}/images/cover.jpg`;
+
+async function open(page: Page, m: Mock, hash = "#books"): Promise<void> {
+  await page.route("**/books/**", async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (!/\/books\/[^/]+\/(book\.json|images\/cover\.jpg)$/.test(path)) return route.fallback();
+    if (m.files[path] === "fail") return route.abort();
+    if (m.files[path] !== "ok") return route.fulfill({ status: 404, body: "not found" });
+    return path.endsWith(".json") ? json(route, 200, { pages: [] }) : route.fulfill({ status: 200, body: "img" });
+  });
   await page.route("**/api/auth/me", (route) => json(route, 200, { email: "owner@example.com" }));
   await page.route("**/api/admin/**", async (route) => {
     const req = route.request();
@@ -75,8 +88,11 @@ async function open(page: Page, m: Mock): Promise<void> {
     }
     return json(route, 405, { error: "method" });
   });
-  await page.goto("/admin.html");
-  await expect(page.getByRole("heading", { name: "Books", exact: true })).toBeVisible();
+  await page.goto(`/admin.html${hash}`);
+  await expect(page.getByRole("heading", { name: /book|Set up/i, level: 2 }).first()).toBeVisible();
+  if (hash === "#books") {
+    await expect(page.getByRole("heading", { name: "Books", exact: true })).toBeVisible();
+  }
 }
 
 const putCalls = (m: Mock) => m.calls.filter((c) => c.method === "PUT");
@@ -87,26 +103,28 @@ test("the list shows every entry with its fields", async ({ page }) => {
   const table = page.getByRole("table", { name: "Books in the catalog" });
   const row = table.getByRole("row", { name: /purim-tale/ });
   await expect(row).toContainText("A Purim Tale");
-  await expect(row).toContainText("draft");
+  await expect(row).toContainText("Draft");
   await expect(row).toContainText("20");
   await expect(row).toContainText("1.0.0");
   await expect(table.getByRole("row", { name: /hanukkah/ })).toContainText("yes");
 });
 
-test("adding a book sends the right PUT body", async ({ page }) => {
+test("New book saves a draft at step 1 and moves to the Files step", async ({ page }) => {
   const m = fresh();
-  await open(page, m);
+  await open(page, m, "#books/new");
   await page.getByLabel("Book id").fill("sukkot-story");
   await page.getByLabel("Title", { exact: true }).fill("The Sukkot Story");
   await page.getByLabel("Subtitle").fill("A booth in the field");
   await page.getByLabel("Ages").fill("4-8");
-  await page.getByLabel("Status", { exact: true }).selectOption("published");
   await page.getByLabel("Sort order").fill("30");
   await page.getByLabel("Families can make their own version of this book").check();
   await expect(page.getByLabel("Book file URL")).toHaveValue("/books/sukkot-story/book.json");
   await expect(page.getByLabel("Book file URL")).toHaveAttribute("readonly", "");
-  await page.getByRole("button", { name: "Add book" }).click();
-  await expect(page.getByRole("table", { name: "Books in the catalog" })).toContainText("The Sukkot Story");
+  await page.getByRole("button", { name: "Save draft" }).click();
+  await expect(page.getByRole("heading", { name: "Files", level: 3 })).toBeVisible();
+  await expect(page.locator("[aria-current=step]")).toContainText("Files");
+  await expect(page.getByRole("status").filter({ hasText: "Step 2 of 4: Files" })).toHaveCount(1);
+  expect(new URL(page.url()).hash).toBe("#books/sukkot-story/setup");
   const [put] = putCalls(m);
   expect(put?.path).toBe("catalog/sukkot-story");
   expect(put?.body).toEqual({
@@ -114,12 +132,91 @@ test("adding a book sends the right PUT body", async ({ page }) => {
     subtitle: "A booth in the field",
     ages: "4-8",
     language: "en",
-    status: "published",
+    status: "draft",
     sortOrder: 30,
     version: "1.0.0",
     personalizable: true,
     bundle: { kind: "static", bookUrl: "/books/sukkot-story/book.json" },
   });
+});
+
+test("New book refuses an id that is already in the catalog and sends nothing", async ({ page }) => {
+  const m = fresh();
+  await open(page, m, "#books/new");
+  await page.getByLabel("Book id").fill("purim-tale");
+  await page.getByLabel("Title", { exact: true }).fill("Again");
+  await page.getByRole("button", { name: "Save draft" }).click();
+  await expect(page.getByText("A book with this id already exists")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Edit purim-tale" })).toHaveAttribute("href", "#books/purim-tale/edit");
+  expect(putCalls(m)).toHaveLength(0);
+});
+
+test("Continue setup from the list opens the Files checklist; ready and missing show", async ({ page }) => {
+  const m = fresh();
+  m.books = m.books.map((b) => (b.id === "purim-tale" ? { ...b, coverImage: COVER("purim-tale") } : b));
+  m.files[BOOK_JSON("purim-tale")] = "ok";
+  await open(page, m);
+  await page.getByRole("button", { name: "Continue setup of purim-tale" }).click();
+  const list = page.getByRole("list", { name: "Files of this book" });
+  await expect(list.getByRole("listitem").filter({ hasText: "book.json" })).toContainText("Ready");
+  await expect(list.getByRole("listitem").filter({ hasText: "Cover image" })).toContainText("Missing");
+  await expect(page.getByText("npm run art:copies -- --book purim-tale")).toBeVisible();
+  m.files[COVER("purim-tale")] = "ok";
+  await page.getByRole("button", { name: "Re-check" }).click();
+  await expect(list.getByRole("listitem").filter({ hasText: "Cover image" })).toContainText("Ready");
+});
+
+test("an unreachable file shows Unknown and the review warns without blocking", async ({ page }) => {
+  const m = fresh();
+  m.files[BOOK_JSON("purim-tale")] = "fail";
+  await open(page, m, "#books/purim-tale/setup");
+  await expect(
+    page.getByRole("list", { name: "Files of this book" }).getByRole("listitem").filter({ hasText: "book.json" }),
+  ).toContainText("Unknown");
+  await page.getByRole("button", { name: "Next: Review" }).click();
+  await expect(page.getByText(/Warning: .* not ready/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Next: Publish" })).toBeEnabled();
+});
+
+test("Publish sends status published with expectedUpdatedAt and links to the book", async ({ page }) => {
+  const m = fresh();
+  m.files[BOOK_JSON("purim-tale")] = "ok";
+  await open(page, m, "#books/purim-tale/setup");
+  await page.getByRole("button", { name: "Next: Review" }).click();
+  await page.getByRole("button", { name: "Next: Publish" }).click();
+  await page.getByRole("button", { name: "Publish", exact: true }).click();
+  await expect(page.getByText("Published purim-tale.").first()).toBeVisible();
+  await expect(page.getByRole("link", { name: "Read the book" })).toHaveAttribute("href", "/?book=purim-tale");
+  const [put] = putCalls(m);
+  expect(put?.path).toBe("catalog/purim-tale");
+  expect(put?.body?.status).toBe("published");
+  expect(put?.body?.expectedUpdatedAt).toBe("2026-12-01T10:00:00.000Z");
+  await page.getByRole("button", { name: "Back to Books" }).click();
+  await expect(page.getByRole("table", { name: "Books in the catalog" })).toBeVisible();
+});
+
+test("Keep as draft leaves the entry unsent", async ({ page }) => {
+  const m = fresh();
+  await open(page, m, "#books/purim-tale/setup");
+  await page.getByRole("button", { name: "Next: Review" }).click();
+  await page.getByRole("button", { name: "Next: Publish" }).click();
+  await page.getByRole("button", { name: "Keep as draft" }).click();
+  await expect(page.getByRole("table", { name: "Books in the catalog" })).toBeVisible();
+  expect(putCalls(m)).toHaveLength(0);
+});
+
+test("a resumed step-1 save sends expectedUpdatedAt", async ({ page }) => {
+  const m = fresh();
+  await open(page, m, "#books/purim-tale/setup");
+  await page.getByRole("button", { name: "Back" }).click();
+  await expect(page.getByLabel("Book id")).toHaveValue("purim-tale");
+  await page.getByLabel("Title", { exact: true }).fill("A Purim Tale, Retold");
+  await page.getByRole("button", { name: "Save draft" }).click();
+  await expect(page.getByRole("heading", { name: "Files", level: 3 })).toBeVisible();
+  const [put] = putCalls(m);
+  expect(put?.body?.expectedUpdatedAt).toBe("2026-12-01T10:00:00.000Z");
+  expect(put?.body?.status).toBe("draft");
+  expect(put?.body?.title).toBe("A Purim Tale, Retold");
 });
 
 test("editing sends expectedUpdatedAt and can hide a book", async ({ page }) => {
@@ -174,11 +271,14 @@ test("the page stays usable when the catalog call fails", async ({ page }) => {
   m.failList = true;
   await open(page, m);
   await expect(page.getByText("catalog store is down")).toBeVisible();
+  await page.evaluate(() => {
+    location.hash = "#people";
+  });
   await expect(page.getByRole("heading", { name: "People" })).toBeVisible();
 });
 
 test("the form heading sits above the first field and the fields stack", async ({ page }) => {
-  await open(page, fresh());
+  await open(page, fresh(), "#books/new");
   const heading = await page.getByRole("heading", { name: "Add a book" }).boundingBox();
   const first = await page.getByLabel("Book id").boundingBox();
   const second = await page.getByLabel("Title", { exact: true }).boundingBox();

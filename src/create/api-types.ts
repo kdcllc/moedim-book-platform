@@ -184,6 +184,14 @@ export interface AdminBook {
   deleted: boolean;
 }
 
+/** One row of `GET /api/admin/orders`: an `AdminBook` with its owner and base book. */
+export interface AdminOrder extends AdminBook {
+  ownerId: string;
+  ownerEmail: string | null;
+  /** The order's base book; "hanukkah" when absent, "" for a deleted order. */
+  baseBook: string;
+}
+
 export interface AdminCost {
   at: string;
   kind: "claude" | "image";

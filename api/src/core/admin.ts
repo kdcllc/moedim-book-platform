@@ -4,6 +4,7 @@ import type {
   AdminBook,
   AdminCost,
   AdminMe,
+  AdminOrder,
   AdminPerson,
   AdminSettings,
 } from "../../../src/create/api-types.js";
@@ -70,6 +71,47 @@ export async function handleAdmin(
     admin: isAdmin({ userId: a.id, email: a.email }, settings, env),
     owner: isOwner({ userId: a.id, email: a.email }, env),
   });
+
+  /** One book row (live or deleted) of an order id; `baseBook` is the order's own, undefined when it is gone. */
+  async function bookOf(id: string): Promise<{ book: AdminBook; baseBook: string | undefined }> {
+    const o = await stores.orders.get(id);
+    const spentUsd = await stores.costs.sumByOrders([id]);
+    if (!o) {
+      return {
+        baseBook: undefined,
+        book: {
+          orderId: id,
+          createdAt: "",
+          updatedAt: "",
+          step: "",
+          runState: "deleted",
+          runStatus: null,
+          spentUsd,
+          capUsd: 0,
+          pdfUrl: null,
+          readerUrl: null,
+          deleted: true,
+        },
+      };
+    }
+    const pdf = (await stores.files.list("pdf", id)).some((f) => f.path === "book.pdf");
+    return {
+      baseBook: o.baseBook,
+      book: {
+        orderId: id,
+        createdAt: o.createdAt,
+        updatedAt: o.updatedAt,
+        step: o.step,
+        runState: o.run.state,
+        runStatus: o.run.status,
+        spentUsd,
+        capUsd: Number(o.run.capUsd) > 0 ? Number(o.run.capUsd) : settings.orderCapUsd,
+        pdfUrl: pdf ? `/api/orders/${id}/pdf` : null,
+        readerUrl: await readerUrlOf(stores.files, id),
+        deleted: false,
+      },
+    };
+  }
 
   /** Read-modify-write of the settings record with one retry on a stale etag, then 409. */
   async function changeSettings(fn: (rec: SettingsRecord) => void): Promise<SettingsRecord> {
@@ -190,46 +232,40 @@ export async function handleAdmin(
     const a = await stores.accounts.get(rest[1]);
     if (!a) throw new HttpError(404, "unknown person");
     const books: AdminBook[] = [];
-    for (const id of new Set(a.orderIds)) {
-      const o = await stores.orders.get(id);
-      const spentUsd = await stores.costs.sumByOrders([id]);
-      if (!o) {
-        books.push({
-          orderId: id,
-          createdAt: "",
-          updatedAt: "",
-          step: "",
-          runState: "deleted",
-          runStatus: null,
-          spentUsd,
-          capUsd: 0,
-          pdfUrl: null,
-          readerUrl: null,
-          deleted: true,
-        });
-        continue;
-      }
-      const pdf = (await stores.files.list("pdf", id)).some((f) => f.path === "book.pdf");
-      books.push({
-        orderId: id,
-        createdAt: o.createdAt,
-        updatedAt: o.updatedAt,
-        step: o.step,
-        runState: o.run.state,
-        runStatus: o.run.status,
-        spentUsd,
-        capUsd: Number(o.run.capUsd) > 0 ? Number(o.run.capUsd) : settings.orderCapUsd,
-        pdfUrl: pdf ? `/api/orders/${id}/pdf` : null,
-        readerUrl: await readerUrlOf(stores.files, id),
-        deleted: false,
-      });
-    }
+    for (const id of new Set(a.orderIds)) books.push((await bookOf(id)).book);
     // live books newest first, deleted ones after them
     books.sort(
       (x, y) =>
         Number(x.deleted) - Number(y.deleted) || (x.createdAt < y.createdAt ? 1 : x.createdAt > y.createdAt ? -1 : 0),
     );
     return jsonResponse(200, books);
+  }
+
+  // GET /api/admin/orders: every order of every person, each id once (first account wins)
+  if (key === "orders" && rest.length === 1 && method === "GET") {
+    const seen = new Set<string>();
+    const out: AdminOrder[] = [];
+    for (const a of await stores.accounts.list()) {
+      for (const id of a.orderIds) {
+        if (seen.has(id)) continue;
+        seen.add(id);
+        const { book, baseBook } = await bookOf(id);
+        out.push({
+          ...book,
+          ownerId: a.id,
+          ownerEmail: a.email ?? null,
+          baseBook: book.deleted ? "" : (baseBook ?? "hanukkah"),
+        });
+      }
+    }
+    const byId = (x: AdminOrder, y: AdminOrder) => (x.orderId < y.orderId ? -1 : x.orderId > y.orderId ? 1 : 0);
+    out.sort(
+      (x, y) =>
+        Number(x.deleted) - Number(y.deleted) ||
+        (x.deleted ? 0 : x.updatedAt < y.updatedAt ? 1 : x.updatedAt > y.updatedAt ? -1 : 0) ||
+        byId(x, y),
+    );
+    return jsonResponse(200, out);
   }
 
   // GET /api/admin/books/{orderId}/costs
