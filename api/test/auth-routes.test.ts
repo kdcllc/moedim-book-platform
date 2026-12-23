@@ -84,7 +84,11 @@ function setup(opts: SetupOpts = {}) {
   const fake = createFakeEmailSender();
   const email = opts.email === undefined ? fake : (opts.email ?? undefined);
   const env = { FAMILY_ORDER_CAP: "20", ...opts.env };
-  const workflow: Workflow = { start: async (id) => ({ instanceId: `${id}-inst` }), status: async () => "running" };
+  const workflow: Workflow = {
+    start: async (id) => ({ instanceId: `${id}-inst` }),
+    startBook: async (id) => ({ instanceId: `${id}-inst` }),
+    status: async () => "running",
+  };
   const handler = createCoreHandler({
     stores,
     workflow,

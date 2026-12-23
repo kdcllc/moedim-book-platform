@@ -34,7 +34,11 @@ function setup() {
   const fake = createFakeEmailSender();
   const env: Record<string, string | undefined> = { FAMILY_ORDER_CAP: "20" }; // no AUTH_MODE
   const errors: unknown[] = [];
-  const workflow: Workflow = { start: async (id) => ({ instanceId: `${id}-inst` }), status: async () => "running" };
+  const workflow: Workflow = {
+    start: async (id) => ({ instanceId: `${id}-inst` }),
+    startBook: async (id) => ({ instanceId: `${id}-inst` }),
+    status: async () => "running",
+  };
   const handler = createCoreHandler({
     stores,
     workflow,

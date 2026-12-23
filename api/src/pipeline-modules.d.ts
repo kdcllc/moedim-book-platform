@@ -168,3 +168,58 @@ declare module "*/scripts/book-paths.mjs" {
   export function parseBookArg(value: string): { id: string } | { path: string };
   export function builtInCatalogEntry(repoRoot: string): BuiltInCatalogEntry;
 }
+
+declare module "*/scripts/book-utils.mjs" {
+  export function textHash(page: { text?: string[]; questions?: string[] }): string;
+}
+
+declare module "*/scripts/engine/manuscript.mjs" {
+  export class ManuscriptError extends Error {
+    code: string;
+    status: number;
+  }
+  export function manuscriptToPages(
+    bytes: Uint8Array,
+    ext: string,
+    opts?: { maxWords?: number; startAt?: number; maxBytes?: number; maxUnpacked?: number },
+  ): {
+    title: string;
+    pages: Array<{
+      number: number;
+      title: string;
+      text: string[];
+      references: string[];
+      questions?: string[];
+      source: "upload";
+    }>;
+  };
+}
+
+declare module "*/scripts/engine/run.mjs" {
+  export interface BookStageArgs {
+    project: Record<string, any>;
+    dir: string;
+    stage: "outline" | "drafts" | "setup" | "sheets" | "pictures" | "coloring";
+    pages?: number[];
+    cast?: string[];
+    redo?: boolean;
+    note?: string;
+    capUsd?: number;
+    runId?: string;
+  }
+  export interface BookStageDeps {
+    config?: Record<string, any>;
+    env?: Record<string, string | undefined>;
+    log?: (m: string) => void;
+    onProgress?: (p: { stage: string; item: unknown; done: number; total: number }) => void;
+    /** Called as soon as one item is finished (files written), before the next call. */
+    onChange?: (change: Record<string, any>) => Promise<void> | void;
+    /** Called after every ledger entry (a call made). */
+    onCost?: () => void;
+    clients?: { client?: unknown; fetchImpl?: typeof fetch; sleep?: (ms: number) => Promise<void>; pacer?: unknown };
+  }
+  export function runBookStage(
+    args: BookStageArgs,
+    deps: BookStageDeps,
+  ): Promise<{ status: string; changes: Record<string, any>; spentUsd: number }>;
+}

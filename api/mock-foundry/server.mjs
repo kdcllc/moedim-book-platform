@@ -151,6 +151,45 @@ export function claudeAnswer(body) {
       apparentAgeGroup: ageFrom(text),
     };
   }
+  if (has("outline")) {
+    const n = Number(/Pages: (\d+)/.exec(text)?.[1]) || 3;
+    const outline = Array.from({ length: n }, (_, i) => ({
+      title: `Chapter ${i + 1}`,
+      summary: `What happens in part ${i + 1} of the story, told simply.`,
+      references: ["Exodus 14"],
+    }));
+    return { outline };
+  }
+  if (has("text") && has("references")) {
+    return {
+      text: ["The people walked on together, step by step, and they were not afraid."],
+      references: ["Exodus 14"],
+      ...(has("questions") ? { questions: ["What did the people do?", "How did they feel?"] } : {}),
+    };
+  }
+  if (has("imageStyle")) {
+    return {
+      imageStyle: "Soft watercolor pictures with warm light, gentle colors and kind, simple faces for children.",
+      coloringStyle: "Clean black outlines on white with large simple shapes that children can color in easily.",
+      promptRules: ["Show people only from a respectful distance."],
+      cast: [
+        { id: "guide", description: "A kind traveling guide with a warm smile and a long blue cloak.", main: true },
+      ],
+      glossary: [{ term: "sea", definition: "A very large body of salt water." }],
+    };
+  }
+  if (has("prompt") && has("alt") && has("cast") && !has("members")) {
+    const ids = [...text.matchAll(/^- ([a-z0-9-]+): /gm)].map((m) => m[1]);
+    return {
+      alt: "People walking together by the water.",
+      cast: ids.slice(0, 1),
+      prompt:
+        "A wide calm valley at sunrise. A small group of travelers walks together on a sandy path beside still blue water, carrying bundles and helping one another. Soft golden light falls over the hills behind them, and a few birds fly overhead.",
+    };
+  }
+  if (has("writing") && has("peopleCount")) {
+    return { peopleCount: 3, writing: false, lampstand: { present: false, branches: 0 }, problems: [] };
+  }
   if (has("peopleCount")) {
     const ids = Object.keys(schema.properties?.likeness?.properties ?? {});
     return {

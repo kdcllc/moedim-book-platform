@@ -126,6 +126,9 @@ export function makeHarness(
       workflow.started.push({ orderId, req });
       return { instanceId: `${orderId}-inst-${workflow.started.length}` };
     },
+    async startBook(bookId) {
+      return { instanceId: `${bookId}-inst` };
+    },
     async status() {
       return workflow.statusValue;
     },

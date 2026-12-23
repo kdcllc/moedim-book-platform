@@ -3,6 +3,7 @@
 
 export type {
   ApiError,
+  BookRunRequest,
   EstimateView,
   OrderView,
   RunCurrent,
@@ -334,8 +335,8 @@ export interface Stores {
 
 export interface Workflow {
   start(orderId: string, req: RunRequest): Promise<{ instanceId: string }>;
-  /** Starts a book project's run; optional until the engine's workflow lands. */
-  startBook?(bookId: string, req: BookRunRequest): Promise<{ instanceId: string }>;
+  /** Starts a book project's run (the bookRun orchestration). */
+  startBook(bookId: string, req: BookRunRequest): Promise<{ instanceId: string }>;
   status(instanceId: string): Promise<"running" | "done" | "failed" | "unknown">;
 }
 

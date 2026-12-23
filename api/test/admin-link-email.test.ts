@@ -347,7 +347,11 @@ function signInSetup(env: Record<string, string>) {
   const now = () => clock.t;
   const fake = createFakeEmailSender();
   const fullEnv = { FAMILY_ORDER_CAP: "20", ...env };
-  const workflow: Workflow = { start: async (id) => ({ instanceId: `${id}-inst` }), status: async () => "running" };
+  const workflow: Workflow = {
+    start: async (id) => ({ instanceId: `${id}-inst` }),
+    startBook: async (id) => ({ instanceId: `${id}-inst` }),
+    status: async () => "running",
+  };
   const errors: unknown[] = [];
   const handler = createCoreHandler({
     stores,
