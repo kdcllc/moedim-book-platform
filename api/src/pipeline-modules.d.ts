@@ -147,26 +147,12 @@ declare module "*/scripts/book-paths.mjs" {
     storyDir: string;
     pdfFile: string;
   }
-  export interface BuiltInCatalogEntry {
-    id: string;
-    title: string;
-    subtitle?: string;
-    language: string;
-    coverImage?: string;
-    status: "published";
-    sortOrder: number;
-    version: string;
-    personalizable: boolean;
-    bundle: { kind: "static"; bookUrl: string };
-    updatedAt: string;
-  }
   export const DEFAULT_BOOK_ID: string;
   export const BOOK_ID: RegExp;
   export function checkBookId(id: string): string;
   export function bookPaths(repoRoot: string, id?: string): BookPaths;
   export function listBooks(repoRoot: string): string[];
   export function parseBookArg(value: string): { id: string } | { path: string };
-  export function builtInCatalogEntry(repoRoot: string): BuiltInCatalogEntry;
 }
 
 declare module "*/scripts/book-utils.mjs" {
@@ -222,4 +208,12 @@ declare module "*/scripts/engine/run.mjs" {
     args: BookStageArgs,
     deps: BookStageDeps,
   ): Promise<{ status: string; changes: Record<string, any>; spentUsd: number }>;
+}
+
+declare module "*/scripts/validate-book.mjs" {
+  export function validateBook(
+    book: unknown,
+    existing: { has(name: string): boolean },
+    opts?: { orderId?: string | null; catalogId?: string | null },
+  ): { problems: string[]; warnings: string[]; pages: number; pictures: number; coloring: number };
 }

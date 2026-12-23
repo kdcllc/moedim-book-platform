@@ -1,6 +1,4 @@
 // The Azure Functions v4 HTTP trigger: maps requests onto the core handler and its answer back.
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import { app, type HttpRequest, type HttpResponseInit, type InvocationContext } from "@azure/functions";
 import * as df from "durable-functions";
 import { createStores } from "../adapters/index.js";
@@ -10,17 +8,6 @@ import type { EmailSender } from "../email/ports.js";
 import { supportEmailSender } from "../email/support.js";
 import type { CoreRequest } from "../ports.js";
 import { createWorkflow } from "../workflow/client.js";
-
-// public/book/book.json, resolved from this module (api/src/functions or api/dist/functions: three levels below the repo root).
-let foundationCache: unknown;
-function foundation(): unknown {
-  if (foundationCache === undefined) {
-    foundationCache = JSON.parse(
-      readFileSync(fileURLToPath(new URL("../../../public/book/book.json", import.meta.url)), "utf8"),
-    );
-  }
-  return foundationCache;
-}
 
 /** Behind the Static Web App the caller is the first hop of x-forwarded-for; in dev mode there is no proxy. */
 function remoteHostOf(headers: Record<string, string>, env: Record<string, string | undefined>): string {
@@ -76,7 +63,6 @@ export async function handleHttp(request: HttpRequest, context: InvocationContex
       workflow: createWorkflow(df.getClient(context)),
       readPrincipal: selectPrincipalReader(env, stores(env)),
       env,
-      foundation: foundation(),
       onError: (e) => context.error("unexpected error in the API core", e),
       email: emailSender(env, context),
     });

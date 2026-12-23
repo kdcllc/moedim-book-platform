@@ -59,7 +59,7 @@ Admin (401 signed out, 404 non-admin, every write audited with `bookId`, no text
 - `GET /` list · `POST /` `{ id, title, subtitle?, ages? }` → 201, 409 when the id exists in projects or catalog
 - `GET /{id}` · `PUT /{id}` details and `capUsd` · `DELETE /{id}` deletes the draft only; pool and versions stay
 - `POST /{id}/from-published` makes a project from the current version
-- `PUT /{id}/manuscript` (raw file body, content type decides) → pages parsed, `source: "upload"`
+- `PUT /{id}/manuscript` (raw file body, content type decides; `expectedUpdatedAt` is a query parameter, a stale one is 409) → pages parsed, `source: "upload"`
 - `PUT /{id}/brief` · `PUT /{id}/outline`
 - `PUT /{id}/pages` (whole list: add, remove, reorder) · `PUT /{id}/pages/{n}` words · `PUT /{id}/pages/{n}/approval` `{ approved, textHash }` (409 when the hash is stale)
 - `PUT /{id}/setup` style, cast, glossary · `PUT /{id}/pages/{n}/scene`

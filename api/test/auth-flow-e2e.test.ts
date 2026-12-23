@@ -11,7 +11,7 @@ import { selectPrincipalReader } from "../src/core/auth.js";
 import { createCoreHandler } from "../src/core/handler.js";
 import { createFakeEmailSender } from "../src/email/fake.js";
 import type { CoreRequest, Workflow } from "../src/ports.js";
-import { cleanTempRoots, enc, foundation, seedOrder, tempRoot } from "./helpers.js";
+import { cleanTempRoots, enc, seedHanukkah, seedOrder, tempRoot } from "./helpers.js";
 
 afterAll(cleanTempRoots);
 
@@ -28,6 +28,7 @@ interface CallOpts {
 
 function setup() {
   const root = tempRoot("fbflow-");
+  seedHanukkah(root);
   const stores = createFsStores(root);
   // the fs stores and the session reader check expiry against the real clock, so the handler's clock starts now
   const clock = { t: Date.now() };
@@ -42,7 +43,6 @@ function setup() {
   const handler = createCoreHandler({
     stores,
     workflow,
-    foundation,
     env,
     now: () => clock.t,
     readPrincipal: selectPrincipalReader({}, stores),

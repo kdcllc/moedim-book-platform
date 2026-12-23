@@ -17,33 +17,27 @@ import {
   NotFoundError,
   type Principal,
   type SettingsRecord,
-  type Stores,
 } from "../ports.js";
-import type { Catalog } from "./catalog.js";
+import { MAX_ADMIN_CAP_USD, type ProjectContext } from "./book-project-run.js";
+import { handleAdminProjects } from "./book-projects.js";
 import { HttpError, isObject, jsonResponse } from "./http.js";
 import { type EffectiveSettings, envUserCap, isAdmin, isOwner, personCap } from "./limits.js";
 import { envCap, readerUrlOf } from "./order-view.js";
 import { handleAdminSupport, type SupportContext } from "./support.js";
 
-export const MAX_ADMIN_CAP_USD = 500;
+export { MAX_ADMIN_CAP_USD };
+
 const MAX_ADMINS = 50;
 const MAX_ADMIN_ENTRY = 200;
 /** Orders read at the same time by GET /api/admin/orders. */
 const ORDERS_AT_ONCE = 8;
 const ORDER_ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
+/** The cost entries of a book project are kept under `book-<id>` (up to 45 characters). */
+const BOOK_COST_ID = /^book-[a-z0-9][a-z0-9-]{0,39}$/;
 
-export interface AdminContext {
-  stores: Stores;
-  env: Record<string, string | undefined>;
-  iso: () => string;
-  userHash: (userId: string) => string;
-  jsonBody: (req: CoreRequest, maxBytes?: number) => unknown;
-  /** Database settings with the env fallback (a failing store is reported, not thrown). */
-  settingsNow: () => Promise<EffectiveSettings>;
+export interface AdminContext extends ProjectContext {
   /** The support routes' context (email sender, rate clock, error reporter). */
   support: SupportContext;
-  /** The book catalog rules (/api/admin/catalog). */
-  catalog: Catalog;
 }
 
 const validCap = (v: unknown): v is number =>
@@ -148,6 +142,13 @@ export async function handleAdmin(
 
   // /api/admin/support...
   if (key === "support") return handleAdminSupport(ctx.support, req, who, rest.slice(1), settings);
+
+  // /api/admin/projects...: a segment that holds a slash (an encoded %2F) never reaches the project router.
+  if (key === "projects") {
+    const parts = rest.slice(1);
+    if (parts.some((p) => p.includes("/"))) throw new HttpError(404, "not found");
+    return handleAdminProjects({ ...ctx, actorHash: ctx.userHash(who.userId) }, req, parts.join("/"));
+  }
 
   // /api/admin/catalog...
   if (key === "catalog")
@@ -275,7 +276,7 @@ export async function handleAdmin(
 
   // GET /api/admin/books/{orderId}/costs
   if (key === "books" && rest.length === 3 && rest[2] === "costs" && method === "GET") {
-    if (!ORDER_ID.test(rest[1])) throw new HttpError(400, "bad order id");
+    if (!ORDER_ID.test(rest[1]) && !BOOK_COST_ID.test(rest[1])) throw new HttpError(400, "bad order id");
     const entries = [...(await stores.costs.listByOrder(rest[1]))].sort((x, y) =>
       x.at < y.at ? -1 : x.at > y.at ? 1 : 0,
     );
