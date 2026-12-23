@@ -165,19 +165,20 @@ jobs:
         if: ${{ inputs.action == 'apply' }}
         run: |
           set -uo pipefail
-          host=$(az containerapp list -g rg-famb-fbook-dev --query '[0].properties.configuration.ingress.fqdn' -o tsv)
-          test -n "$host" || { echo "::error::No API address found (apply container-apps first)"; exit 1; }
+          # Through the site's address, as readers do: the API answers 401 to anything that does not come through the linked site.
+          host=$(az staticwebapp list -g rg-famb-fbook-dev --query '[0].defaultHostname' -o tsv)
+          test -n "$host" || { echo "::error::No site address found (apply static-web-apps first)"; exit 1; }
           echo "::add-mask::$host"
           base="https://$host/api/books/hanukkah"
           work=$(mktemp -d)
           # One try: 0 when the book answers 200 as JSON and its cover answers 200 as an image. Nothing here prints the address.
           try_once() {
             local code type cover
-            read -r code type < <(curl -s -o "$work/book.json" -w '%{http_code} %{content_type}\n' --max-time 30 "$base/book.json" 2>/dev/null || echo "000 none")
+            read -r code type < <(curl -sL -o "$work/book.json" -w '%{http_code} %{content_type}\n' --max-time 30 "$base/book.json" 2>/dev/null || echo "000 none")
             [ "$code" = "200" ] || { echo "book.json answered $code"; return 1; }
             case "$type" in application/json*) ;; *) echo "book.json has content type $type"; return 1 ;; esac
             cover=$(node -e 'const b=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));const f=b.pages&&b.pages[0]&&b.pages[0].image&&b.pages[0].image.file;if(typeof f!=="string"||!/^images\/[a-z0-9][a-z0-9-]*\.(jpg|png)$/.test(f))process.exit(1);console.log(f)' "$work/book.json") || { echo "book.json names no cover picture"; return 1; }
-            read -r code type < <(curl -s -o /dev/null -w '%{http_code} %{content_type}\n' --max-time 30 "$base/$cover" 2>/dev/null || echo "000 none")
+            read -r code type < <(curl -sL -o /dev/null -w '%{http_code} %{content_type}\n' --max-time 30 "$base/$cover" 2>/dev/null || echo "000 none")
             [ "$code" = "200" ] || { echo "the cover picture answered $code"; return 1; }
             case "$type" in image/*) ;; *) echo "the cover picture has content type $type"; return 1 ;; esac
           }

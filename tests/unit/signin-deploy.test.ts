@@ -97,7 +97,10 @@ describe(".github/workflows/deploy-dev.yml: the book check", () => {
 
   it("gets the API address inside the job and never prints it", () => {
     const check = job("check");
-    expect(check).toContain("az containerapp list");
+    // Through the linked site, following its redirect: the API answers 401 to a direct call.
+    expect(check).toContain("az staticwebapp list");
+    expect(check).not.toContain("az containerapp list");
+    expect(check.match(/curl -sL /g)).toHaveLength(2);
     expect(check).toContain('echo "::add-mask::$host"');
     expect(check).not.toMatch(/echo[^\n]*\$host[^\n]*(?<!add-mask::\$host")$/m);
     expect(check).not.toMatch(/echo[^\n]*\$base/);
