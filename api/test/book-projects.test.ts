@@ -583,6 +583,100 @@ describe("estimates", () => {
   });
 });
 
+describe("estimates take the same input as a run", () => {
+  /** A finished book: outline, words, scenes, accepted pictures and coloring pages, one sheet. */
+  function done(): BookProjectRecord {
+    const rec = ready({
+      outline: [1, 2].map((n) => ({ number: n, title: `T${n}`, summary: "S", references: [] })),
+    });
+    for (const p of rec.pages) {
+      p.scene = sceneOf(p);
+      p.image = { file: `p0${p.number}.jpg`, accepted: true, previous: null, forText: textHash(p) };
+      if (p.number !== 0) p.coloring = { file: `p0${p.number}.png`, previous: null, forImage: p.image.file };
+    }
+    return rec;
+  }
+  const est = async (t: ReturnType<typeof setup>, query: Record<string, string>) =>
+    t.call("GET", "purim/estimate", { query });
+
+  it("prices a redo of one page or one picture, and nothing without redo", async () => {
+    const t = setup();
+    await t.stores.books.create(done());
+    const redo = { redo: "true", pages: "1" };
+    for (const stage of ["drafts", "setup", "pictures", "coloring"]) {
+      const one = stage === "setup" ? 2 : 1; // a redo of setup also draws the style again
+      const on = (await est(t, { stage, ...redo })).json;
+      expect([stage, on.items, on.usd > 0]).toEqual([stage, one, true]);
+      expect([stage, (await est(t, { stage, pages: "1" })).json]).toEqual([stage, { usd: 0, items: 0 }]);
+    }
+    const sheet = (await est(t, { stage: "sheets", cast: "esther", redo: "true" })).json;
+    expect([sheet.items, sheet.usd > 0]).toEqual([1, true]);
+    expect((await est(t, { stage: "sheets", cast: "esther" })).json.items).toBe(0);
+    expect((await est(t, { stage: "pictures", pages: "1,2", redo: "true" })).json.items).toBe(2);
+    expect((await est(t, { stage: "pictures", redo: "true" })).json.items).toBe(0);
+  });
+
+  it("refuses bad values with 400", async () => {
+    const t = setup();
+    await t.stores.books.create(done());
+    const bad: Array<Record<string, string>> = [
+      { stage: "pictures", pages: "x" },
+      { stage: "pictures", pages: "1,,2" },
+      { stage: "pictures", pages: "-1" },
+      { stage: "pictures", pages: "42" },
+      { stage: "pictures", redo: "yes" },
+      { stage: "sheets", cast: "Ghost" },
+      { stage: "sheets", cast: "nobody" },
+      { stage: "drafts", pages: "9" },
+      { stage: "nope" },
+      {},
+    ];
+    for (const q of bad) expect([JSON.stringify(q), (await est(t, q)).status]).toEqual([JSON.stringify(q), 400]);
+  });
+
+  it("agrees with the run on whether there is anything to make, for every stage", async () => {
+    const cases: Array<[Record<string, string>, Record<string, unknown>]> = [
+      [
+        { stage: "drafts", pages: "1", redo: "true" },
+        { stage: "drafts", pages: [1], redo: true },
+      ],
+      [
+        { stage: "drafts", pages: "1" },
+        { stage: "drafts", pages: [1] },
+      ],
+      [
+        { stage: "setup", pages: "1", redo: "true" },
+        { stage: "setup", pages: [1], redo: true },
+      ],
+      [{ stage: "setup" }, { stage: "setup" }],
+      [
+        { stage: "sheets", cast: "esther", redo: "true" },
+        { stage: "sheets", cast: ["esther"], redo: true },
+      ],
+      [{ stage: "sheets" }, { stage: "sheets" }],
+      [
+        { stage: "pictures", pages: "1", redo: "true" },
+        { stage: "pictures", pages: [1], redo: true },
+      ],
+      [{ stage: "pictures" }, { stage: "pictures" }],
+      [
+        { stage: "coloring", pages: "1", redo: "true" },
+        { stage: "coloring", pages: [1], redo: true },
+      ],
+      [{ stage: "coloring" }, { stage: "coloring" }],
+    ];
+    for (const [query, body] of cases) {
+      const t = setup();
+      // a run with something to make starts; one with nothing to make is refused, as the estimate says
+      await t.stores.books.create(done());
+      const items = (await est(t, query)).json.items;
+      const run = await t.call("POST", "purim/run", { json: body });
+      expect([JSON.stringify(query), run.status]).toEqual([JSON.stringify(query), items > 0 ? 202 : 409]);
+      if (items === 0) expect(run.json.error).toMatch(/^nothing to do/);
+    }
+  });
+});
+
 describe("manuscript uploads (rule 11)", () => {
   const docxType = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 

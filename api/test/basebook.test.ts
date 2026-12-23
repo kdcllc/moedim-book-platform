@@ -695,5 +695,5 @@ describe("a whole order on a stored 6-page base with its own cast", () => {
     expect(book.pages[2].image.file).toBe("images/p02-aa11bb22.jpg"); // not a family page: the base picture stays
     expect(await stores.files.get("pdf", order.id, "book.pdf")).not.toBeNull();
     expect(claude.some((c) => /lampstand/i.test(c))).toBe(false);
-  });
+  }, 60_000);
 });

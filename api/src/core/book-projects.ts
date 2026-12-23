@@ -26,6 +26,7 @@ import {
 import {
   auditBook,
   changeProject,
+  checkNamed,
   estimateStage,
   hashOf,
   isLocked,
@@ -684,12 +685,20 @@ async function postRun({ ctx, req, id }: Call): Promise<CoreResponse> {
   return viewOf(ctx, rec, 202);
 }
 
-function getEstimate({ ctx, req, id }: Call): Promise<CoreResponse> {
-  const stage = STAGES.find((s) => s === req.query.stage) ?? bad(`stage must be one of ${STAGES.join(", ")}`);
-  return loadProject(ctx, id).then((rec) => {
-    const { usd, items: count } = estimateStage(rec, { stage }, modelOf(ctx.env));
-    return jsonResponse(200, { usd, items: count });
-  });
+/** The query of an estimate in the shape of a run body: pages=1,2 cast=a,b redo=true. */
+function estimateBody(q: Record<string, string>): Record<string, unknown> {
+  const list = (v: string | undefined) => (v === undefined || v === "" ? undefined : v.split(","));
+  const pages = list(q.pages)?.map((n) => (/^\d{1,3}$/.test(n) ? Number(n) : Number.NaN));
+  const redo = q.redo === undefined ? undefined : q.redo === "true" ? true : q.redo === "false" ? false : "bad";
+  return { stage: q.stage, pages, cast: list(q.cast), redo };
+}
+
+async function getEstimate({ ctx, req, id }: Call): Promise<CoreResponse> {
+  const request = runRequest(estimateBody(req.query));
+  const rec = await loadProject(ctx, id);
+  checkNamed(rec, request);
+  const { usd, items: count } = estimateStage(rec, request, modelOf(ctx.env));
+  return jsonResponse(200, { usd, items: count });
 }
 
 /** Draft pictures and sheets only, by exact pattern: images/<name>, coloring/<name>, sheets/<cast>-<hash8>.png. */

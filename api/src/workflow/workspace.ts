@@ -37,7 +37,7 @@ async function pruneCache(cacheRoot: string): Promise<void> {
   } catch {
     return;
   }
-  // Folders a earlier prune renamed but did not finish removing are not books: remove them now.
+  // Folders an earlier prune renamed but did not finish removing are not books: remove them now.
   for (const n of names.filter((x) => x.startsWith(TRASH)))
     await fsp.rm(path.join(cacheRoot, n), { recursive: true, force: true });
   names = names.filter((x) => !x.startsWith(TRASH));

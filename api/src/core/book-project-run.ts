@@ -264,6 +264,11 @@ function checkStage(rec: BookProjectRecord, req: BookRunRequest): void {
     if (rec.cast.some((c) => c.main && !(c.sheet && c.sheetApproved)))
       throw new HttpError(409, "approve the character sheets first");
   }
+}
+
+/** The pages and characters a request names must be in the book (the run and the estimate share this). */
+export function checkNamed(rec: BookProjectRecord, req: BookRunRequest): void {
+  const { stage } = req;
   if (stage === "sheets") {
     for (const id of req.cast ?? [])
       if (!rec.cast.some((c) => c.id === id)) throw new HttpError(400, `"${id}" is not a character of this book`);
@@ -289,6 +294,7 @@ export async function startRun(
   checkExpected(rec, expected);
   if (rec.run.state === "running") throw new HttpError(409, "a run is already going");
   checkStage(rec, req);
+  checkNamed(rec, req);
   const spent = await projectSpent(ctx.stores, id);
   const left = rec.capUsd - spent;
   const est = estimateStage(rec, req, modelOf(ctx.env));
