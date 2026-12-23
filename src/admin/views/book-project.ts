@@ -150,7 +150,10 @@ function drawRun(l: Live): void {
   }
   const note = runNote(run);
   // The note of a finished run shows on the step that ran it, not on every step.
-  if (!note || (lastRunStep.get(l.id) ?? l.view.step) !== l.shown) {
+  // When the step of the run is unknown (a reload, or another tab ran it), only a note about a problem shows.
+  const ranHere = lastRunStep.get(l.id);
+  const problem = !!note && (note.kind !== "ok" || run.refused.length > 0);
+  if (!note || (ranHere ? ranHere !== l.shown : !problem)) {
     l.runBox.replaceChildren();
     return;
   }

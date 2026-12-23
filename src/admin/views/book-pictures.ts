@@ -65,7 +65,11 @@ export function refusedNotice(s: ProjectSession, stage: BookRefusedItem["stage"]
           : !!v.pages.find((p) => p.number === r.page)?.image;
     return has
       ? `${who} still has its earlier ${thing}. Use Redo with a note on ${who} to try again.`
-      : `${who} has no ${thing} yet. Change what it shows, then use the button above to try again.`;
+      : stage === "sheets"
+        ? `${who} has no sheet yet. Change its description, then use "Draw the missing character sheets" to try again.`
+        : stage === "coloring"
+          ? `${who} has no coloring page yet. Use "Make the missing coloring pages" to try again.`
+          : `${who} has no picture yet. Change what it shows on Characters and scenes, then use "Draw the missing pictures" to try again.`;
   };
   const noun = stage === "sheets" ? "character sheet" : stage === "coloring" ? "coloring page" : "picture";
   return h("section", { class: "books-warn books-refused", "aria-label": "Not drawn" }, [

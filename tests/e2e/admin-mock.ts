@@ -276,6 +276,8 @@ export interface MockProjects {
   failRun: boolean;
   /** The next picture run cannot draw these pages (they get a refused item with a reason). */
   refusePages: number[];
+  /** The next sheets run cannot draw these characters. */
+  refuseCast: string[];
   /** A write is applied at once but answers this many ms later. */
   delayMs: number;
   /** The next run start answers 409 "the spending limit ..." once. */
@@ -295,6 +297,7 @@ export function newProjects(): MockProjects {
     conflictNext: false,
     failRun: false,
     refusePages: [],
+    refuseCast: [],
     delayMs: 0,
     capItems: null,
     capRefuseNext: false,
@@ -557,13 +560,19 @@ function startWork(
   body: { stage: string; pages?: number[]; cast?: string[]; redo?: boolean },
   cap: number | null,
   refuse: number[] = [],
+  refuseCast: string[] = [],
 ): void {
   const targets = targetsOf(m, body.stage, body.pages, body.cast, !!body.redo);
-  const turnedDown = body.stage === "pictures" ? targets.filter((t) => refuse.includes(Number(t))) : [];
+  const turnedDown =
+    body.stage === "pictures" || body.stage === "coloring"
+      ? targets.filter((t) => refuse.includes(Number(t)))
+      : body.stage === "sheets"
+        ? targets.filter((t) => refuseCast.includes(t))
+        : [];
   const doing = (cap === null ? targets : targets.slice(0, cap)).filter((t) => !turnedDown.includes(t));
   const refused: BookRefusedItem[] = turnedDown.map((t) => ({
-    stage: "pictures",
-    page: Number(t),
+    stage: body.stage as BookRefusedItem["stage"],
+    ...(body.stage === "sheets" ? { castId: t } : { page: Number(t) }),
     reason: "Its description holds a word the image service refuses (blood). Reword it and draw it again.",
   }));
   const running = (index: number): BookRunView => ({
@@ -892,8 +901,9 @@ async function handleProject(route: Route, hit: RegExpExecArray, m: MockProjects
         return fail(409, "nothing to do: no item is missing or out of date for this step");
       if (w.stage === "pictures" && rec.cast.some((c) => c.main && !c.approved))
         return fail(409, "approve the sheet of every main character first");
-      startWork(rec, w, m.capItems, m.refusePages);
+      startWork(rec, w, m.capItems, m.refusePages, m.refuseCast);
       m.refusePages = [];
+      m.refuseCast = [];
       m.capItems = null;
     } else startJob(rec, b, m.failRun);
     m.failRun = false;

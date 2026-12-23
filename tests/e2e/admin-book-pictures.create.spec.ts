@@ -542,6 +542,9 @@ test("a refused redo keeps the earlier picture and says how to try again; nothin
   });
   await expect(page.getByRole("heading", { name: "Approve text" })).toBeVisible();
   await expect(runBox(page).getByText(/^The last run finished/)).toHaveCount(0);
+  // after a reload the step of the run is unknown: this note tells of refused items, so it still shows
+  await page.reload();
+  await expect(runBox(page).getByText(/^The last run finished/)).toBeVisible();
 });
 
 test("Approve text has no 'Approve all 0 remaining pages' button once every page is approved", async ({ page }) => {
@@ -560,4 +563,63 @@ test("coloring says which pages wait for their picture, in one line, and has no 
     page.getByText("Page 2 and Page 3 get their coloring pages after their pictures are accepted."),
   ).toBeVisible();
   await expect(page.getByText(/waiting for one/)).toHaveCount(0);
+});
+
+test("refused advice names the real button: a character sheet and a coloring page", async ({ page }) => {
+  test.slow();
+  const p = readyForPictures();
+  const maya = p.cast[0];
+  if (maya) maya.sheet = null;
+  const ps = withProject(p);
+  ps.refuseCast = ["maya"];
+  await open(page, ps, "#books/sukkot/setup");
+  await page.getByRole("button", { name: /^Draw the missing character sheets \(about/ }).click();
+  const sheets = page.getByRole("region", { name: "Not drawn" });
+  await expect(sheets).toBeVisible({ timeout: 30000 });
+  await expect(
+    sheets.getByText(
+      'Character maya has no sheet yet. Change its description, then use "Draw the missing character sheets" to try again.',
+    ),
+  ).toBeVisible();
+
+  const q = complete();
+  for (const pg of q.pages) pg.coloring = undefined;
+  const ps2 = withProject(q);
+  ps2.refusePages = [1];
+  await open(page, ps2, "#books/sukkot/pictures");
+  await page.getByRole("button", { name: /^Make the missing coloring pages \(about/ }).click();
+  const col = page.getByRole("region", { name: "Not drawn" });
+  await expect(col).toBeVisible({ timeout: 30000 });
+  await expect(
+    col.getByText('Page 1 has no coloring page yet. Use "Make the missing coloring pages" to try again.'),
+  ).toBeVisible();
+});
+
+test("a plain finished note stays off a step when the run's step is unknown, but a problem note shows", async ({
+  page,
+}) => {
+  const done = withProject(readyForPictures());
+  const a = done.items[0];
+  if (a)
+    a.run = { state: "done", status: null, startedAt: "s", finishedAt: "f", spentUsd: 1.22, error: null, refused: [] };
+  await open(page, done, "#books/sukkot/approve");
+  await expect(page.getByRole("heading", { name: "Approve text" })).toBeVisible();
+  await expect(runBox(page).getByText(/^The last run finished/)).toHaveCount(0);
+
+  const failed = withProject(readyForPictures());
+  const b = failed.items[0];
+  if (b)
+    b.run = {
+      state: "failed",
+      status: null,
+      startedAt: "s",
+      finishedAt: "f",
+      spentUsd: 0,
+      error: "the model did not answer",
+      refused: [],
+    };
+  const second = await page.context().newPage();
+  await open(second, failed, "#books/sukkot/approve");
+  await expect(second.getByRole("heading", { name: "Approve text" })).toBeVisible();
+  await expect(runBox(second).getByText(/^The last run did not finish/)).toBeVisible();
 });
