@@ -4,7 +4,10 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // @ts-expect-error plain .mjs script, no type declarations
-const { HANUKKAH_PROFILE } = (await import("../../scripts/family/profile.mjs")) as Record<string, Record<string, unknown>>;
+const { HANUKKAH_PROFILE } = (await import("../../scripts/family/profile.mjs")) as Record<
+  string,
+  Record<string, unknown>
+>;
 
 // The Foundry SDK is mocked; no test reaches the network or makes a paid call.
 vi.mock("@anthropic-ai/foundry-sdk", () => ({
