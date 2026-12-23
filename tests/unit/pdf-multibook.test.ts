@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import sharp from "sharp";
@@ -86,6 +86,26 @@ describe("book-pdf --book", () => {
     const r2 = await buildBookPdf({ repoRoot: root, orderId: "o1", log: () => {}, printDir: join(root, "print") });
     expect(r2.warnings).toEqual([]);
     expect(rendered.outFiles.at(-1)).toBe(join(root, "orders-work", "o1", "book.pdf"));
+  });
+
+  it("a root with no Hanukkah builds an order PDF from the base's pictures and the order's own", async () => {
+    expect(existsSync(join(root, "public", "book"))).toBe(false);
+    const book = JSON.parse(readFileSync(join(root, "public", "books", "sample", "book.json"), "utf8"));
+    book.pages[1].image.file = "orders/o2/images/p01.jpg"; // a personalized page: the order's own reader copy
+    book.personalization = {
+      orderId: "o2",
+      baseBook: "sample",
+      foundationVersion: "1.0.0",
+      createdAt: "t",
+      people: [],
+      pages: [{ number: 1, members: [] }],
+    };
+    mkdirSync(join(root, "public", "orders", "o2"), { recursive: true });
+    writeFileSync(join(root, "public", "orders", "o2", "book.json"), JSON.stringify(book));
+    await realPictures(join(root, "public", "orders", "o2"));
+    const r = await buildBookPdf({ repoRoot: root, orderId: "o2", log: () => {}, printDir: join(root, "print") });
+    expect(r.pages).toBeGreaterThan(0);
+    expect(rendered.outFiles.at(-1)).toBe(join(root, "orders-work", "o2", "book.pdf"));
   });
 
   it("--book with --order is an error (API and command line)", async () => {

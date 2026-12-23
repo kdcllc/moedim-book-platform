@@ -1,4 +1,4 @@
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -116,6 +116,44 @@ describe("family-book base book", () => {
     const r = await runFamilyBook({ folder, orderId: "lev-1" }, deps());
     expect(r.exitCode).toBe(1);
     expect(logs.join("\n")).toContain("PROBLEM: unknown base book ../x");
+    expect(calls).toBe(0);
+  });
+
+  it("a base book that is not on disk says to run book:pull, with no call, for sample and for hanukkah", async () => {
+    // a repo root that holds no book at all
+    rmSync(join(root, "public"), { recursive: true, force: true });
+    for (const baseBook of ["sample", "hanukkah"]) {
+      logs = [];
+      makeFolder({ baseBook });
+      const r = await runFamilyBook({ folder, orderId: "lev-1" }, deps());
+      expect(r.exitCode).toBe(1);
+      expect(logs.join("\n")).toContain(
+        `PROBLEM: unknown base book ${baseBook}: it is not on disk; run npm run book:pull -- ${baseBook}`,
+      );
+    }
+    expect(calls).toBe(0);
+  });
+
+  it("works from a repo root that holds only the stored base book (no Hanukkah): a dry run plans a 6-page book", async () => {
+    rmSync(join(root, "public"), { recursive: true, force: true });
+    const book = JSON.parse(readFileSync(join(REAL, "tests", "fixtures", "books", "sample", "book.json"), "utf8"));
+    book.pages = Array.from({ length: 6 }, (_, n) => ({
+      number: n,
+      title: `Page ${n}`,
+      text: [],
+      image: { file: `images/p0${n}.jpg`, alt: "a", prompt: `A scribe, scene ${n}.`, cast: ["scribe", "family"] },
+      ...(n ? { coloring: { file: `coloring/p0${n}.png` } } : {}),
+    }));
+    mkdirSync(join(root, "public", "books", "scribe"), { recursive: true });
+    writeFileSync(join(root, "public", "books", "scribe", "book.json"), JSON.stringify(book));
+    makeFolder({ baseBook: "scribe" });
+    const r = await runFamilyBook({ folder, orderId: "lev-1", dryRun: true }, deps());
+    expect(r.exitCode).toBe(0);
+    const out = logs.join("\n");
+    expect(out).toContain("Base book: scribe");
+    expect(out).toContain("6 personalized page(s)");
+    // no page of this book expects a lampstand: no lampstand check is planned
+    expect(out).toContain("G  0 lampstand check(s)");
     expect(calls).toBe(0);
   });
 

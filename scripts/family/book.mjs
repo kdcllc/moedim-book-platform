@@ -44,7 +44,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { bookPaths, checkBookId, DEFAULT_BOOK_ID, listBooks } from "../book-paths.mjs";
+import { bookPaths, checkBookId, DEFAULT_BOOK_ID } from "../book-paths.mjs";
 import { headerComment } from "../book-utils.mjs";
 import { drawColoring, drawPages, planMembers, writeScenes } from "./book-pages.mjs";
 import { checkPhotos, describePeople, makeSheets } from "./book-people.mjs";
@@ -399,25 +399,27 @@ export async function runFamilyBook(options = {}, deps = {}) {
   const orderId = options.orderId ?? defaultOrderId(family, new Date(now()));
   const paths = orderPaths(repoRoot, orderId);
   const baseBook = family.baseBook ?? DEFAULT_BOOK_ID;
-  let baseKnown = false;
+  // The base book is whatever the folder at bookPaths holds (the hosted run writes it there from storage); nothing
+  // assumes that Hanukkah is in the repo.
+  let baseFile = null;
   try {
-    checkBookId(baseBook);
-    baseKnown = listBooks(repoRoot).includes(baseBook);
+    baseFile = bookPaths(repoRoot, checkBookId(baseBook)).bookFile;
   } catch {
-    baseKnown = false;
+    baseFile = null;
   }
-  if (!baseKnown) {
+  if (!baseFile) {
     log(`PROBLEM: unknown base book ${baseBook}`);
     return { exitCode: 1, orderId, summary: "" };
   }
-  const baseFile = bookPaths(repoRoot, baseBook).bookFile;
+  if (!exists(baseFile)) {
+    log(`PROBLEM: unknown base book ${baseBook}: it is not on disk; run npm run book:pull -- ${baseBook}`);
+    return { exitCode: 1, orderId, summary: "" };
+  }
   let foundation;
   try {
     foundation = readJson(baseFile);
   } catch (e) {
-    log(
-      `PROBLEM: cannot read the foundation book ${baseBook === DEFAULT_BOOK_ID ? "public/book/book.json" : baseFile} (${e.message})`,
-    );
+    log(`PROBLEM: cannot read the base book ${baseBook} (${baseFile}): ${e.message}`);
     return { exitCode: 1, orderId, summary: "" };
   }
   const quality = options.quality ?? "high";

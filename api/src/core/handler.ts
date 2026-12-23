@@ -150,10 +150,7 @@ export function createCoreHandler(deps: CoreDeps): (req: CoreRequest) => Promise
 
   /** `viewerId` is who reads it; another person's share link is never shown (none: no link shown). */
   const view = async (o: OrderRecord, viewerId?: string) =>
-    buildView(
-      { stores, pagesTotal: await pagesTotalFor(o), cap: (await settingsNow()).orderCapUsd, viewerId },
-      o,
-    );
+    buildView({ stores, pagesTotal: await pagesTotalFor(o), cap: (await settingsNow()).orderCapUsd, viewerId }, o);
 
   /** Creates the caller's account when missing (merging the orders made before accounts existed) and refreshes lastSeen/email. Never throws. */
   async function trackAccount(who: Principal): Promise<void> {

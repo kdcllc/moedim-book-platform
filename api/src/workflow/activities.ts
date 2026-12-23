@@ -1,7 +1,8 @@
 // The two Durable activities: runStage (one wizard run through runFamilyBook on a rebuilt workspace) and finishRun.
 import { promises as fsp } from "node:fs";
 import path from "node:path";
-import { loadConfig, runFamilyBook } from "../pipeline.js";
+import { loadBaseBook } from "../core/book-serve.js";
+import { DEFAULT_BOOK_ID, loadConfig, runFamilyBook } from "../pipeline.js";
 import {
   ConflictError,
   type OrderRecord,
@@ -11,7 +12,7 @@ import {
   type Stores,
 } from "../ports.js";
 import { ledgerSpent, syncCosts } from "./costs.js";
-import { hydrate, persist, WORKSPACE_ROOT, workspaceDir } from "./workspace.js";
+import { BaseBookError, hydrate, persist, WORKSPACE_ROOT, workspaceDir } from "./workspace.js";
 
 export interface StageInput {
   orderId: string;
@@ -44,8 +45,9 @@ export interface ActivityDeps {
   run?: typeof runFamilyBook;
   /** Passed to the pipeline: keys, FAMILY_ORDER_CAP, REQUESTS_PER_MINUTE (default process.env; Key Vault references resolve to env vars). */
   env?: Record<string, string | undefined>;
-  repoRoot?: string;
   workspaceRoot?: string;
+  /** Where downloaded base-book pool files are kept between runs (default: a folder in the system temp folder). */
+  poolCacheDir?: string;
   /** How often changed files are saved while the pipeline runs (default 20 s). */
   persistEveryMs?: number;
   /** At most one run.current write per this many ms (default 2 s). */
@@ -179,7 +181,35 @@ export async function runStage(input: StageInput, deps: ActivityDeps): Promise<S
   };
 
   try {
-    const manifest = await hydrate(stores, order, dir, { repoRoot: deps.repoRoot });
+    let manifest: Awaited<ReturnType<typeof hydrate>>;
+    try {
+      // An order made before pinning: save the version the first run resolves (rule 9), before any spend, so a
+      // publish between two attempts cannot change its base.
+      if (order.baseBookVersion === undefined) {
+        const found = await loadBaseBook(stores, order, DEFAULT_BOOK_ID);
+        if (found) {
+          keep(`Order has no pinned base book version; using ${found.id} ${found.version} (design rule 9).`);
+          await updateOrder(stores, orderId, (o) => {
+            if (o.baseBookVersion !== undefined) return false;
+            o.baseBookVersion = found.version;
+            return true;
+          });
+          order = (await stores.orders.get(orderId)) ?? order;
+        }
+      }
+      manifest = await hydrate(stores, order, dir, { cacheDir: deps.poolCacheDir, log: keep });
+    } catch (e) {
+      // The pinned base book or one of its pictures is not stored: the same answer would come again, so no retry and no spend.
+      if (!(e instanceof BaseBookError)) throw e;
+      const out: StageResult = { ok: false, status: "failed", error: e.message };
+      const spent = await totalSpent(stores, orderId);
+      await updateOrder(stores, orderId, (o) => {
+        if (!sameInstance(o.run, input.instanceId)) return false;
+        finalRun(o.run, false, out.status, out.error, spent, now().toISOString());
+        return true;
+      });
+      return out;
+    }
 
     // Save what the pipeline has written so far and copy new cost entries. Serialized: one at a time.
     let chain: Promise<unknown> = Promise.resolve();
