@@ -30,7 +30,7 @@ test("lists the books in order with links and no auth call", async ({ page }) =>
     source: "database",
     books: [
       entry("hanukkah", "The Story of Hanukkah", { subtitle: "A light in the dark", ages: "5-9" }),
-      entry("test-book", "Test Book & Co", { coverImage: "/books/test-book/cover.webp" }),
+      entry("test-book", "Test Book & Co", { coverImage: "/books/test-book/images/p00-1a2b3c4d.jpg" }),
     ],
   };
   const seen = await mock(page, 200, JSON.stringify(list));
@@ -49,6 +49,8 @@ test("lists the books in order with links and no auth call", async ({ page }) =>
   await expect(cards.nth(0)).toHaveAttribute("href", "/");
   await expect(cards.nth(1)).toHaveAttribute("href", "/?book=test-book");
   await expect(cards.nth(1).locator("img")).toHaveAttribute("alt", /Test Book & Co/);
+  // the cover is addressed from the book id and the picture name, even when the record still holds a static path
+  await expect(cards.nth(1).locator("img")).toHaveAttribute("src", "/api/books/test-book/images/p00-1a2b3c4d.jpg");
   expect(seen.some((p) => p.startsWith("/api/auth/") || p.startsWith("/.auth/"))).toBe(false);
   expect(new URL(page.url()).pathname).toBe("/library.html");
 });
@@ -89,10 +91,39 @@ for (const [name, status, body] of [
   test(`${name} shows the could-not-load message with a link home`, async ({ page }) => {
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
+    // A server error is waited out for two minutes first (the API may be waking up): a fake clock skips the wait.
+    if (status >= 500) await page.clock.install();
     await mock(page, status, body);
     await page.goto("/library.html");
+    if (status >= 500) {
+      await expect(page.getByRole("status")).toHaveText("Waking up the library. This can take a minute.");
+      for (let i = 0; i < 30; i++) {
+        await page.clock.runFor(5000);
+        await page.waitForTimeout(20);
+      }
+    }
     await expect(page.getByText("The library could not be loaded. Try again later.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
     await expect(page.getByRole("link", { name: /story/i })).toHaveAttribute("href", "/");
     expect(errors).toEqual([]);
   });
 }
+
+test("a first server error is retried by itself and the list appears with no click", async ({ page }) => {
+  await page.clock.install();
+  let calls = 0;
+  await page.route("**/api/catalog", (route) => {
+    calls++;
+    if (calls === 1) return route.fulfill({ status: 500, body: "Backend call failure" });
+    return route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ source: "database", books: [entry("good-book", "Good Book")] }),
+    });
+  });
+  await page.goto("/library.html");
+  await expect(page.getByRole("status")).toHaveText("Waking up the library. This can take a minute.");
+  await page.clock.runFor(5000);
+  await expect(page.locator("a.lib-card")).toHaveCount(1);
+  expect(calls).toBe(2);
+});

@@ -78,6 +78,8 @@ export interface PersonalizationPerson {
 /** Present only in a family order book: who the book was made for and who appears on which page. */
 export interface Personalization {
   orderId: string;
+  /** The stored book whose pictures this book takes for pages without their own (Hanukkah when missing). */
+  baseBook?: string;
   foundationVersion: string;
   createdAt: string;
   titleLine?: string;

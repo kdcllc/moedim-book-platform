@@ -92,7 +92,7 @@ test("the sheet shows the title, picture and three buttons", async ({ page }) =>
   await expect(sheet(page)).toContainText(PAGE.title);
   const img = sheet(page).locator("img");
   await expect(img).toHaveAttribute("alt", `Coloring page: ${PAGE.title}`);
-  await expect(img).toHaveAttribute("src", "/" + FILE.replace(/^\//, ""));
+  await expect(img).toHaveAttribute("src", `/api/books/hanukkah/${FILE.replace(/^\//, "")}`);
   await expect(sheet(page).getByRole("button", { name: "Download" })).toBeVisible();
   await expect(sheet(page).getByRole("button", { name: "Print" })).toBeVisible();
   await expect(sheet(page).getByRole("button", { name: "Close" })).toBeVisible();

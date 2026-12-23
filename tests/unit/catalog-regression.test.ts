@@ -36,19 +36,23 @@ describe("Hanukkah keeps its original layout", () => {
     expect(bookPaths(root)).toEqual(bookPaths(root, "hanukkah"));
   });
 
-  it("bookUrls('hanukkah') is /book/book.json served from /", () => {
-    expect(bookUrls("hanukkah")).toEqual({ id: "hanukkah", base: "/", bookJson: "/book/book.json" });
+  it("bookUrls('hanukkah') is served from /api/books/hanukkah/ like every book", () => {
+    expect(bookUrls("hanukkah")).toEqual({
+      id: "hanukkah",
+      base: "/api/books/hanukkah/",
+      bookJson: "/api/books/hanukkah/book.json",
+    });
   });
 
-  it("another book is served under /books/<id>/ (contrast)", () => {
-    expect(bookUrls("sample").bookJson).toBe("/books/sample/book.json");
+  it("another book is served under /api/books/<id>/ (same shape)", () => {
+    expect(bookUrls("sample").bookJson).toBe("/api/books/sample/book.json");
   });
 
-  it("contentCacheName('hanukkah', v) is maccabees-content-<v> and public/sw.js builds the same name", () => {
-    const v = "9.8.7";
-    expect(contentCacheName("hanukkah", v)).toBe(`maccabees-content-${v}`);
-    expect(contentCacheName("sample", v)).toBe(`book-sample-content-${v}`);
+  it("contentCacheName(id) is book-<id>-content, with no app version, and public/sw.js builds the same name", () => {
+    expect(contentCacheName("hanukkah")).toBe("book-hanukkah-content");
+    expect(contentCacheName("sample")).toBe("book-sample-content");
     const sw = readFileSync(join(root, "public", "sw.js"), "utf8");
+    expect(sw).toMatch(/const bookCache = id => `book-\$\{id\}-content`/);
     expect(sw).toMatch(/const CONTENT_CACHE = `maccabees-content-\$\{VERSION\}`/);
   });
 });
@@ -92,7 +96,9 @@ describe("built-in catalog entry", () => {
     const server = readFileSync(join(root, "scripts", "create-api", "server.mjs"), "utf8");
     const hosted = readFileSync(join(root, "api", "src", "pipeline.ts"), "utf8");
     expect(server).toMatch(/import \{[^}]*builtInCatalogEntry[^}]*\} from "\.\.\/book-paths\.mjs"/);
-    expect(hosted).toMatch(/export \{[^}]*builtInCatalogEntry[^}]*\} from "\.\.\/\.\.\/scripts\/book-paths\.mjs"/);
+    // the hosted pipeline no longer exports the built-in entry (Hanukkah is stored); it still shares book-paths.mjs
+    expect(hosted).not.toMatch(/builtInCatalogEntry/);
+    expect(hosted).toMatch(/export \{[^}]*bookPaths[^}]*\} from "\.\.\/\.\.\/scripts\/book-paths\.mjs"/);
     const book = JSON.parse(readFileSync(join(root, "public", "book", "book.json"), "utf8"));
     const expected = {
       id: "hanukkah",

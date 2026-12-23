@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BOOK_URL, bookUrlFor, orderIdFrom, pageKey, shareTokenFrom } from "../../src/data";
+import { bookUrlFor, orderIdFrom, pageKey, shareTokenFrom } from "../../src/data";
 
 describe("orderIdFrom", () => {
   it("reads a valid order id", () => {
@@ -19,8 +19,7 @@ describe("orderIdFrom", () => {
 
 describe("bookUrlFor", () => {
   it("points at the foundation or the order book", () => {
-    expect(bookUrlFor(null)).toBe("/book/book.json");
-    expect(BOOK_URL).toBe("/book/book.json");
+    expect(bookUrlFor(null)).toBe("/api/books/hanukkah/book.json");
     expect(bookUrlFor("levi-2026")).toBe("/orders/levi-2026/book.json");
   });
 });
@@ -68,6 +67,6 @@ describe("source order", () => {
     // the reader only reads ?book= when neither "order" nor "share" is present; both parsers stay as they were
     expect(orderIdFrom("?order=levi-2026&book=sample")).toBe("levi-2026");
     expect(shareTokenFrom(`?share=${"a".repeat(40)}&book=sample`)).toBe("a".repeat(40));
-    expect(BOOK_URL).toBe("/book/book.json");
+    expect(bookUrlFor(null)).toBe("/api/books/hanukkah/book.json");
   });
 });

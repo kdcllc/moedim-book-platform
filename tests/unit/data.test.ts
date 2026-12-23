@@ -29,8 +29,8 @@ describe("book.json", () => {
 
 describe("assetUrl", () => {
   it("makes a root-relative URL with one leading slash", () => {
-    expect(assetUrl("images/p01.jpg")).toBe("/images/p01.jpg");
-    expect(assetUrl("/images/p01.jpg")).toBe("/images/p01.jpg");
+    expect(assetUrl("images/p01.jpg")).toBe("/api/books/hanukkah/images/p01.jpg");
+    expect(assetUrl("/images/p01.jpg")).toBe("/api/books/hanukkah/images/p01.jpg");
   });
 });
 
@@ -66,8 +66,8 @@ describe("catalog books", () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it("resolves book-relative files against the book's base", () => {
-    expect(bookAssetUrl("images/p01.jpg", "/books/sample/")).toBe("/books/sample/images/p01.jpg");
-    expect(bookAssetUrl("/coloring/p01.png", "/books/sample/")).toBe("/books/sample/coloring/p01.png");
+    expect(bookAssetUrl("images/p01.jpg", "/api/books/sample/")).toBe("/api/books/sample/images/p01.jpg");
+    expect(bookAssetUrl("/coloring/p01.png", "/api/books/sample/")).toBe("/api/books/sample/coloring/p01.png");
   });
 
   it("loadBook fetches the book's file and routes its pictures; the default book is unchanged", async () => {
@@ -78,12 +78,12 @@ describe("catalog books", () => {
       return new Response(JSON.stringify(sample), { status: 200 });
     });
     const loaded = await loadBook(null, null, "sample");
-    expect(fetched).toEqual(["/books/sample/book.json"]);
-    expect(loaded.files).toContain("/books/sample/images/p01.jpg");
-    expect(assetUrl("images/p01.jpg")).toBe("/books/sample/images/p01.jpg");
+    expect(fetched).toEqual(["/api/books/sample/book.json"]);
+    expect(loaded.files).toContain("/api/books/sample/images/p01.jpg");
+    expect(assetUrl("images/p01.jpg")).toBe("/api/books/sample/images/p01.jpg");
     await loadBook(null, null, "hanukkah");
-    expect(fetched[1]).toBe("/book/book.json");
-    expect(assetUrl("images/p01.jpg")).toBe("/images/p01.jpg");
+    expect(fetched[1]).toBe("/api/books/hanukkah/book.json");
+    expect(assetUrl("images/p01.jpg")).toBe("/api/books/hanukkah/images/p01.jpg");
   });
 
   it("an order or share wins over a book id", async () => {
@@ -94,7 +94,32 @@ describe("catalog books", () => {
     });
     await loadBook("levi-2026", null, "sample");
     expect(fetched[0]).toBe("/orders/levi-2026/book.json");
-    expect(assetUrl("images/p01.jpg")).toBe("/images/p01.jpg");
+    // pictures the order book does not own come from the pool of its base book (Hanukkah when it names none)
+    expect(assetUrl("images/p01.jpg")).toBe("/api/books/hanukkah/images/p01.jpg");
+  });
+
+  it("an order or share book takes its base pictures from personalization.baseBook", async () => {
+    const T = "aB3_-".repeat(7) + "xyz";
+    const body = { pages: [{ number: 0, image: { file: "images/p00.jpg" } }], personalization: { baseBook: "sample" } };
+    vi.stubGlobal("fetch", async () => new Response(JSON.stringify(body), { status: 200 }));
+    const order = await loadBook("levi-2026");
+    expect(order.files).toContain("/api/books/sample/images/p00.jpg");
+    const shared = await loadBook(null, T);
+    expect(shared.files).toContain("/api/books/sample/images/p00.jpg");
+    body.personalization.baseBook = "../x";
+    expect((await loadBook("levi-2026")).files).toContain("/api/books/hanukkah/images/p00.jpg");
+  });
+
+  it("a stored book whose API keeps failing for two minutes ends with that status", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.stubGlobal("fetch", async () => new Response("", { status: 502 }));
+      const seen = loadBook(null, null, "sample").catch((e) => e);
+      await vi.advanceTimersByTimeAsync(120_000);
+      expect(await seen).toMatchObject({ name: "BookLoadError", status: 502 });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("a missing or non-JSON catalog book fails with status 404", async () => {

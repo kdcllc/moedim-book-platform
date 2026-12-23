@@ -1,9 +1,7 @@
-import { bookUrls } from "./books";
+import { bookUrls, fetchRetrying, isBookId, LoadGaveUp, type WaitState } from "./books";
 import { DEFAULT_BOOK_ID } from "./create/api-types";
 import { parseReadSettings, type ReadAloudSettings } from "./readAloud";
 import type { Book, GlossaryEntry, Page } from "./types";
-
-export const BOOK_URL = "/book/book.json";
 
 const ORDER_ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
 
@@ -30,11 +28,16 @@ export function shareBookUrl(token: string): string {
   return `/api/share/${token}/book/book.json`;
 }
 
-/** A shared book's asset: `orders/<id>/<rest>` goes to `/api/share/<token>/book/<rest>`. */
-export function shareAssetUrl(file: string, token: string): string {
+/** A picture the family book takes from its base book (`images/<name>`, `coloring/<name>`): the base book's pool, through the API. */
+function basePictureUrl(path: string, baseBook: string): string | null {
+  return /^(images|coloring)\//.test(path) ? bookAssetUrl(path, bookUrls(baseBook).base) : null;
+}
+
+/** A shared book's asset: `orders/<id>/<rest>` goes to `/api/share/<token>/book/<rest>`; base pictures to `/api/books/<baseBook>/`. */
+export function shareAssetUrl(file: string, token: string, baseBook: string = DEFAULT_BOOK_ID): string {
   const path = file.replace(/^\//, "");
   const m = /^orders\/[^/]+\/(.+)$/.exec(path);
-  return m ? `/api/share/${token}/book/${m[1]}` : "/" + path;
+  return m ? `/api/share/${token}/book/${m[1]}` : (basePictureUrl(path, baseBook) ?? "/" + path);
 }
 
 /** True on the dev-site production build only: order books are read through the API's book route. */
@@ -45,26 +48,33 @@ export function orderBookUrl(orderId: string, viaApi: boolean): string {
   return viaApi ? `/api/orders/${orderId}/book/book.json` : `/orders/${orderId}/book.json`;
 }
 
-/** A book file's URL; `orders/<id>/<rest>` goes through the API route when `viaApi`. */
-export function orderAssetUrl(file: string, orderId: string | null, viaApi: boolean): string {
+/** A book file's URL; `orders/<id>/<rest>` goes through the API route when `viaApi`; base pictures come from `/api/books/<baseBook>/`. */
+export function orderAssetUrl(
+  file: string,
+  orderId: string | null,
+  viaApi: boolean,
+  baseBook: string = DEFAULT_BOOK_ID,
+): string {
   const path = file.replace(/^\//, "");
   if (viaApi && orderId) {
     const prefix = `orders/${orderId}/`;
     if (path.startsWith(prefix)) return `/api/orders/${orderId}/book/${path.slice(prefix.length)}`;
   }
-  return "/" + path;
+  return basePictureUrl(path, baseBook) ?? "/" + path;
 }
 
 /** The order opened by `loadBook`, so `assetUrl` can route its files. */
 let openOrder: string | null = null;
 /** The share token opened by `loadBook`, if any. */
 let openShare: string | null = null;
-/** URL prefix of the catalog book opened by `loadBook` ("/" for the foundation book and order books). */
-let openBase = "/";
+/** URL prefix of the stored book opened by `loadBook` (`/api/books/<id>/`). */
+let openBase = bookUrls(DEFAULT_BOOK_ID).base;
+/** The book whose pictures an open order or share book takes (its `personalization.baseBook`, else Hanukkah). */
+let openBaseBook: string = DEFAULT_BOOK_ID;
 
-/** Where the book file lives: the foundation book, or the family order's book. */
+/** Where the book file lives: the foundation book (from the API like every book), or the family order's book. */
 export function bookUrlFor(orderId: string | null): string {
-  return orderId ? orderBookUrl(orderId, ORDERS_VIA_API) : BOOK_URL;
+  return orderId ? orderBookUrl(orderId, ORDERS_VIA_API) : bookUrls(DEFAULT_BOOK_ID).bookJson;
 }
 
 /** A failed book request; `status` tells 401 (sign in) and 404 (missing) apart. */
@@ -85,63 +95,80 @@ export interface LoadedBook {
   files: string[];
 }
 
-/** A catalog book's file: book-relative names are resolved against the book's base ("/books/<id>/"). */
+/** A stored book's file: book-relative names are resolved against the book's base ("/api/books/<id>/"). */
 export function bookAssetUrl(file: string, base: string): string {
   return base + file.replace(/^\//, "");
 }
 
 export const assetUrl = (file: string): string =>
   openShare
-    ? shareAssetUrl(file, openShare)
-    : openBase !== "/"
-      ? bookAssetUrl(file, openBase)
-      : orderAssetUrl(file, openOrder, ORDERS_VIA_API);
+    ? shareAssetUrl(file, openShare, openBaseBook)
+    : openOrder
+      ? orderAssetUrl(file, openOrder, ORDERS_VIA_API, openBaseBook)
+      : bookAssetUrl(file, openBase);
 
-/** Loads the foundation book, a family order's book, a catalog book (`bookId`, used only without order and share), or (when `shareToken` is given, which wins) a shared book. */
+/** The address of every picture and coloring page of `book`, for the book that is open. */
+export function pictureUrls(book: Book): string[] {
+  const urls = new Set<string>();
+  for (const p of book.pages) {
+    urls.add(assetUrl(p.image.file));
+    if (p.coloring) urls.add(assetUrl(p.coloring.file));
+  }
+  return [...urls];
+}
+
+/** Loads a stored book (`bookId`, used only without order and share; Hanukkah by default), a family order's book, or (when `shareToken` is given, which wins) a shared book. A slow or failing API is waited for (`onState`). */
 export async function loadBook(
   orderId: string | null = null,
   shareToken: string | null = null,
   bookId: string = DEFAULT_BOOK_ID,
+  onState?: (s: WaitState) => void,
 ): Promise<LoadedBook> {
   openShare = shareToken;
   openOrder = shareToken ? null : orderId;
   if (shareToken) orderId = null;
-  const catalog = !shareToken && !orderId && bookId !== DEFAULT_BOOK_ID ? bookUrls(bookId) : null;
-  openBase = catalog ? catalog.base : "/";
-  const url = shareToken ? shareBookUrl(shareToken) : catalog ? catalog.bookJson : bookUrlFor(orderId);
-  const res = await fetch(url, { cache: "no-cache" });
+  const stored = !shareToken && !orderId ? bookUrls(bookId) : null;
+  openBase = stored ? stored.base : bookUrls(DEFAULT_BOOK_ID).base;
+  openBaseBook = stored ? bookId : DEFAULT_BOOK_ID;
+  const url = shareToken ? shareBookUrl(shareToken) : stored ? stored.bookJson : bookUrlFor(orderId);
   // The token is never put into an error message.
-  if (!res.ok)
-    throw new BookLoadError(
+  const failure = (status: number): BookLoadError =>
+    new BookLoadError(
       shareToken
-        ? `shared book: ${res.status}`
+        ? `shared book: ${status}`
         : orderId
-          ? `family book ${orderId}: ${url}: ${res.status}`
-          : `${url}: ${res.status}`,
-      res.status,
+          ? `family book ${orderId}: ${url}: ${status}`
+          : `${url}: ${status}`,
+      status,
     );
+  let res: Response;
+  try {
+    // A stored book is read with the default cache mode: the service worker opens a saved copy at once. Family books are private and always fresh.
+    res = await fetchRetrying(url, stored ? undefined : { cache: "no-cache" }, onState);
+  } catch (err) {
+    throw err instanceof LoadGaveUp ? failure(err.status) : err;
+  }
+  if (!res.ok) throw failure(res.status);
   let book: Book;
   try {
     book = (await res.json()) as Book;
   } catch (err) {
     if (shareToken) throw new Error("shared book: book.json is not valid JSON");
-    if (catalog) throw new BookLoadError(`${url} is not valid JSON`, 404);
-    if (!orderId) throw err;
-    throw new Error(`family book ${orderId}: ${url} is not valid JSON`);
+    if (stored) throw new BookLoadError(`${url} is not valid JSON`, 404);
+    throw new Error(`family book ${orderId}: ${url} is not valid JSON`, { cause: err });
   }
-  if (catalog && !(book && typeof book === "object" && Array.isArray(book.pages)))
+  if (stored && !(book && typeof book === "object" && Array.isArray(book.pages)))
     throw new BookLoadError(`${url} is not a book`, 404);
   const pages = [...book.pages].sort((a, b) => a.number - b.number);
+  if (!stored) {
+    const base = book.personalization?.baseBook;
+    openBaseBook = isBookId(base) ? base : DEFAULT_BOOK_ID;
+  }
 
   const glossary = new Map<string, GlossaryEntry>();
   for (const g of book.glossary ?? []) glossary.set(g.term.toLowerCase(), g);
 
-  const files = new Set<string>([url]);
-  for (const p of pages) {
-    files.add(assetUrl(p.image.file));
-    if (p.coloring) files.add(assetUrl(p.coloring.file));
-  }
-  return { book, pages, glossary, files: [...files] };
+  return { book, pages, glossary, files: [url, ...pictureUrls(book)] };
 }
 
 // ---------- small, safe storage (localStorage can be missing or blocked) ----------

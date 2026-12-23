@@ -1,6 +1,6 @@
 import "./styles.css";
 import { readerSignInHelp } from "./account-help";
-import { contentCacheName, readBookParam } from "./books";
+import { bookUrls, contentCacheName, readBookParam, WAKING_LINE, type WaitState } from "./books";
 import { downloadColoring, printColoring } from "./coloring";
 import { signInPageHref } from "./create/account";
 import { DEFAULT_BOOK_ID } from "./create/api-types";
@@ -15,6 +15,7 @@ import {
   needsResave,
   ORDERS_VIA_API,
   orderIdFrom,
+  pictureUrls,
   readHash,
   shareTokenFrom,
   store,
@@ -25,7 +26,7 @@ import { buildPage, DEDICATION_NUMBER, dedicationView, speechText } from "./page
 import { groupVoices, type ReadAloudSettings, type ReadSpeed, resolveVoice, speechLang, speechRate } from "./readAloud";
 import type { Page } from "./types";
 
-// Must match the content cache names in public/sw.js (pinned by tests/unit/sw-cache.test.ts). Raising "version" in package.json resets them.
+// Must match the content cache names in public/sw.js (pinned by tests/unit/sw-cache.test.ts). A book's cache is kept across app versions.
 const APP_VERSION = __APP_VERSION__;
 
 const ui = {
@@ -56,7 +57,7 @@ const orderId = shareToken ? null : orderIdFrom(location.search);
 const hasSource =
   new URLSearchParams(location.search).has("share") || new URLSearchParams(location.search).has("order");
 const bookId: string | null = hasSource ? DEFAULT_BOOK_ID : readBookParam(location.search);
-const contentCache = (): string => contentCacheName(bookId ?? DEFAULT_BOOK_ID, APP_VERSION);
+const contentCache = (): string => contentCacheName(bookId ?? DEFAULT_BOOK_ID);
 // A shared book keeps its own reading position (the token itself is never used as a storage key).
 const bookKey: string | null = shareToken
   ? `share-${shareToken.slice(0, 12)}`
@@ -82,10 +83,23 @@ let track: HTMLElement | null = null;
 let busy = false;
 
 // ---------------------------------------------------------------- start
+/** The loading line of the stage: a live region, so a slow start is announced ("Waking up the library..."). */
+function showWait(state: WaitState): void {
+  let line = ui.stage.querySelector<HTMLElement>(".loading");
+  if (!line) {
+    ui.stage.textContent = "";
+    line = el("p", "loading");
+    ui.stage.append(line);
+  }
+  line.setAttribute("role", "status"); // also after "Try again": the failure message was an alert
+  const text = state === "waking" ? WAKING_LINE : "Opening the book…";
+  if (line.textContent !== text) line.textContent = text;
+}
+
 async function start(): Promise<void> {
   if (badShare) throw new BookLoadError("shared book: invalid link", 404);
   if (bookId === null) throw new BookLoadError("book: invalid id", 404);
-  data = await loadBook(orderId, shareToken, bookId);
+  data = await loadBook(orderId, shareToken, bookId, showWait);
   const titleLine = data.book.personalization?.titleLine;
   document.title = titleLine ? `${data.book.title} — ${titleLine}` : data.book.title;
   // Family and shared books are never put into a cache from the page (the service worker ignores /api/ and order files).
@@ -109,11 +123,12 @@ async function start(): Promise<void> {
   index = i < 0 ? 0 : i;
   buildToc();
   render();
-  // A new version was published since this device saved the book offline: save it again.
+  // A new version of this book was published since this device saved it offline: save it again.
   // Order books are never put into a cache from the page.
   if (
     !isFamilyBook &&
-    needsResave(store.getSavedVersion(bookId ?? DEFAULT_BOOK_ID), APP_VERSION) &&
+    data.book.version &&
+    needsResave(store.getSavedVersion(bookId ?? DEFAULT_BOOK_ID), data.book.version) &&
     navigator.onLine !== false
   )
     void saveOffline(true);
@@ -144,6 +159,7 @@ function render(): void {
       wrap.append(makeLink("make-link"));
       page.querySelector(".page-body")?.append(wrap);
     }
+    watchPicture(page);
     track.append(page);
   }
   ui.stage.append(track);
@@ -182,6 +198,42 @@ function render(): void {
       main.focus();
     }
   }
+}
+
+/** A picture that fails is asked for again twice (2 s, then 4 s later), then a Reload button is offered. */
+function watchPicture(page: HTMLElement): void {
+  const img = page.querySelector<HTMLImageElement>("img.page-image");
+  const figure = img?.closest(".page-figure");
+  const src = img?.getAttribute("src");
+  if (!img || !figure || !src) return;
+  let tries = 0;
+  let button: HTMLButtonElement | null = null;
+  const again = (): void => {
+    img.removeAttribute("src");
+    img.src = src;
+  };
+  img.addEventListener("load", () => {
+    figure.classList.remove("missing");
+    button?.remove();
+    button = null;
+  });
+  img.addEventListener("error", () => {
+    if (tries < 2) {
+      tries++;
+      window.setTimeout(again, tries * 2000);
+      return;
+    }
+    if (button) return;
+    button = el("button", "text-btn picture-reload", "Reload picture");
+    button.type = "button";
+    button.addEventListener("click", () => {
+      tries = 0;
+      button?.remove();
+      button = null;
+      again();
+    });
+    figure.after(button);
+  });
 }
 
 const current = (): HTMLElement | null => track?.querySelector<HTMLElement>('[data-offset="0"]') ?? null;
@@ -867,33 +919,81 @@ document.querySelector(".bottombar")?.addEventListener("click", (e) => {
 });
 
 // ---------------------------------------------------------------- offline
-/** Saves every file of the book into this version's cache. `update`: re-saving after a new version. */
+/**
+ * Saves the book for offline reading: the newest book.json is read from the network, every picture and coloring page it
+ * names is stored, and only then book.json itself. A new version replaces the old copy only when it is complete; an
+ * interrupted save leaves the old copy as it was. `update`: re-saving after a new version.
+ */
+const OUT_OF_SPACE = "The book could not be saved. Your device may be out of space; free some room and try again.";
 async function saveOffline(update = false): Promise<void> {
   if (!("caches" in window)) {
     ui.offlineStatus.textContent = "This browser can't save the book offline.";
     return;
   }
   const cache = await caches.open(contentCache());
-  const urls = data.files;
+  const jsonUrl = data.files[0] ?? "";
+  let fresh: Response;
+  try {
+    fresh = await fetch(jsonUrl, { cache: "no-cache", headers: { "X-Newest-Book": "1" } });
+  } catch {
+    fresh = new Response(null, { status: 0 });
+  }
+  const book = fresh.ok
+    ? await fresh
+        .clone()
+        .json()
+        .catch(() => null)
+    : null;
+  if (!book || !Array.isArray(book.pages)) {
+    ui.offlineStatus.textContent = "The book could not be saved right now. Please try again.";
+    return;
+  }
+  const urls = pictureUrls(book);
+  const total = urls.length + 1;
   let done = 0;
   let failed = 0;
+  let full = false;
   for (const url of urls) {
     try {
-      const res = await fetch(url, { cache: "no-cache" });
-      if (res.ok) await cache.put(url, res);
-      else failed++;
-    } catch {
+      if (!(await cache.match(url))) {
+        const res = await fetch(url);
+        if (res.status === 200) await cache.put(url, res);
+        else failed++;
+      }
+    } catch (err) {
       failed++;
+      if ((err as { name?: string })?.name === "QuotaExceededError") full = true;
     }
     done++;
-    ui.offlineStatus.textContent = `${update ? "Updating the saved book" : "Saving"}… ${done} of ${urls.length}`;
+    ui.offlineStatus.textContent = `${update ? "Updating the saved book" : "Saving"}… ${done} of ${total}`;
   }
-  if (!failed) store.setSavedVersion(APP_VERSION, bookId ?? DEFAULT_BOOK_ID);
-  ui.offlineStatus.textContent = failed
-    ? `Saved ${done - failed} of ${urls.length} files. Some pictures are missing.`
-    : update
-      ? `The saved book was updated to version ${APP_VERSION}. You can read it without internet.`
-      : "The whole book is saved, coloring pages too. You can read it without internet.";
+  if (full) {
+    ui.offlineStatus.textContent = OUT_OF_SPACE;
+    return;
+  }
+  if (failed) {
+    ui.offlineStatus.textContent = `Saved ${done - failed} of ${total} files. Some pictures are missing.`;
+    return;
+  }
+  try {
+    await cache.put(jsonUrl, fresh);
+    // Pictures that only an older version used are dropped now that the new copy is whole.
+    const keep = new Set(urls.map((u) => new URL(u, location.origin).pathname));
+    for (const req of await cache.keys()) {
+      const path = new URL(req.url).pathname;
+      if (/\/(images|coloring)\//.test(path) && !keep.has(path)) await cache.delete(req);
+    }
+    // Written last: the worker keeps a book whole (pictures of a new version included) only when it carries this marker.
+    await cache.put(`${bookUrls(bookId ?? DEFAULT_BOOK_ID).base}.saved`, new Response(String(book.version ?? "")));
+  } catch {
+    ui.offlineStatus.textContent =
+      "The book could not be saved. Your device may be out of space; free some room and try again.";
+    return;
+  }
+  store.setSavedVersion(String(book.version ?? APP_VERSION), bookId ?? DEFAULT_BOOK_ID);
+  ui.offlineStatus.textContent = update
+    ? `The saved book was updated to version ${book.version ?? APP_VERSION}. You can read it without internet.`
+    : "The whole book is saved, coloring pages too. You can read it without internet.";
 }
 ui.offlineBtn.addEventListener("click", () => {
   void saveOffline();
@@ -961,7 +1061,7 @@ if ("serviceWorker" in navigator && import.meta.env.PROD) {
   });
 }
 
-start().catch((err) => {
+function fail(err: unknown): void {
   ui.stage.textContent = "";
   const status = err instanceof BookLoadError ? err.status : 0;
   const sharedHandled = (!!shareToken || badShare) && (status === 404 || status === 401);
@@ -1025,5 +1125,16 @@ start().catch((err) => {
     : orderId
       ? `This family book (${orderId}) could not be opened.`
       : "The book could not be opened.";
-  ui.stage.append(el("p", "loading", `${what} Please check your connection and try again.`));
-});
+  const line = el("p", "loading", `${what} Please check your connection and try again.`);
+  line.setAttribute("role", "alert");
+  const retry = el("button", "text-btn load-retry", "Try again");
+  retry.type = "button";
+  retry.addEventListener("click", () => {
+    showWait("loading");
+    start().catch(fail);
+  });
+  line.append(el("br"), retry);
+  ui.stage.append(line);
+  retry.focus();
+}
+start().catch(fail);

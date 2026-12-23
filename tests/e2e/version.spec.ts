@@ -29,7 +29,7 @@ test("the contents drawer shows the version and the publisher", async ({ page })
   await expect(info.locator("a")).toHaveAttribute("href", "https://moedim.dev");
 });
 
-test("a book saved offline for an older version is saved again for the new one", async ({ page }) => {
+test("a book saved offline for an older version of the book is saved again for the new one", async ({ page }) => {
   // A same-origin page that does not start the app: pretend this device saved version 0.0.1.
   await page.goto("/manifest.webmanifest");
   await page.evaluate(() => localStorage.setItem("maccabees.offlineSaved", "0.0.1"));
@@ -43,12 +43,12 @@ test("a book saved offline for an older version is saved again for the new one",
   const cached = await page.evaluate(async (name: string) => {
     const cache = await caches.open(name);
     return (await cache.keys()).map((r) => new URL(r.url).pathname);
-  }, `maccabees-content-${version}`);
-  expect(cached).toContain("/book/book.json");
+  }, "book-hanukkah-content");
+  expect(cached).toContain("/api/books/hanukkah/book.json");
   const first = book.pages.find((p) => p.number === 1);
   expect(first).toBeDefined();
-  expect(cached).toContain("/" + first!.image.file);
-  if (first!.coloring) expect(cached).toContain("/" + first!.coloring.file);
+  expect(cached).toContain(`/api/books/hanukkah/${first?.image.file}`);
+  if (first?.coloring) expect(cached).toContain(`/api/books/hanukkah/${first.coloring.file}`);
 
   await page.locator("#btn-toc").click();
   await expect(page.locator("#offline-status")).toHaveText(
