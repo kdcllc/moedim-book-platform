@@ -308,6 +308,7 @@ Types are in `src/create/api-types.ts` (`Admin*`). The support routes under `/ap
   linked address.
 - `GET /api/admin/people/{userId}/books` → 200 `AdminBook[]`. Deleted books are listed with `deleted: true` and
   zeros/nulls where the order is gone; spend comes from the cost log.
+- `GET /api/admin/orders` → 200 `AdminOrder[]` (an `AdminBook` plus `ownerId`, `ownerEmail` and `baseBook`, `"hanukkah"` when the order has none). Every order id on every account, each id once (an id on two accounts is listed once, under the first account in account list order). Deleted orders have `deleted: true`, `baseBook: ""` and the zeros/nulls of the per-person books route. Sorted live first, then `updatedAt` descending (ties by `orderId` ascending); deleted ones follow (their `createdAt` is "") ordered by `orderId` ascending. Read-only; 404 non-admin, 401 signed out.
 - `GET /api/admin/books/{orderId}/costs` → 200 `AdminCost[]`, oldest first; 400 on a bad order id.
 - `GET /api/admin/settings` → 200 `AdminSettings`; `PUT /api/admin/settings`, body `{ userCapUsd, orderCapUsd }`
   (each a number above 0 and at most 500) → 200 `AdminSettings`; 400 on a bad value; 409 if the settings changed at

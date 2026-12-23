@@ -1,0 +1,216 @@
+# Admin design system (`/admin.html`)
+
+The admin page is a sidebar app: one view per area, chosen by the URL hash. This file is the contract the view
+modules in `src/admin/` build against (tokens, shell, routes, components, statuses, stepper, accessibility). API
+routes are in [ux-api.md](ux-api.md) (Admin API, Catalog, Support).
+
+Guidance used: `ui-ux-pro-max` searches run with `--domain style` ("admin dashboard small book publisher warm"),
+`color` ("admin dashboard book publisher": "Book & Reading Tracker", warm brown and amber), `typography` ("serif
+headings sans body admin": a plain sans for the working UI, serif only for page titles) and `ux` ("navigation sidebar
+accessibility table": skip link, heading order); and the bundled `web-design-guidelines` rules
+(`.claude/skills/web-design-guidelines/references/command.md`). Direction: book-family but calm. Warm paper and
+brown accents, a serif only for page titles, neutral surfaces, clear tables, status badges, light and dark mode.
+
+## Tokens
+
+All admin CSS is in `src/admin/`. Views write colours only as `var(--…)` (never a hex or `rgb()` value) and use
+class selectors, not id selectors. Tokens live on `:root`; dark values apply under
+`@media (prefers-color-scheme: dark)` for `:root:not([data-theme="light"])` and under `[data-theme="dark"]`.
+`[data-theme="light"]` forces light. Contrast ratios are text on the named surface (WCAG, minimum 4.5:1).
+
+| Token | Light | Dark | Use |
+|-------|-------|------|-----|
+| `--surface` | `#fbf7ee` | `#1c1813` | page background |
+| `--surface-raised` | `#ffffff` | `#26211a` | cards, tables, sidebar |
+| `--ink` | `#3a2a1a` | `#f1e7d3` | body text (12.9:1 / 14.4:1 on surface) |
+| `--ink-soft` | `#6b5640` | `#c2b399` | secondary text (6.5:1 / 8.6:1 on surface) |
+| `--border` | `#e3d8bd` | `#3d3528` | decorative rules and table lines (not for controls) |
+| `--input-border` | `#8a7a62` | `#8c7c64` | borders of inputs, selects, textareas and checkboxes (WCAG 1.4.11, 3:1): 3.9:1 on surface and 4.2:1 on raised (light); 4.4:1 on surface and 3.9:1 on raised (dark) |
+| `--accent` | `#8a3b1f` | `#e0a27a` | links, primary buttons (7.7:1 / 7.3:1 on raised) |
+| `--accent-ink` | `#ffffff` | `#1c1813` | text on `--accent` (7.7:1 / 8.1:1) |
+| `--focus` | `#8a3b1f` | `#e0a27a` | focus ring (`outline: 3px solid var(--focus)`, offset 2px) |
+| `--success-ink` on `--success-bg` | `#1f5c33` on `#e3f1e6` | `#8fd6a3` on `#16301e` | 6.8:1 / 8.3:1 |
+| `--warning-ink` on `--warning-bg` | `#7a4a00` on `#fbecc8` | `#f0c36d` on `#3a2a08` | 6.4:1 / 8.4:1 |
+| `--danger-ink` on `--danger-bg` | `#9b1c1c` on `#fbe4e1` | `#f5a49c` on `#401614` | 6.7:1 / 7.9:1 |
+| `--info-ink` on `--info-bg` | `#1d4f7a` on `#e1edf8` | `#9cc7ee` on `#12293f` | 7.2:1 / 8.4:1 |
+| `--neutral-ink` on `--neutral-bg` | `#4a3d2e` on `#ece4d2` | `#d8cdb6` on `#3a3228` | 8.3:1 / 8.0:1 |
+| `--radius-sm`, `--radius`, `--radius-lg` | `4px`, `8px`, `14px` | same | corners |
+| `--space-1` … `--space-6` | `4px, 8px, 12px, 16px, 24px, 32px` | same | spacing scale |
+| `--shadow` | `0 1px 2px rgb(58 42 26 / 12%)` | `0 1px 2px rgb(0 0 0 / 50%)` | cards, menus (tokens file only) |
+| `--sans` | `system-ui, -apple-system, "Segoe UI", Roboto, sans-serif` | same | body and controls |
+| `--serif` | `"Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif` | same | view titles (`h2`) and the shell title only |
+| `--text-sm`, `--text`, `--text-lg`, `--text-xl`, `--text-2xl` | `0.875rem, 1rem, 1.125rem, 1.375rem, 1.75rem` | same | type scale; body 1rem, line height 1.5 |
+
+The palette matches the book family in `src/create/create.css` (`--ink`, `--ink-soft`, `--accent`, `--serif`,
+`--sans`) but admin files define their own copies; `create.css` is not changed.
+
+## Shell
+
+- A persistent sidebar (from 48rem up) holds the brand and the nav items in this order, each label as written:
+  Overview, People, Orders, Books, Support, Settings. Support shows the unread count as a badge (`aria-label`
+  "N unread", hidden when 0). The current item carries `aria-current="page"`.
+- Below 48rem the sidebar becomes a top bar with a menu button (`aria-expanded`, `aria-controls` pointing at the
+  nav) that opens and closes the nav; choosing an item closes it.
+- A skip link ("Skip to main content") is the first focusable element and targets `<main id="main" tabindex="-1">`.
+- Heading levels: the shell keeps one `<h1>` "Admin: family book preview" on every admin page (the end-to-end `open()`
+  helper asserts it at level 1, `admin.create.spec.ts:248`). Each view title is an `<h2>` with `tabindex="-1"` (the
+  router focuses it after a route change): People, Person, Support, Support thread, Settings, Admins, Books, and the
+  new Overview, Orders, Order. Sections inside a view use `h3`. The existing specs assert level 2 for Support and
+  Support thread, so views must not promote their titles to `h1`.
+- A theme toggle is optional; if present it sets `[data-theme]` on `<html>` and stores the choice.
+- No horizontal page scroll at any width; tables scroll inside their own wrapper.
+
+## Routes
+
+Hash routes; the router reads `location.hash` and handles `hashchange` (Back/Forward work). An optional query
+part after `?` inside the hash (`#orders?state=failed`) is parsed into `ctx.query` (a `URLSearchParams`, empty when absent).
+
+| Hash | View |
+|------|------|
+| empty, `#overview` | Overview (default) |
+| `#people` | People list |
+| `#people/<userId>` | Person detail |
+| `#orders` | Orders list; `#orders?state=<progress\|failed\|finished\|deleted>` filters, absent = all |
+| `#orders/<orderId>` | Order detail |
+| `#books` | Books list |
+| `#books/new` | New book stepper |
+| `#books/<id>/edit` | Edit a catalog entry |
+| `#books/<id>/setup` | Stepper on an existing draft |
+| `#support` | Support inbox |
+| `#support/<tid>` | Support thread (existing deep link, kept; used by notice emails) |
+| `#settings` | Settings and Admins |
+
+An unknown route shows a not-found view (one `h2` "Page not found") with a link to Overview. Ids in the hash are
+`encodeURIComponent`-encoded.
+
+## View contract
+
+Every view module (`src/admin/views/<name>.ts`) exports:
+
+```ts
+export const view: ViewModule = { mount, unmount }; // unmount is optional
+
+interface ViewModule {
+  mount(ctx: ViewContext, params: string[]): void | Promise<void>;
+  unmount?(): void; // clear timers, listeners
+}
+```
+
+`params` are the path segments after the view name (for `#people/abc`, `["abc"]`). `ViewContext` fields:
+
+- `root: HTMLElement` the content area to render into (the router empties it before `mount`)
+- `me: AdminMe`
+- `query: URLSearchParams` the hash part after `?` (`#orders?state=failed` gives `state=failed`); empty when absent
+- `say(msg: string): void` announces a result in the polite live region
+- `showError(err: unknown): void` shows an error box (`role="alert"`) with the API message
+- `navigate(hash: string): void` sets the hash
+- `setBadge(view: string, n: number): void` sets a nav badge (used for Support unread)
+
+Modules do not touch the DOM at import time (pure helpers are unit-tested in Vitest's node environment).
+
+## Components
+
+Built in `src/admin/ui.ts`; views reuse them.
+
+- Page header: serif `h2` view title (the shell owns the `h1`), optional lead text, optional action buttons.
+- Status badge: text label in a pill; variants `neutral`, `info`, `success`, `warning`, `danger` (tokens above).
+- Data table: `<table>` with a `<caption>` (visible or visually hidden), `th scope`, inside a scroll wrapper
+  (`overflow-x: auto`, focusable region with an accessible name). Numbers right-aligned with `tabular-nums`.
+- Empty state: short sentence and, where useful, one action. Loading state: text "Loading…" in a `role="status"` area.
+- Error box: `role="alert"`, message from the API, plain wording.
+- Stepper: an ordered list; the current step has `aria-current="step"`; each step shows its number and name.
+- Checklist item: label, state text and optional fix command. States `ready`, `missing`, `unknown` each have a text
+  word and an icon shape; never colour alone.
+- Confirm-in-page (an inline pattern in the view, not a helper in `ui.ts`): a destructive action first swaps to a "Yes, …" / "Keep …" pair in place (no `window.confirm`).
+
+## Status badges
+
+Orders (runState to label and variant):
+
+| runState | Label | Variant |
+|----------|-------|---------|
+| `idle` | Not started | neutral |
+| `running` | Running | info |
+| `stopped` | Stopped | warning |
+| `failed` | Failed | danger |
+| `done` | Finished | success |
+| deleted (`deleted: true`) | Deleted | neutral |
+
+Order buckets (frozen contract for the Overview and Orders views): `deleted: true` is `deleted`; runState `failed`
+is `failed`; `done` is `finished`; `idle`, `running` and `stopped` are `progress`. The Orders filter hash is
+`#orders?state=<progress|failed|finished|deleted>`; absent means all.
+
+Catalog status: `published` is "Published" (success), `draft` is "Draft" (warning), `hidden` is "Hidden" (neutral).
+
+## New book stepper
+
+Route `#books/new` (and `#books/<id>/setup` for a saved draft). Steps: 1 Details, 2 Files, 3 Review, 4 Publish.
+
+1. **Details**: id (new only; `isBookId`; an id already in the catalog list is refused in the page with "A book with
+   this id already exists" and a link to its Edit view, and nothing is sent), title, subtitle, ages, language,
+   version, sort order, personalizable. "Save draft" calls `PUT /api/admin/catalog/{id}` with status `draft` and
+   bundle `{ kind: "static", bookUrl: bookUrls(id).bookJson }` (`src/books.ts`); a resumed save sends
+   `expectedUpdatedAt`. After this the entry is resumable from the Books list (`#books/<id>/setup`). The id is fixed
+   once saved.
+2. **Files**: a checklist with two items. `book.json`: the browser fetches `bundle.bookUrl` with `GET` and
+   `cache: "no-store"`; ready when the answer is 200 with JSON that has `pages`. Cover image: fetches `coverImage`
+   when set (ready on 200), else "not set" with the field to set it. Each item is ready, missing or unknown (network
+   error), by text and icon, with the command that fixes it: `npm run book -- --book <id>`,
+   `BOOK_ID=<id> scripts/generate-images.sh`, `npm run art:copies -- --book <id>`,
+   `npm run validate -- --book <id>`, each with a copy button. No API call. A "Re-check" button repeats the probe.
+   Missing items do not block the next step; the review warns.
+3. **Review**: the details and the checklist result as a summary; "Back" to edit. No API call.
+4. **Publish**: "Publish" calls `PUT /api/admin/catalog/{id}` with status `published`; the result is announced and
+   a "Published" message shows with a "Read the book" link to `/?book=<id>` and a "Back to Books" button.
+   "Keep as draft" leaves the entry as saved.
+
+## Accessibility
+
+From the web-design-guidelines and ux searches; every view must meet them.
+
+- Focus visible on every control (`:focus-visible` uses `--focus`); never remove outlines without a replacement.
+- Touch targets at least 44 by 44 px on phones; 8 px or more between targets.
+- A visible label on every input (`<label for>`); help and error text linked with `aria-describedby`.
+- Results and errors go to live regions (`role="status"` polite, `role="alert"` for errors).
+- Honour `prefers-reduced-motion: reduce` (no animation or smooth scroll).
+- No colour-only meaning: statuses carry text; checklist states carry a word.
+- Numbers in tables are right-aligned with `font-variant-numeric: tabular-nums`; dates in a consistent format.
+- Headings in order (shell `h1`, view `h2`, sections `h3`); icon-only buttons have an accessible name; links are links, actions are buttons.
+- Text contrast at least 4.5:1 in both modes; base text 16 px; no horizontal page scroll at 320 px.
+
+## Kept names
+
+Later tasks keep these accessible names so the existing end-to-end tests keep passing
+(`tests/e2e/admin.create.spec.ts`, `tests/e2e/admin-catalog.create.spec.ts`).
+
+- Headings: "Admin: family book preview" (the shell `h1` on every page; "Please sign in" is the heading of the signed-out page), "People",
+  "Person", "Settings", "Admins", "Books" (exact), "Support" (with the unread count in its name, for
+  example "Support, 1 unread") and "Support thread" are `h2` view titles (Person, Support and Support thread at level 2 as the specs assert). "Add a book" (the stepper's details form) and "Costs of <orderId>" (in the Person view) are `h3` sections, not view titles; thread titles and the person email are `h3` too.
+- Regions and lists: "People and their spending", "Books of this person", "Cost log of <orderId>", "Support threads",
+  "Messages and notes in this thread", list "Admins", table "Books in the catalog".
+- Person view order: the person email, the Books table, then the Allowance, Sign-in email and Admin cards, then the "All
+  people" table. The Books table's "Open in Orders" is a button (it goes to `#orders/<orderId>`).
+- Support: from 80rem the inbox and the open thread sit side by side in two columns; below that they stack in one.
+- Person list buttons "Open <email or name>" ("Open person with no email" when there is none); the person page keeps
+  the heading "Person" (`h2`).
+- Buttons: "Save cap", "Use the default", "Link email", "Make admin", "Remove admin", "Add admin", "Remove <email>",
+  "Save settings", "Costs of <orderId>", "Add book", "Save changes", "Edit <id>", "Delete <id>",
+  "Yes, delete <id>", "Keep <id>", "Back to the inbox", "Send reply", "Add note", "Assign", "Close this thread",
+  "Reopen this thread", and the filters "Open", "Closed", "All".
+- Labels: "Spending cap for this person ($)", "Link a sign-in email", "Add an admin by email",
+  "Free allowance per person ($)", "Most one book may spend ($)", "Book id", "Title", "Subtitle", "Ages",
+  "Sort order", "Status", "Book file URL", "Families can make their own version of this book", "Reply to the customer",
+  "Internal note", "Assigned to".
+- Links: "Read", "PDF" (exact), "Read the book", "Go to the book maker", "Sign in".
+- Messages (kept word for word): "This page is for the site's admins.", "No books yet.", "No calls logged for this
+  book.", "No open threads.", "Saved <id>.", "Enter an amount above 0 and at most 500.", "Enter an email address.",
+  "That address is already an admin.", "Write a reply first.", "Internal note — the customer does not see this",
+  "N threads, N unread.", "N people · $X spent in total", "Source: saved" and "Source: deployment defaults · last
+  update never", "Leave empty to use the default ($N.NN)", and every API error text shown in a `role="alert"` box.
+- More messages kept word for word: "Signed in as an admin." (and the owner variant), "Cap set to $X.", "Now using the
+  default cap.", "Settings saved.", "<email> is now an admin.", "<email> added.", "<email> removed."; run-state texts
+  `done`, `idle`, `stopped (spend cap)`, `deleted`; People table column headers "Person", "Books", "Spent",
+  "Last activity".
+- The Books table inside the Person view keeps those run-state texts (`runLabel`). The status badge labels in the
+  Status badges section are for the Orders view only and must not replace them.
+- Inputs use `--input-border` so field outlines meet 3:1 (WCAG 1.4.11); `--border` stays for decoration.
