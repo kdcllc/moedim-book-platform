@@ -1,5 +1,4 @@
 // Admin portal for the hosted dev site: boots the account, the admin check and the router.
-import "../create/create.css";
 import "./admin.css";
 import { loadAccount, signInPageHref, signOut } from "../create/account";
 import { AdminApiError, adminApi } from "./api";

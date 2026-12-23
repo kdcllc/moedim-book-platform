@@ -1,4 +1,6 @@
 /* Admin design system: docs/family-book/admin-design.md */
+/* The wizard's styles sit in a layer, so every admin rule wins whatever order the build loads the files in. */
+@import "../create/create.css" layer(wizard);
 :root {
   --surface: #fbf7ee;
   --surface-raised: #ffffff;
