@@ -8,6 +8,10 @@ updates:
     groups:
       npm-root:
         update-types: [minor, patch]
+    ignore:
+      # The type versions follow the Node release the app runs on, so a major is raised by hand.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: npm
     directory: /api
     schedule:
@@ -16,6 +20,10 @@ updates:
     groups:
       npm-api:
         update-types: [minor, patch]
+    ignore:
+      # The type versions follow the Node release the app runs on, so a major is raised by hand.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule:

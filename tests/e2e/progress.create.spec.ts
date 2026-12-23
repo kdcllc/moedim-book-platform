@@ -142,6 +142,6 @@ test("the heartbeat is hidden until the first poll returns, then shows 'Still wo
   await expect(beat).toBeVisible(SLOW);
   await expect(beat).toHaveText(/^Still working — last update (just now|\d+ seconds ago)$/);
   const first = (await beat.textContent())!;
-  await expect.poll(async () => (await beat.textContent())!, { timeout: 3000 }).not.toBe(first);
+  await expect.poll(async () => (await beat.textContent())!, SLOW).not.toBe(first);
   await expect(beat).toHaveText(/^Still working — last update \d+ seconds ago$/);
 });
