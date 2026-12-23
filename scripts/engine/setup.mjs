@@ -15,7 +15,7 @@ export const SAFETY_RULES = [
   "At most four people with clearly visible faces in the front of the picture.",
 ];
 
-const ID = /^[a-z][a-z0-9-]{1,30}$/;
+const ID = /^[a-z][a-z0-9-]{1,23}$/;
 const STYLE_WORDS = /\b(STYLE:|watercolor)\b/i;
 
 const riskyIn = (text) => RISKY_WORDS.filter((r) => r.test(text)).map((r) => r.source.replace(/\\b/g, ""));
@@ -26,46 +26,54 @@ const pagesText = (pages) =>
     .map((p) => `[Page ${p.number}] ${p.title ?? ""}: ${[...(p.text ?? []), ...(p.questions ?? [])].join(" ")}`)
     .join("\n");
 
+/** The shape of the answer to the setup call. Every limit is at most the API's (BOOK_LIMITS), so the admin can save what it proposes. */
+export const SETUP_SCHEMA = {
+  type: "object",
+  required: ["imageStyle", "coloringStyle", "promptRules", "cast", "glossary"],
+  properties: {
+    imageStyle: { type: "string", minLength: 40, maxLength: 1000 },
+    coloringStyle: { type: "string", minLength: 40, maxLength: 1000 },
+    promptRules: {
+      type: "array",
+      maxItems: 20 - SAFETY_RULES.length,
+      items: { type: "string", minLength: 5, maxLength: 800 },
+    },
+    cast: {
+      type: "array",
+      minItems: 1,
+      maxItems: 12,
+      items: {
+        type: "object",
+        required: ["id", "description", "main"],
+        properties: {
+          id: { type: "string", minLength: 2, maxLength: 24 },
+          description: { type: "string", minLength: 10, maxLength: 900 },
+          main: { type: "boolean" },
+        },
+      },
+    },
+    glossary: {
+      type: "array",
+      maxItems: 60,
+      items: {
+        type: "object",
+        required: ["term", "definition"],
+        properties: {
+          term: { type: "string", minLength: 1, maxLength: 60 },
+          definition: { type: "string", minLength: 5, maxLength: 400 },
+        },
+      },
+    },
+  },
+};
+
 /**
  * The picture plan for an approved book. `brief` and `pages` are the project's; `title` its title.
  * Returns { status, items: [{ imageStyle, coloringStyle, promptRules, cast, glossary }] } with one item when done
  * (none when it failed). promptRules always start with SAFETY_RULES; cast ids are unique and at least one is main.
  */
 export async function proposeSetup({ title = "", brief = null, pages }, ctx) {
-  const schema = {
-    type: "object",
-    required: ["imageStyle", "coloringStyle", "promptRules", "cast", "glossary"],
-    properties: {
-      imageStyle: { type: "string", minLength: 40, maxLength: 1500 },
-      coloringStyle: { type: "string", minLength: 40, maxLength: 1000 },
-      promptRules: { type: "array", items: { type: "string", minLength: 5, maxLength: 800 } },
-      cast: {
-        type: "array",
-        minItems: 1,
-        maxItems: 12,
-        items: {
-          type: "object",
-          required: ["id", "description", "main"],
-          properties: {
-            id: { type: "string", minLength: 2, maxLength: 31 },
-            description: { type: "string", minLength: 10, maxLength: 900 },
-            main: { type: "boolean" },
-          },
-        },
-      },
-      glossary: {
-        type: "array",
-        items: {
-          type: "object",
-          required: ["term", "definition"],
-          properties: {
-            term: { type: "string", minLength: 1, maxLength: 60 },
-            definition: { type: "string", minLength: 5, maxLength: 400 },
-          },
-        },
-      },
-    },
-  };
+  const schema = SETUP_SCHEMA;
   const system = loadEnginePrompt("setup", { safetyRules: bullets(SAFETY_RULES) }).trim();
   const content =
     `${asData("book title", title)}\n\n` +
@@ -88,19 +96,37 @@ export async function proposeSetup({ title = "", brief = null, pages }, ctx) {
         if (risky.length) out.push(`do not use the words: ${risky.join(", ")}`);
         return out;
       });
-      const own = ans.promptRules.map((r) => r.trim()).filter((r) => r && !SAFETY_RULES.includes(r));
+      const own = ans.promptRules
+        .map((r) => r.trim())
+        .filter((r) => r && !SAFETY_RULES.includes(r))
+        .slice(0, 20 - SAFETY_RULES.length);
       return {
         imageStyle: ans.imageStyle.trim(),
         coloringStyle: ans.coloringStyle.trim(),
         promptRules: [...SAFETY_RULES, ...own],
-        cast: ans.cast.map((c) => ({ id: c.id, description: c.description.trim(), main: c.main })),
-        glossary: ans.glossary.map((g) => ({ term: g.term.trim(), definition: g.definition.trim() })),
+        cast: ans.cast.slice(0, 12).map((c) => ({ id: c.id, description: c.description.trim(), main: c.main })),
+        glossary: ans.glossary.slice(0, 60).map((g) => ({ term: g.term.trim(), definition: g.definition.trim() })),
       };
     },
     () => "setup",
   );
   return run;
 }
+
+/** The shape of the answer to one scene call; every limit is at most the API's. */
+export const sceneSchema = (castIds) => ({
+  type: "object",
+  required: ["alt", "cast", "prompt"],
+  properties: {
+    alt: { type: "string", minLength: 1, maxLength: 200 },
+    cast: {
+      type: "array",
+      maxItems: 12,
+      items: castIds.length ? { type: "string", enum: castIds } : { type: "string", maxLength: 24 },
+    },
+    prompt: { type: "string", minLength: 100, maxLength: 1600 },
+  },
+});
 
 function sceneProblems(a, castIds) {
   const out = [];
@@ -141,15 +167,7 @@ export async function writeBookScenes({ title = "", pages, style, cast, only = n
     "scenes",
     wanted,
     async (p) => {
-      const schema = {
-        type: "object",
-        required: ["alt", "cast", "prompt"],
-        properties: {
-          alt: { type: "string", minLength: 1, maxLength: 200 },
-          cast: { type: "array", items: castIds.length ? { type: "string", enum: castIds } : { type: "string" } },
-          prompt: { type: "string", minLength: 100, maxLength: 1600 },
-        },
-      };
+      const schema = sceneSchema(castIds);
       const near = pages
         .filter((q) => q.number !== p.number && Math.abs(q.number - p.number) <= 2 && done.has(q.number))
         .map((q) => `[Page ${q.number}] ${q.title}: ${done.get(q.number)}`)

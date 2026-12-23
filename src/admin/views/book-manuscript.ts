@@ -32,6 +32,7 @@ import {
   toParagraphs,
 } from "../book-checklist";
 import { badge, button, type Child, field, h } from "../ui";
+import { capNotice } from "./book-pictures";
 
 type Draft = HTMLInputElement | HTMLTextAreaElement;
 
@@ -68,6 +69,7 @@ export function renderManuscript(s: ProjectSession): HTMLElement {
       { class: "hint" },
       "Start from a file you already have, or describe the book and have the pages drafted. You can edit every page afterwards.",
     ),
+    capNotice(s, `${v.pages.length} ${v.pages.length === 1 ? "page is" : "pages are"} in the book.`),
     uploadBlock(s),
     briefBlock(s),
     v.outline ? outlineBlock(s) : false,

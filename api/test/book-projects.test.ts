@@ -1,6 +1,7 @@
 // /api/admin/projects (docs/family-book/book-engine.md): routes, rules 1 to 5, 8 and 11, runs, estimates and draft files.
 // Most tests call handleAdminProjects on filesystem stores; the sign-in, admin and audit-hash checks go through the handler.
 import { createHash } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import * as contract from "../../src/create/api-types.js";
 import { createFsStores } from "../src/adapters/fs.js";
@@ -134,6 +135,8 @@ describe("limits", () => {
       contract.BOOK_QUESTION_MAX,
       contract.BOOK_QUESTIONS_MAX,
     ]);
+    expect([L.rule, L.rules]).toEqual([contract.BOOK_RULE_MAX, contract.BOOK_RULES_MAX]);
+    expect([L.term, L.definition]).toEqual([contract.BOOK_TERM_MAX, contract.BOOK_DEFINITION_MAX]);
     expect([L.briefField, L.summary, L.prompt, L.alt, L.cast, L.castDescription, L.glossary, L.note]).toEqual([
       contract.BOOK_BRIEF_FIELD_MAX,
       contract.BOOK_SUMMARY_MAX,
@@ -345,6 +348,34 @@ describe("words, approval and the lock (rule 1)", () => {
       const r = await t.call(m, p, { json });
       expect([m, p, r.status, r.json.error]).toEqual([m, p, 409, "approve every page first"]);
     }
+  });
+
+  it("accepts the setup of the real Hanukkah book saved back unchanged, rules over 1000 characters in total included", async () => {
+    const path = ["../../tests/fixtures/books/hanukkah/book.json", "../../public/book/book.json"].find((f) =>
+      existsSync(new URL(f, import.meta.url)),
+    );
+    expect(path).toBeDefined();
+    const book = JSON.parse(readFileSync(new URL(path ?? "", import.meta.url), "utf8"));
+    expect(book.promptRules.join("").length).toBeGreaterThan(1000);
+    const t = setup();
+    await t.stores.books.create(ready());
+    const r = await t.call("PUT", "purim/setup", {
+      json: {
+        style: { imageStyle: book.imageStyle, coloringStyle: book.coloringStyle, promptRules: book.promptRules },
+        cast: Object.entries(book.cast).map(([id, description]) => ({ id, description, main: false })),
+        glossary: book.glossary,
+      },
+    });
+    expect(r.status).toBe(200);
+    expect(r.json.style.promptRules).toEqual(book.promptRules);
+    const over = await t.call("PUT", "purim/setup", {
+      json: {
+        style: { imageStyle: "a", coloringStyle: "b", promptRules: ["x".repeat(contract.BOOK_RULE_MAX + 1)] },
+        cast: [],
+        glossary: [],
+      },
+    });
+    expect(over.status).toBe(400);
   });
 
   it("saves setup and keeps the sheets of a character that stays", async () => {

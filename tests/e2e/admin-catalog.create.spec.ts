@@ -733,3 +733,40 @@ test("prices are not announced, and focus stays in the step after a move, a remo
   });
   expect(inStep).toBe(true);
 });
+
+test("a queued move after a queued remove says plainly that the item is gone, not an error", async ({ page }) => {
+  test.slow();
+  const m = fresh();
+  m.projects.items.push(drafted());
+  m.projects.delayMs = 800;
+  await open(page, m, "#books/sukkot/manuscript");
+  await page.getByRole("button", { name: "Remove outline item 2" }).click();
+  await page.getByRole("button", { name: "Move outline item 2 down" }).click();
+  await expect(page.getByText("That outline item is no longer in the book, so it was not moved.")).toBeVisible({
+    timeout: 15000,
+  });
+  await expect(page.getByText("That did not work.")).toHaveCount(0);
+  await expect(page.locator(".adm-msg.bad")).toHaveCount(0);
+  expect(sent(m, "PUT", "projects/sukkot/outline")).toHaveLength(1);
+});
+
+test("two quick add-page clicks: the second list is built from the first result", async ({ page }) => {
+  test.slow();
+  const m = fresh();
+  m.projects.items.push(drafted());
+  m.projects.delayMs = 800;
+  await open(page, m, "#books/sukkot/manuscript");
+  await page.getByLabel("Title of the new page").fill("A last page");
+  await page.getByLabel("Words of the new page").fill("The end.");
+  const add = page.getByRole("button", { name: "Add the page" });
+  await add.click();
+  await expect(add).toBeDisabled();
+  await add.evaluate((b: HTMLButtonElement) => {
+    b.disabled = false;
+    b.click();
+  });
+  await expect.poll(() => sent(m, "PUT", "projects/sukkot/pages")).toHaveLength(2);
+  const puts = sent(m, "PUT", "projects/sukkot/pages");
+  expect(numbersOf(puts[0], "pages")).toHaveLength(5);
+  expect(numbersOf(puts[1], "pages")).toHaveLength(6);
+});

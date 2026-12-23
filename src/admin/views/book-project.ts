@@ -2,8 +2,7 @@
 // draws the steps, the spend line and the progress of a running job, polls while a job runs and the page is visible,
 // and gives each step's view a session to save with and to start paid work with.
 //
-// Where the other steps go (task 10): add its renderer to STEP_RENDERERS below, in its own file. The three steps
-// without one (Characters and scenes, Pictures, Publish) show a short "still to come" note until then.
+// Every step has its renderer in STEP_RENDERERS below, each in its own file.
 import type { BookEstimateView, BookProjectView, BookStep } from "../../create/api-types";
 import { progressBar } from "../../create/ui";
 import { AdminApiError, adminApi } from "../api";
@@ -27,21 +26,19 @@ import {
 import { hrefOf, setLeaveGuard } from "../router";
 import { button, emptyState, h, loadingState, msgRegion, pageHeader, setMsg, type ViewContext } from "../ui";
 import { renderApprove, renderManuscript } from "./book-manuscript";
+import { renderPictures } from "./book-pictures";
+import { renderPublish } from "./book-publish";
+import { renderSetup } from "./book-setup";
 import "./books.css";
 
 type StepRenderer = (session: ProjectSession) => HTMLElement;
 
-const STEP_RENDERERS: Partial<Record<BookStep, StepRenderer>> = {
+const STEP_RENDERERS: Record<BookStep, StepRenderer> = {
   manuscript: renderManuscript,
   approve: renderApprove,
-};
-
-const STILL_TO_COME: Record<"setup" | "pictures" | "publish", string> = {
-  setup:
-    "This step is still to come. It will hold the picture style, the characters with their drawn sheets, and the scene for each page.",
-  pictures:
-    "This step is still to come. It will hold a picture and a coloring page for each page, with Accept, Redo and Use the earlier one.",
-  publish: "This step is still to come. It will check the book, show the version number and have the Publish button.",
+  setup: renderSetup,
+  pictures: renderPictures,
+  publish: renderPublish,
 };
 
 const POLL_MS = 2000;
@@ -64,6 +61,10 @@ interface Live {
   queue: Promise<unknown>;
   /** Where focus was when a save or a run was asked (its button is disabled while it goes): `""` = somewhere in the step. */
   wantFocus: string | null;
+  /** A start was refused for the spending limit; it is forgotten when the limit is raised. */
+  capRefused: boolean;
+  /** The run (by its times) whose "stopped at the limit" notice was dismissed by raising the limit. */
+  capDismissed: string | null;
   onVisible: () => void;
   onUnload: (ev: BeforeUnloadEvent) => void;
 }
@@ -147,27 +148,12 @@ function drawRun(l: Live): void {
 }
 
 function drawBody(l: Live, carry: Map<string, string>): void {
-  const render = STEP_RENDERERS[l.shown];
-  if (render) l.body.replaceChildren(render(sessionOf(l)));
-  else {
-    const still = l.shown === "setup" || l.shown === "pictures" || l.shown === "publish" ? STILL_TO_COME[l.shown] : "";
-    l.body.replaceChildren(
-      h("section", {}, [
-        h("h3", {}, stepLabelOf(l.shown)),
-        h("p", { class: "hint" }, still),
-        h("div", { class: "books-actions" }, [
-          button("Back to Approve text", () => l.ctx.navigate(hrefOf("books", l.id, "approve"))),
-        ]),
-      ]),
-    );
-  }
+  l.body.replaceChildren(STEP_RENDERERS[l.shown](sessionOf(l)));
   for (const c of drafts(l.body)) {
     const kept = carry.get(c.dataset.draft ?? "");
     if (kept !== undefined) c.value = kept;
   }
 }
-
-const stepLabelOf = (s: BookStep): string => stepItems(s, s).find((i) => i.step === s)?.label ?? s;
 
 const headingOf = (l: Live): HTMLElement | null => {
   const hd = l.body.querySelector<HTMLElement>("h3");
@@ -192,6 +178,10 @@ function applyView(l: Live, v: BookProjectView, saved?: string | null, side = fa
   const caret = typing ? [(typing as Draft).selectionStart, (typing as Draft).selectionEnd] : null;
   const focusKey = (active && l.body.contains(active) ? active.dataset.key : undefined) ?? (l.wantFocus || undefined);
   l.wantFocus = null;
+  if (v.capUsd > l.view.capUsd) {
+    l.capRefused = false;
+    l.capDismissed = runKey(v.run);
+  }
   l.view = v;
   l.estimates.clear();
   l.banner.replaceChildren();
@@ -215,6 +205,8 @@ function applyView(l: Live, v: BookProjectView, saved?: string | null, side = fa
   }
   if (v.run.state === "running") startPolling(l);
 }
+
+const runKey = (r: BookProjectView["run"]): string => `${r.startedAt ?? ""}|${r.finishedAt ?? ""}`;
 
 function showConflict(l: Live): void {
   if (l.banner.firstChild) return;
@@ -285,6 +277,11 @@ function sessionOf(l: Live): ProjectSession {
   return {
     get view() {
       return l.view;
+    },
+    get capHit() {
+      const v = l.view;
+      const stopped = v.run.state === "stopped" && (v.run.status ?? "").includes("spend cap");
+      return l.capRefused || v.spentUsd >= v.capUsd || (stopped && l.capDismissed !== runKey(v.run));
     },
     isDirty: (prefix) => dirtyIn(l.body, prefix),
     say: (text, bad = false) => setMsg(l.msg, text, bad),
@@ -373,10 +370,15 @@ async function start(l: Live, opts: SpendOptions, go: HTMLButtonElement): Promis
     setMsg(l.msg, "Starting the work…");
     try {
       const v = await adminApi.runStage(l.id, { ...opts.request(), expectedUpdatedAt: l.view.updatedAt });
+      opts.started?.();
       applyView(l, v, opts.used);
       setMsg(l.msg, "The work has started.");
     } catch (e) {
       go.disabled = false;
+      if (e instanceof AdminApiError && e.status === 409 && /spending limit/i.test(e.message)) {
+        l.capRefused = true;
+        applyView(l, l.view);
+      }
       failed(l, e);
     }
   });
@@ -388,8 +390,13 @@ function failed(l: Live, e: unknown): void {
     setMsg(l.msg, "Not saved.", true);
     return;
   }
-  setMsg(l.msg, `That did not work. ${sentence(e instanceof Error ? e.message : "Something went wrong.")}`, true);
+  const text = e instanceof Error ? e.message : "Something went wrong.";
+  // A queued change whose target is gone (removed by an earlier queued change) is a plain note, not an error.
+  if (!(e instanceof AdminApiError) && GONE.test(text)) setMsg(l.msg, sentence(text));
+  else setMsg(l.msg, `That did not work. ${sentence(text)}`, true);
 }
+
+const GONE = /\b(no longer in the book|is already gone|cannot move further)\b/;
 
 // --- mounting ---
 
@@ -428,6 +435,8 @@ export async function mountProject(ctx: ViewContext, params: string[]): Promise<
     estimates: new Map(),
     queue: Promise.resolve(),
     wantFocus: null,
+    capRefused: false,
+    capDismissed: null,
     onVisible: () => {
       if (live) void tick(live);
     },

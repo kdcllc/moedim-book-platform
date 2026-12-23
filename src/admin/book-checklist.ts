@@ -280,6 +280,23 @@ function draftBase(view: BookProjectView, key: string): string | null | undefine
     if (part === "summary") return o.summary;
     if (part === "refs") return o.references.join(", ");
   }
+  if (kind === "style" && id) {
+    if (!view.style) return null;
+    if (id === "image") return view.style.imageStyle;
+    if (id === "coloring") return view.style.coloringStyle;
+    if (id === "rules") return view.style.promptRules.join("\n");
+  }
+  if (kind === "cast") {
+    const c = view.cast.find((x) => x.id === id);
+    if (!c) return null;
+    if (part === "desc") return c.description;
+  }
+  if (kind === "scene") {
+    const p = view.pages.find((x) => x.number === Number(id));
+    if (!p) return null;
+    if (part === "prompt") return p.scene?.prompt ?? "";
+    if (part === "alt") return p.scene?.alt ?? "";
+  }
   if (kind === "brief" && id) {
     if (!view.brief) return null;
     const v = (view.brief as unknown as Record<string, unknown>)[id];
@@ -307,6 +324,8 @@ export interface ProjectSession {
   spend(opts: SpendOptions): HTMLElement;
   /** True when a typed field has words that are not saved; with `prefix`, only fields whose `data-draft` starts with it. */
   isDirty(prefix?: string): boolean;
+  /** The spending limit stops paid work: it was reached, the last run stopped at it, or a start was refused for it. */
+  readonly capHit: boolean;
   /** Shows a line in the step's message area. */
   say(text: string, bad?: boolean): void;
   go(step: BookStep): void;
@@ -330,6 +349,8 @@ export interface SpendOptions {
   used?: string;
   /** Why the button is off, or null. */
   disabledWhy?: string | null;
+  /** Called when the work has started (not when the start is refused). */
+  started?: () => void;
   /** An element key so a redraw can put focus back. */
   key?: string;
 }

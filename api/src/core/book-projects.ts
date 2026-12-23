@@ -64,6 +64,10 @@ export const BOOK_LIMITS = {
   castDescription: 1000,
   glossary: 60,
   note: 500,
+  rule: 1000,
+  rules: 20,
+  term: 80,
+  definition: 600,
   manuscriptBytes: 5 * 1024 * 1024,
   manuscriptUnpacked: 50 * 1024 * 1024,
 };
@@ -77,9 +81,6 @@ const MANUSCRIPT_EXT: Record<string, string> = {
 };
 const IMAGE_TYPES: Record<string, string> = { jpg: "image/jpeg", png: "image/png" };
 const BIG_JSON_BYTES = 2 * 1024 * 1024;
-const STYLE_RULES_MAX = 20;
-const TERM_MAX = 80;
-const DEFINITION_MAX = 600;
 const LISTED_AT_ONCE = 8;
 const L = BOOK_LIMITS;
 
@@ -554,7 +555,7 @@ const putSetup = (call: Call) =>
     const style = {
       imageStyle: str(s.imageStyle, "imageStyle", 1, L.briefField),
       coloringStyle: str(s.coloringStyle, "coloringStyle", 1, L.briefField),
-      promptRules: strings(s.promptRules ?? [], "promptRules", STYLE_RULES_MAX, L.note),
+      promptRules: strings(s.promptRules ?? [], "promptRules", L.rules, L.rule),
     };
     const ids = new Set<string>();
     const cast = items(o.cast, "cast", L.cast, (x) => {
@@ -568,8 +569,8 @@ const putSetup = (call: Call) =>
     const glossary = items(o.glossary ?? [], "glossary", L.glossary, (x): BookGlossaryItem => {
       const g = object(x);
       return {
-        term: str(g.term, "term", 1, TERM_MAX),
-        definition: str(g.definition, "definition", 1, DEFINITION_MAX),
+        term: str(g.term, "term", 1, L.term),
+        definition: str(g.definition, "definition", 1, L.definition),
       };
     });
     return (rec) => {

@@ -15,6 +15,8 @@ export interface MockData {
   catalog: unknown[];
   support: unknown[];
   costs: Record<string, unknown[]>;
+  /** The bodies of the catalog PUTs, in order. */
+  catalogWrites: Array<Record<string, unknown>>;
   /** Paths below /api/admin/ (for example "orders") that answer 500. */
   failing: string[];
 }
@@ -127,6 +129,7 @@ function defaultData(): MockData {
       ],
     },
     failing: [],
+    catalogWrites: [],
   };
 }
 
@@ -158,6 +161,16 @@ export async function mockAdmin(page: Page, over: Partial<MockData> = {}): Promi
       return json(route, 200, { userCapUsd: 20, orderCapUsd: 20, updatedAt: null, source: "defaults" });
     if (path === "admins") return json(route, 200, { owner: "owner@example.com", admins: [] });
     if (path === "catalog") return json(route, 200, { books: data.catalog, source: "database" });
+    const cat = /^catalog\/([^/]+)$/.exec(path);
+    if (cat && req.method() === "PUT") {
+      const id = decodeURIComponent(cat[1] ?? "");
+      const sentBody = jsonBody(route);
+      data.catalogWrites.push(sentBody);
+      const { expectedUpdatedAt: _e, ...rest } = sentBody;
+      const saved = { ...rest, id, updatedAt: "2026-12-03T10:00:00.000Z" };
+      data.catalog = [...data.catalog.filter((b) => (b as { id: string }).id !== id), saved];
+      return json(route, 200, saved);
+    }
     if (path === "support") return json(route, 200, data.support);
     if (await answerProject(route, path, data.projects)) return;
     const thread = /^support\/(.+)$/.exec(path);
@@ -199,6 +212,18 @@ interface MockPage {
   references: string[];
   questions?: string[];
   approvedHash: string | null;
+  scene?: { prompt: string; alt: string; cast: string[] };
+  image?: { file: string; accepted: boolean; previous: string | null; forText: string };
+  coloring?: { file: string; previous: string | null; forImage: string };
+}
+
+export interface MockCast {
+  id: string;
+  description: string;
+  main: boolean;
+  sheet: string | null;
+  approved: boolean;
+  previous: string | null;
 }
 
 export interface MockProject {
@@ -215,6 +240,14 @@ export interface MockProject {
   plan: Array<(p: MockProject) => void>;
   published: { version: string; at: string } | null;
   spentUsd: number;
+  style: BookProjectView["style"];
+  cast: MockCast[];
+  capUsd: number;
+  versions: Array<{ version: string; at: string; by: string }>;
+  /** Counts the files made, so every file name is new. */
+  made: number;
+  /** The step the API stored; when set it replaces the step worked out from the pages (a stored step can lag behind). */
+  step?: BookProjectView["step"];
 }
 
 export interface MockProjects {
@@ -227,12 +260,28 @@ export interface MockProjects {
   failRun: boolean;
   /** A write is applied at once but answers this many ms later. */
   delayMs: number;
+  /** The next run start answers 409 "the spending limit ..." once. */
+  capRefuseNext: boolean;
+  /** The next picture or sheet run makes this many items, then stops at the spending limit (null: no limit). */
+  capItems: number | null;
+  /** Draft files whose path holds one of these answer 404 until the request has an `r` query (a Reload). */
+  failFiles: string[];
   /** Every request to /api/admin/projects, in order, with its JSON body. */
   calls: Array<{ method: string; path: string; body: unknown }>;
 }
 
 export function newProjects(): MockProjects {
-  return { items: [], publishedIds: [], conflictNext: false, failRun: false, delayMs: 0, calls: [] };
+  return {
+    items: [],
+    publishedIds: [],
+    conflictNext: false,
+    failRun: false,
+    delayMs: 0,
+    capItems: null,
+    capRefuseNext: false,
+    failFiles: [],
+    calls: [],
+  };
 }
 
 const hashOf = (p: MockPage): string => JSON.stringify([p.title, p.text, p.references, p.questions ?? []]);
@@ -258,8 +307,25 @@ export function mockProject(over: Partial<MockProject> & { id: string }): MockPr
     plan: [],
     published: null,
     spentUsd: 0,
+    style: null,
+    cast: [],
+    capUsd: 20,
+    versions: [],
+    made: 0,
     ...over,
   };
+}
+
+/** Gives a page a picture made for its words as they are now. */
+export function mockPicture(p: MockPage, file: string, accepted = true): MockPage {
+  p.image = { file, accepted, previous: null, forText: hashOf(p) };
+  return p;
+}
+
+/** Gives a page a coloring page made for its picture as it is now. */
+export function mockColoring(p: MockPage, file: string): MockPage {
+  p.coloring = { file, previous: null, forImage: p.image?.file ?? "" };
+  return p;
 }
 
 /** A page of synthetic words. */
@@ -276,8 +342,19 @@ export const mockPage = (number: number, approved = false): MockPage => {
 };
 
 const locked = (m: MockProject): boolean => m.pages.length > 0 && m.pages.every((p) => p.approvedHash === hashOf(p));
-const stepOf = (m: MockProject): BookProjectView["step"] =>
-  !m.pages.some((p) => p.number !== 0) ? "manuscript" : !locked(m) ? "approve" : "setup";
+const imageIsCurrent = (p: MockPage): boolean => !!p.image && p.image.accepted && p.image.forText === hashOf(p);
+const coloringIsCurrent = (p: MockPage): boolean => !!p.coloring && p.coloring.forImage === p.image?.file;
+const picturesDone = (m: MockProject): boolean =>
+  m.pages.every((p) => p.scene && imageIsCurrent(p) && (p.number === 0 || coloringIsCurrent(p)));
+const stepOf = (m: MockProject): BookProjectView["step"] => {
+  if (m.step) return m.step;
+  if (!m.pages.some((p) => p.number !== 0)) return "manuscript";
+  if (!locked(m)) return "approve";
+  if (!m.style || m.cast.some((c) => c.main && !c.approved)) return "setup";
+  return picturesDone(m) ? "publish" : "pictures";
+};
+const fileUrl = (m: MockProject, kind: "images" | "coloring" | "sheets", file: string): string =>
+  `/api/admin/projects/${m.id}/files/draft/${kind}/${file}`;
 
 function viewOf(m: MockProject): BookProjectView {
   return {
@@ -297,19 +374,41 @@ function viewOf(m: MockProject): BookProjectView {
       source: "draft",
       approved: p.approvedHash === hashOf(p),
       textHash: hashOf(p),
-      scene: null,
-      image: null,
-      coloring: null,
+      scene: p.scene ? { ...p.scene, forText: hashOf(p) } : null,
+      image: p.image
+        ? {
+            file: p.image.file,
+            url: fileUrl(m, "images", p.image.file),
+            accepted: p.image.accepted,
+            previous: p.image.previous,
+            stale: p.image.forText !== hashOf(p),
+          }
+        : null,
+      coloring: p.coloring
+        ? {
+            file: p.coloring.file,
+            url: fileUrl(m, "coloring", p.coloring.file),
+            previous: p.coloring.previous,
+            stale: p.coloring.forImage !== p.image?.file,
+          }
+        : null,
     })),
     glossary: [],
-    style: null,
-    cast: [],
+    style: m.style,
+    cast: m.cast.map((c) => ({
+      id: c.id,
+      description: c.description,
+      main: c.main,
+      sheetUrl: c.sheet ? fileUrl(m, "sheets", c.sheet) : null,
+      sheetApproved: !!c.sheet && c.approved,
+      previousSheet: c.previous,
+    })),
     locked: locked(m),
-    capUsd: 20,
+    capUsd: m.capUsd,
     spentUsd: m.spentUsd,
     run: m.run,
     published: m.published,
-    versions: [],
+    versions: m.versions,
     createdAt: stamp(0),
     updatedAt: stamp(m.rev),
   };
@@ -322,7 +421,7 @@ const summaryOf = (m: MockProject): BookProjectSummary => ({
   pages: m.pages.length,
   publishedVersion: m.published?.version ?? null,
   spentUsd: m.spentUsd,
-  capUsd: 20,
+  capUsd: m.capUsd,
   run: m.run,
   updatedAt: stamp(m.rev),
 });
@@ -387,6 +486,131 @@ function startJob(
   ];
 }
 
+/** What a stage of the new steps works on: the items that are missing or stale, or the named ones. */
+function targetsOf(
+  m: MockProject,
+  stage: string,
+  pages: number[] | undefined,
+  cast: string[] | undefined,
+  redo: boolean,
+): string[] {
+  const named = <T>(all: T[], key: (x: T) => string, missing: (x: T) => boolean, ask?: string[]) =>
+    all.filter((x) => (ask ? ask.includes(key(x)) && (redo || missing(x)) : missing(x))).map(key);
+  if (stage === "setup") return m.style && !redo ? [] : ["the setup"];
+  if (stage === "sheets")
+    return named(
+      m.cast,
+      (c) => c.id,
+      (c) => !c.sheet,
+      cast,
+    );
+  if (stage === "pictures")
+    return named(
+      m.pages,
+      (p) => String(p.number),
+      (p) => !p.image || p.image.forText !== hashOf(p),
+      pages?.map(String),
+    );
+  return named(
+    m.pages.filter((p) => p.number !== 0 && imageIsCurrent(p)),
+    (p) => String(p.number),
+    (p) => !p.coloring || p.coloring.forImage !== p.image?.file,
+    pages?.map(String),
+  );
+}
+
+/** Starts a job of the setup, sheets, pictures or coloring stage; each polled step makes one more item. */
+function startWork(
+  m: MockProject,
+  body: { stage: string; pages?: number[]; cast?: string[]; redo?: boolean },
+  cap: number | null,
+): void {
+  const targets = targetsOf(m, body.stage, body.pages, body.cast, !!body.redo);
+  const doing = cap === null ? targets : targets.slice(0, cap);
+  const running = (index: number): BookRunView => ({
+    ...idleRun(),
+    state: "running",
+    startedAt: stamp(m.rev),
+    current: {
+      step: body.stage,
+      index,
+      total: targets.length,
+      label: doing[index - 1] ?? "",
+      itemStartedAt: stamp(m.rev),
+      avgItemMs: null,
+    },
+  });
+  const name = (ext: string): string => `m${++m.made}.${ext}`;
+  const make = (key: string): void => {
+    if (body.stage === "setup") {
+      m.style = {
+        imageStyle: "Soft watercolor.",
+        coloringStyle: "Clean outlines.",
+        promptRules: ["No text in pictures."],
+      };
+      m.cast = [
+        { id: "maya", description: "A girl with a lamp.", main: true, sheet: null, approved: false, previous: null },
+        { id: "dov", description: "Her grandfather.", main: false, sheet: null, approved: false, previous: null },
+      ];
+      for (const p of m.pages)
+        p.scene = { prompt: `Scene of page ${p.number}.`, alt: `Alt of page ${p.number}.`, cast: ["maya"] };
+    } else if (body.stage === "sheets") {
+      const c = m.cast.find((x) => x.id === key);
+      if (c) Object.assign(c, { previous: c.sheet, sheet: name("png"), approved: false });
+    } else if (body.stage === "pictures") {
+      const p = m.pages.find((x) => String(x.number) === key);
+      if (p) p.image = { file: name("jpg"), accepted: false, previous: p.image?.file ?? null, forText: hashOf(p) };
+    } else {
+      const p = m.pages.find((x) => String(x.number) === key);
+      if (p?.image) p.coloring = { file: name("png"), previous: p.coloring?.file ?? null, forImage: p.image.file };
+    }
+  };
+  m.run = running(1);
+  m.plan = doing.map((key, i) => (p: MockProject) => {
+    make(key);
+    p.rev += 1;
+    p.spentUsd += 0.5;
+    p.run = running(Math.min(i + 2, targets.length));
+  });
+  m.plan.push((p) => {
+    p.rev += 1;
+    p.run =
+      doing.length < targets.length
+        ? {
+            ...idleRun(),
+            state: "stopped",
+            status: "stopped: spend cap",
+            finishedAt: stamp(p.rev),
+            spentUsd: doing.length / 2,
+          }
+        : { ...idleRun(), state: "done", finishedAt: stamp(p.rev), spentUsd: doing.length / 2 };
+  });
+}
+
+const bump = (version: string | undefined, kind: string | undefined): string => {
+  const [a = 1, b = 0, c = 0] = (version ?? "").split(".").map(Number);
+  if (!version) return "1.0.0";
+  return kind === "minor" ? `${a}.${b + 1}.0` : `${a}.${b}.${c + 1}`;
+};
+
+/** What stops a publish, in the API's words. */
+function problemsOf(m: MockProject): string[] {
+  const out: string[] = [];
+  for (const p of m.pages) {
+    if (p.approvedHash !== hashOf(p)) out.push(`page ${p.number}: the words are not approved`);
+    if (!p.scene) out.push(`page ${p.number}: no picture scene`);
+    if (!p.image) out.push(`page ${p.number}: no picture`);
+    else if (!p.image.accepted) out.push(`page ${p.number}: the picture is not accepted`);
+    if (p.number !== 0 && !p.coloring) out.push(`page ${p.number}: no coloring page`);
+  }
+  return out;
+}
+
+const PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+  "base64",
+);
+
 const jsonBody = (route: Route): Record<string, unknown> => {
   try {
     return (route.request().postDataJSON() ?? {}) as Record<string, unknown>;
@@ -448,8 +672,24 @@ async function handleProject(route: Route, hit: RegExpExecArray, m: MockProjects
     const outline = rec.outline ?? [];
     const missing = outline.filter((o) => !rec.pages.some((p) => p.number === o.number)).length;
     const named = outline.filter((o) => asked?.includes(o.number)).length;
-    const items = stage === "outline" ? 1 : stage === "drafts" ? (asked && redo ? named : missing) : 0;
+    const askedCast = url.searchParams.get("cast")?.split(",");
+    const items =
+      stage === "outline"
+        ? 1
+        : stage === "drafts"
+          ? asked && redo
+            ? named
+            : missing
+          : targetsOf(rec, stage ?? "", asked, askedCast, redo).length;
     return send(200, { usd: Math.round(items * 40) / 100, items });
+  }
+  if (method === "GET" && rest.startsWith("files/")) {
+    if (m.failFiles.some((f) => rest.includes(f)) && !url.searchParams.has("r")) return fail(404, "no such file");
+    return route.fulfill({ status: 200, contentType: "image/png", body: PNG });
+  }
+  if (method === "GET" && rest === "check") {
+    const problems = problemsOf(rec);
+    return send(200, { ok: problems.length === 0, problems });
   }
   if (method === "DELETE" && !rest) {
     m.items = m.items.filter((x) => x.id !== id);
@@ -470,6 +710,9 @@ async function handleProject(route: Route, hit: RegExpExecArray, m: MockProjects
     ...(Array.isArray(b.questions) && b.questions.length ? { questions: b.questions as string[] } : {}),
     approvedHash:
       old && old.approvedHash === hashOf(old) && hashOf(words0(b)) === hashOf(old) ? old.approvedHash : null,
+    ...(old?.scene ? { scene: old.scene } : {}),
+    ...(old?.image ? { image: old.image } : {}),
+    ...(old?.coloring ? { coloring: old.coloring } : {}),
   });
   const words0 = (b: Record<string, unknown>): MockPage => ({
     number: 0,
@@ -484,6 +727,66 @@ async function handleProject(route: Route, hit: RegExpExecArray, m: MockProjects
     if (m.delayMs) await new Promise((r) => setTimeout(r, m.delayMs));
     await send(200, viewOf(rec));
   };
+  if (method === "PUT" && !rest) {
+    if (typeof body.capUsd === "number") rec.capUsd = body.capUsd;
+    return done();
+  }
+  if (method === "PUT" && rest === "setup") {
+    const b = body as { style: MockProject["style"]; cast: Array<{ id: string; description: string; main: boolean }> };
+    rec.style = b.style;
+    rec.cast = b.cast.map((c) => {
+      const old = rec.cast.find((x) => x.id === c.id);
+      return { sheet: null, approved: false, previous: null, ...old, ...c };
+    });
+    return done();
+  }
+  const pic = /^pages\/(\d+)\/(scene|picture)$/.exec(rest);
+  if (method === "PUT" && pic) {
+    const page = rec.pages.find((p) => p.number === Number(pic[1]));
+    if (!page) return fail(404, "unknown page");
+    if (pic[2] === "scene") {
+      const b = body as { prompt: string; alt: string; cast: string[] };
+      page.scene = { prompt: b.prompt, alt: b.alt, cast: b.cast };
+    } else if (body.target === "coloring") {
+      const c = page.coloring;
+      if (!c?.previous) return fail(409, "there is no earlier coloring page");
+      page.coloring = { file: c.previous, previous: c.file, forImage: page.image?.file ?? "" };
+    } else {
+      const i = page.image;
+      if (!i) return fail(409, "there is no picture");
+      if (body.usePrevious) {
+        if (!i.previous) return fail(409, "there is no earlier picture");
+        page.image = { file: i.previous, accepted: false, previous: i.file, forText: hashOf(page) };
+      } else if (body.accepted) i.accepted = true;
+    }
+    return done();
+  }
+  const castHit = /^cast\/([^/]+)\/(approval|sheet)$/.exec(rest);
+  if (method === "PUT" && castHit) {
+    const c = rec.cast.find((x) => x.id === decodeURIComponent(castHit[1] ?? ""));
+    if (!c) return fail(404, "unknown character");
+    if (castHit[2] === "approval") c.approved = !!body.approved;
+    else {
+      if (!c.previous) return fail(409, "there is no earlier sheet");
+      [c.sheet, c.previous, c.approved] = [c.previous, c.sheet, false];
+    }
+    return done();
+  }
+  if (method === "POST" && rest === "publish") {
+    if (problemsOf(rec).length) return fail(409, "the book cannot be published yet");
+    const version = bump(rec.published?.version, body.bump as string | undefined);
+    rec.versions.push({ version, at: stamp(rec.rev), by: "owner" });
+    rec.published = { version, at: stamp(rec.rev) };
+    rec.rev += 1;
+    return send(200, { version });
+  }
+  if (method === "POST" && rest === "restore") {
+    const version = String(body.version);
+    if (!rec.versions.some((x) => x.version === version)) return fail(404, "no such version");
+    rec.published = { version, at: stamp(rec.rev) };
+    rec.rev += 1;
+    return send(200, { version });
+  }
   if (method === "PUT" && rest === "manuscript") {
     rec.pages = [mockPage(0), mockPage(1), mockPage(2), mockPage(3)];
     return done();
@@ -524,10 +827,22 @@ async function handleProject(route: Route, hit: RegExpExecArray, m: MockProjects
   if (method === "POST" && rest === "run") {
     const b = body as { stage: string; pages?: number[]; redo?: boolean; note?: string };
     if (rec.run.state === "running") return fail(409, "a run is already going");
+    if (m.capRefuseNext) {
+      m.capRefuseNext = false;
+      return fail(409, "The spending limit for this book was reached.");
+    }
     const missing = (rec.outline ?? []).filter((o) => !rec.pages.some((p) => p.number === o.number)).length;
     if (b.stage === "drafts" && !b.redo && missing === 0)
       return fail(409, "nothing to do: no item is missing or out of date for this step");
-    startJob(rec, b, m.failRun);
+    if (["setup", "sheets", "pictures", "coloring"].includes(b.stage)) {
+      const w = b as { stage: string; pages?: number[]; cast?: string[]; redo?: boolean };
+      if (targetsOf(rec, w.stage, w.pages, w.cast, !!w.redo).length === 0)
+        return fail(409, "nothing to do: no item is missing or out of date for this step");
+      if (w.stage === "pictures" && rec.cast.some((c) => c.main && !c.approved))
+        return fail(409, "approve the sheet of every main character first");
+      startWork(rec, w, m.capItems);
+      m.capItems = null;
+    } else startJob(rec, b, m.failRun);
     m.failRun = false;
     rec.rev += 1;
     return send(202, viewOf(rec));

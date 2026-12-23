@@ -12,15 +12,25 @@ import type {
   AdminSupportThreadSummary,
   AdminSupportThreadView,
   BookBriefInput,
+  BookCastApprovalInput,
+  BookCastSheetInput,
+  BookCheckView,
   BookEstimateView,
   BookOutlineInput,
   BookPageApprovalInput,
   BookPagesInput,
   BookPageWordsInput,
+  BookPictureInput,
   BookProjectCreate,
   BookProjectSummary,
+  BookProjectUpdate,
   BookProjectView,
+  BookPublishInput,
+  BookPublishView,
+  BookRestoreInput,
   BookRunRequest,
+  BookSceneInput,
+  BookSetupInput,
   BookStage,
   CatalogEntryView,
 } from "../create/api-types";
@@ -105,6 +115,19 @@ export const adminApi = {
     call<BookProjectView>(project(id, `/pages/${n}`), "PUT", input),
   putPageApproval: (id: string, n: number, input: BookPageApprovalInput) =>
     call<BookProjectView>(project(id, `/pages/${n}/approval`), "PUT", input),
+  putProject: (id: string, input: BookProjectUpdate) => call<BookProjectView>(project(id), "PUT", input),
+  putSetup: (id: string, input: BookSetupInput) => call<BookProjectView>(project(id, "/setup"), "PUT", input),
+  putScene: (id: string, n: number, input: BookSceneInput) =>
+    call<BookProjectView>(project(id, `/pages/${n}/scene`), "PUT", input),
+  putCastApproval: (id: string, castId: string, input: BookCastApprovalInput) =>
+    call<BookProjectView>(project(id, `/cast/${enc(castId)}/approval`), "PUT", input),
+  putCastSheet: (id: string, castId: string, input: BookCastSheetInput) =>
+    call<BookProjectView>(project(id, `/cast/${enc(castId)}/sheet`), "PUT", input),
+  putPicture: (id: string, n: number, input: BookPictureInput) =>
+    call<BookProjectView>(project(id, `/pages/${n}/picture`), "PUT", input),
+  check: (id: string) => call<BookCheckView>(project(id, "/check")),
+  publish: (id: string, input: BookPublishInput) => call<BookPublishView>(project(id, "/publish"), "POST", input),
+  restore: (id: string, input: BookRestoreInput) => call<BookPublishView>(project(id, "/restore"), "POST", input),
   estimate: (id: string, stage: BookStage, scope: { pages?: number[]; cast?: string[]; redo?: boolean } = {}) => {
     const q = [`stage=${enc(stage)}`];
     if (scope.pages) q.push(`pages=${scope.pages.join(",")}`);

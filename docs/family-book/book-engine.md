@@ -74,5 +74,7 @@ Catalog: `CatalogBundle.kind` gains `"stored"` with `bookUrl = /api/books/<id>/b
 
 ## Details the lists above leave out
 
+- Style rules: at most `BOOK_RULES_MAX` (20) rules, each at most `BOOK_RULE_MAX` (1000) characters; the imported Hanukkah book has a 640-character rule. `BOOK_NOTE_MAX` (500) is for notes only.
+- Uploads are split to fit the page limits (long paragraphs, extra paragraphs and extra questions go to following pages; no word is dropped); a title over 120 or a question over 300 characters is refused with a message naming the page.
 - Glossary item: `{ term, definition }`, the same as `book.json`. Limits (page count 4 to 40, field lengths, upload sizes) and the picture-name rule are exported constants of `src/create/api-types.ts` (`BOOK_MIN_PAGES`, `BOOK_MAX_PAGES`, `MAX_MANUSCRIPT_BYTES`, `BOOK_PICTURE_NAME`, ...); each admin write has an input type there (`BookBriefInput`, `BookOutlineInput`, `BookPagesInput`, `BookPageWordsInput`, `BookSetupInput`, `BookSceneInput`, `BookCastApprovalInput`, `BookCastSheetInput`, `BookPageApprovalInput`, `BookPictureInput`, `BookRunRequest`, `BookPublishInput`, `BookRestoreInput`).
 - A missing `books` folder or container lists as empty; any other missing container is an error. `deleteOrder` never touches area `books`. Order ids and book ids are at most 40 characters everywhere; only the cost ledger also accepts `book-` followed by a book id (up to 45 characters).

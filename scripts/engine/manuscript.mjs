@@ -332,17 +332,71 @@ export function splitPages(blocks, { maxWords = 90 } = {}) {
   return { pages, bookTitle, hasManualBreaks };
 }
 
+/** What the API accepts for a page (BOOK_LIMITS in api/src/core/book-projects.ts); an upload is split to fit, never cut, so the admin can save every page. */
+export const PAGE_LIMITS = { pages: 39, paragraphs: 20, paragraph: 2000, title: 120, questions: 6, question: 300 };
+
+/** A long paragraph as pieces of at most `max` characters, cut at a sentence end, else at a space, else anywhere. */
+function pieces(text, max) {
+  const out = [];
+  let rest = text;
+  while (rest.length > max) {
+    const head = rest.slice(0, max);
+    const sentence = Math.max(head.lastIndexOf(". "), head.lastIndexOf("! "), head.lastIndexOf("? "));
+    const cut = sentence > 0 ? sentence + 1 : head.lastIndexOf(" ") > 0 ? head.lastIndexOf(" ") : max;
+    out.push(rest.slice(0, cut).trim());
+    rest = rest.slice(cut).trim();
+  }
+  if (rest) out.push(rest);
+  return out;
+}
+
+const quote = (text) => `"${text.split(/\s+/).slice(0, 5).join(" ")}…"`;
+const tooLong = (page, what, text, max) =>
+  new ManuscriptError(
+    `Page ${page}: the ${what} ${quote(text)} is too long (${max} characters at most). Shorten it in your document and upload it again.`,
+    "TOO_BIG",
+  );
+
+/**
+ * Pages whose words and questions fit the limits, with every word kept in order: a long paragraph is split, extra
+ * paragraphs and extra questions go to following pages. A title or a question that is too long is refused, never cut.
+ */
+function fitPages(pages, startAt) {
+  const out = [];
+  const chunks = (list, size) =>
+    Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, (i + 1) * size));
+  for (const p of pages) {
+    const here = startAt + out.length;
+    if (p.title && p.title.length > PAGE_LIMITS.title) throw tooLong(here, "title", p.title, PAGE_LIMITS.title);
+    for (const q of p.questions)
+      if (q.length > PAGE_LIMITS.question) throw tooLong(here, "question", q, PAGE_LIMITS.question);
+    const paras = p.paras.flatMap((t) => pieces(t, PAGE_LIMITS.paragraph));
+    const groups = paras.length ? chunks(paras, PAGE_LIMITS.paragraphs) : [[]];
+    const asked = chunks(p.questions, PAGE_LIMITS.questions);
+    for (const [i, g] of groups.entries())
+      out.push({ ...p, title: i === 0 ? p.title : null, paras: g, questions: i === 0 ? (asked[0] ?? []) : [] });
+    for (const q of asked.slice(1)) out.push({ ...p, title: null, paras: [], questions: q });
+  }
+  if (out.length > PAGE_LIMITS.pages)
+    throw new ManuscriptError(
+      `The story comes to ${out.length} pages, and a book can have ${PAGE_LIMITS.pages} story pages at most. Shorten the story or split it into two books.`,
+      "TOO_BIG",
+    );
+  return out;
+}
+
 /**
  * An upload to draft pages: { title, pages: [{ number, title, text, references: [], questions?, source: "upload" }] }.
  * Numbers start at `startAt` (the cover, number 0, is the caller's). Throws ManuscriptError (NO_TEXT when
  * the document holds no story).
  */
 export function manuscriptToPages(bytes, ext, { maxWords = 90, startAt = 1, ...limits } = {}) {
-  const { pages, bookTitle } = splitPages(readBlocks(bytes, ext, limits), { maxWords });
-  if (!pages.length) throw new ManuscriptError("No story text found in the document.", "NO_TEXT");
+  const split = splitPages(readBlocks(bytes, ext, limits), { maxWords });
+  const { bookTitle } = split;
+  if (!split.pages.length) throw new ManuscriptError("No story text found in the document.", "NO_TEXT");
   return {
     title: bookTitle,
-    pages: pages.map((p, i) => ({
+    pages: fitPages(split.pages, startAt).map((p, i) => ({
       number: startAt + i,
       title: p.title ?? (p.isQuestions ? "Q&A" : ""),
       text: p.paras,

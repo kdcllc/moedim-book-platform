@@ -98,7 +98,45 @@ const briefText = (brief) =>
     `Notes: ${brief.notes ?? ""}`,
   ].join("\n");
 
-const REFERENCES = { type: "array", items: { type: "string", maxLength: 80 } };
+const REFERENCES = { type: "array", maxItems: 12, items: { type: "string", maxLength: 80 } };
+
+/** The shape of the answer to the outline call; every limit is at most the API's. */
+export const outlineSchema = (n) => ({
+  type: "object",
+  required: ["outline"],
+  properties: {
+    outline: {
+      type: "array",
+      minItems: n,
+      maxItems: n,
+      items: {
+        type: "object",
+        required: ["title", "summary", "references"],
+        properties: {
+          title: { type: "string", minLength: 1, maxLength: 60 },
+          summary: { type: "string", minLength: 1, maxLength: 600 },
+          references: REFERENCES,
+        },
+      },
+    },
+  },
+});
+
+/** The shape of the answer to one page draft; every limit is at most the API's. */
+export const draftSchema = (isLast) => {
+  const props = {
+    text: { type: "array", minItems: 1, maxItems: 20, items: { type: "string", minLength: 1, maxLength: 2000 } },
+    references: REFERENCES,
+  };
+  if (isLast)
+    props.questions = {
+      type: "array",
+      minItems: 2,
+      maxItems: 6,
+      items: { type: "string", minLength: 1, maxLength: 300 },
+    };
+  return { type: "object", required: Object.keys(props), properties: props };
+};
 
 /**
  * The outline of a new book: one entry per story page (the cover is not outlined), numbered from `startAt`.
@@ -107,26 +145,7 @@ const REFERENCES = { type: "array", items: { type: "string", maxLength: 80 } };
  */
 export async function writeOutline({ brief, title = "", startAt = 1 }, ctx) {
   const n = Number(brief?.pageCount);
-  const schema = {
-    type: "object",
-    required: ["outline"],
-    properties: {
-      outline: {
-        type: "array",
-        minItems: n,
-        maxItems: n,
-        items: {
-          type: "object",
-          required: ["title", "summary", "references"],
-          properties: {
-            title: { type: "string", minLength: 1, maxLength: 60 },
-            summary: { type: "string", minLength: 1, maxLength: 600 },
-            references: REFERENCES,
-          },
-        },
-      },
-    },
-  };
+  const schema = outlineSchema(n);
   const system = loadEnginePrompt("outline").trim();
   const content =
     `Plan the outline of this book of exactly ${n} story pages.\n\n` +
@@ -190,12 +209,7 @@ export async function writeDrafts(
     wanted,
     async (o) => {
       const isLast = o.number === lastNumber;
-      const props = {
-        text: { type: "array", minItems: 1, items: { type: "string", minLength: 1 } },
-        references: REFERENCES,
-      };
-      if (isLast) props.questions = { type: "array", minItems: 2, items: { type: "string", minLength: 1 } };
-      const schema = { type: "object", required: Object.keys(props), properties: props };
+      const schema = draftSchema(isLast);
       const idx = outline.indexOf(o);
       const prev = outline[idx - 1];
       const next = outline[idx + 1];

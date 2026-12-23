@@ -159,3 +159,81 @@
   border-radius: var(--radius-sm);
   white-space: pre-wrap;
 }
+.books-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
+}
+.books-grid > li,
+.books-cards > li {
+  min-width: 0;
+}
+.books-pic {
+  margin: var(--space-2) 0;
+}
+.books-pic img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--radius-sm);
+}
+.books-pic .pic-failed {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+.books-clamp {
+  max-height: 9rem;
+  overflow: auto;
+}
+.books-redo {
+  margin-top: var(--space-2);
+}
+.books-redo .btn,
+.books-actions .btn,
+.books-tick {
+  min-height: 44px;
+}
+.books-tick {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  cursor: pointer;
+}
+.books-tickbox {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  margin: 0;
+}
+.books-fieldset {
+  border: 0;
+  margin: var(--space-3) 0;
+  padding: 0;
+  min-width: 0;
+}
+.books-cap {
+  margin: var(--space-3) 0;
+}
+.books-problems {
+  padding-left: var(--space-4);
+}
+.books-problems li {
+  margin: var(--space-2) 0;
+  overflow-wrap: anywhere;
+}
+.books-details summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  font-weight: 700;
+}
+.books-redo-form .field,
+.books-cap .field {
+  max-width: 100%;
+}
+.books-redo-form input[type="text"],
+.books-cap input {
+  width: 100%;
+  max-width: 24rem;
+}

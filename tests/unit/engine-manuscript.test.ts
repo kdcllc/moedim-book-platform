@@ -1,3 +1,4 @@
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { deflateRawSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 
@@ -241,5 +242,75 @@ describe("a file that cannot be read", () => {
   });
   it("names a document with no story text", () => {
     fails(() => manuscriptToPages(docx([{ text: "" }]), ".docx"), "NO_TEXT");
+  });
+});
+
+describe("an upload is split to what the admin can save, never cut", () => {
+  const sentence = "The lamp burned all night long. ";
+  const words = (t: string) => t.split(/\s+/).filter(Boolean);
+
+  it("keeps every word of long paragraphs and of more than six questions, in order", () => {
+    const long = sentence.repeat(120).trim();
+    const questions = Array.from({ length: 8 }, (_, i) => `Question ${i} is here?`);
+    const manyParas = Array.from({ length: 21 }, (_, i) => `Paragraph ${i}.`);
+    const r = manuscriptToPages(
+      docx([
+        { text: long, pageBefore: true },
+        ...manyParas.map((text) => ({ text })),
+        { text: "Questions", pageBefore: true },
+        ...questions.map((text) => ({ text })),
+      ]),
+      ".docx",
+    );
+    const pages = r.pages as Array<{ text: string[]; questions?: string[] }>;
+    for (const p of pages) {
+      expect(p.text.length).toBeLessThanOrEqual(20);
+      for (const t of p.text) expect(t.length).toBeLessThanOrEqual(2000);
+      expect((p.questions ?? []).length).toBeLessThanOrEqual(6);
+    }
+    expect(words(pages.flatMap((p) => p.text).join(" "))).toEqual(words([long, ...manyParas].join(" ")));
+    expect(pages.flatMap((p) => p.questions ?? [])).toEqual(questions);
+    expect(pages.length).toBeGreaterThan(2);
+  });
+
+  it("refuses a title over 120 characters and a question over 300, naming the page and quoting it", () => {
+    const title = `Judah and his brothers ${"x".repeat(120)}`;
+    expect(() => manuscriptToPages(docx([{ text: title, style: "Heading1" }, { text: "Story." }]), ".docx")).toThrow(
+      `Page 1: the title "${title}…" is too long (120 characters at most). Shorten it in your document and upload it again.`,
+    );
+    const question = `Why did the oil last ${"y".repeat(300)}`;
+    let err: { status?: number; message?: string } = {};
+    try {
+      manuscriptToPages(docx([{ text: "Story." }, { text: "Questions" }, { text: question }]), ".docx");
+    } catch (e) {
+      err = e as { status?: number; message?: string };
+    }
+    expect(err.status).toBe(400);
+    expect(err.message).toContain('Page 2: the question "Why did the oil last');
+    expect(err.message).toContain("(300 characters at most)");
+  });
+
+  it("refuses more pages than a book can hold", () => {
+    const many = Array.from({ length: 40 }, (_, i) => ({ text: `Page ${i}.`, pageBefore: true }));
+    expect(() => manuscriptToPages(docx(many), ".docx")).toThrow(/39 story pages at most/);
+  });
+
+  const storyFile = ["story", "story/books/hanukkah"]
+    .flatMap((d) => (existsSync(d) ? readdirSync(d).map((f) => `${d}/${f}`) : []))
+    .find((f) => /\.(odt|docx)$/i.test(f));
+  it.skipIf(!storyFile)("the repo's own story document imports as it did before the limits", () => {
+    const bytes = readFileSync(storyFile ?? "");
+    const ext = (storyFile ?? "").toLowerCase().endsWith(".odt") ? ".odt" : ".docx";
+    const old = splitPages(readBlocks(bytes, ext), { maxWords: 90 }).pages.map(
+      (p: { title: string | null; paras: string[]; questions: string[]; isQuestions: boolean }, i: number) => ({
+        number: 1 + i,
+        title: p.title ?? (p.isQuestions ? "Q&A" : ""),
+        text: p.paras,
+        references: [],
+        ...(p.isQuestions ? { questions: p.questions } : {}),
+        source: "upload",
+      }),
+    );
+    expect(manuscriptToPages(bytes, ext).pages).toEqual(old);
   });
 });

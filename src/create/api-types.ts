@@ -369,7 +369,12 @@ export const BOOK_CAST_MAX = 12;
 export const BOOK_CAST_ID = /^[a-z][a-z0-9-]{0,23}$/;
 export const BOOK_CAST_DESCRIPTION_MAX = 1000;
 export const BOOK_GLOSSARY_MAX = 60;
+export const BOOK_TERM_MAX = 80;
+export const BOOK_DEFINITION_MAX = 600;
 export const BOOK_NOTE_MAX = 500;
+/** One style rule, and how many a book may have. */
+export const BOOK_RULE_MAX = 1000;
+export const BOOK_RULES_MAX = 20;
 /** An upload: .docx or .odt, at most 5 MB, at most 50 MB unpacked. */
 export const MAX_MANUSCRIPT_BYTES = 5 * 1024 * 1024;
 export const MAX_MANUSCRIPT_UNPACKED_BYTES = 50 * 1024 * 1024;
