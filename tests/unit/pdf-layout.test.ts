@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 const layout = (await import("../../scripts/pdf/layout.mjs")) as Record<string, any>;
 const { planPages, pageHtml, GLOSSARY_PAGE_BUDGET, escapeHtml } = layout;
 
-const book = JSON.parse(readFileSync("public/book/book.json", "utf8"));
+const book = JSON.parse(readFileSync("tests/fixtures/books/hanukkah/book.json", "utf8"));
 const orderBook = (personalization: any) => ({ ...structuredClone(book), personalization });
 const kinds = (pages: any[]) => pages.map((p) => p.kind);
 

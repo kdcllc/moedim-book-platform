@@ -37,10 +37,15 @@ async function mockCatalogAndSample(page: Page): Promise<void> {
   await page.route("**/api/catalog", (route) =>
     route.fulfill({ contentType: "application/json", body: JSON.stringify(list) }),
   );
-  await page.route("**/books/sample/**", (route) => {
-    const path = new URL(route.request().url()).pathname.replace("/books/sample/", "");
-    if (path === "book.json")
-      return route.fulfill({ contentType: "application/json", body: readFileSync(join(FIX, path)) });
+  // Every book comes from /api/books/<id>/: the sample's files from the fixture folder, Hanukkah's from the site's own.
+  await page.route("**/api/books/*/**", (route) => {
+    const [, id = "", ...rest] = new URL(route.request().url()).pathname.replace("/api/books/", "/").split("/");
+    const path = rest.join("/");
+    if (path === "book.json") {
+      const file =
+        id === "sample" ? join(FIX, path) : join(process.cwd(), "tests", "fixtures", "books", "hanukkah", "book.json");
+      return route.fulfill({ contentType: "application/json", body: readFileSync(file) });
+    }
     return route.fulfill({ contentType: "image/png", body: PNG });
   });
 }
@@ -62,7 +67,7 @@ test("library to sample reader, back to the library, then to Hanukkah", async ({
   await expect(page.locator("#page-indicator")).toHaveText("Cover");
   await expect(page.locator('.page[data-offset="0"] img').first()).toHaveAttribute(
     "src",
-    /^\/books\/sample\/images\/p00\.jpg/,
+    /^\/api\/books\/sample\/images\/p00\.jpg/,
   );
 
   await page.locator("#btn-toc").click();
@@ -73,5 +78,8 @@ test("library to sample reader, back to the library, then to Hanukkah", async ({
   await cards.nth(0).click();
   await expect(page).toHaveURL(/\/$/);
   await expect(page.locator("#book-title")).not.toHaveText("The Sample Lantern");
-  await expect(page.locator('.page[data-offset="0"] img').first()).toHaveAttribute("src", /^\/images\//);
+  await expect(page.locator('.page[data-offset="0"] img').first()).toHaveAttribute(
+    "src",
+    /^\/api\/books\/hanukkah\/images\//,
+  );
 });

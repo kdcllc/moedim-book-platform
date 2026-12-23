@@ -211,6 +211,13 @@ button {
   text-align: center;
   margin-top: 40vh;
 }
+.load-retry {
+  margin-top: 12px;
+}
+.picture-reload {
+  display: block;
+  margin: 8px auto;
+}
 
 /* Hosted reader: sign-in and not-found screens (no book is open) */
 body.reader-notice .nav-btn,

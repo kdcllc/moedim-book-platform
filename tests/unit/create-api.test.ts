@@ -50,7 +50,7 @@ interface Res {
 function makeRoot(): string {
   const root = mkdtempSync(join(tmpdir(), "create-api-"));
   mkdirSync(join(root, "public", "book"), { recursive: true });
-  cpSync(join(REPO, "public", "book", "book.json"), join(root, "public", "book", "book.json"));
+  cpSync(join(REPO, "tests", "fixtures", "books", "hanukkah", "book.json"), join(root, "public", "book", "book.json"));
   return root;
 }
 

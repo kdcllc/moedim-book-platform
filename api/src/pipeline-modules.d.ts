@@ -55,6 +55,8 @@ declare module "*/scripts/family/book.mjs" {
     foundation: unknown;
     quality?: string;
     model?: string;
+    /** The order's base book id (the profile of its book decides the heroes); required. */
+    baseBook: string;
   }): Estimate;
   export function parseRedo(text: string | undefined | null, people?: string[] | null): RedoSpec;
 }
@@ -147,24 +149,79 @@ declare module "*/scripts/book-paths.mjs" {
     storyDir: string;
     pdfFile: string;
   }
-  export interface BuiltInCatalogEntry {
-    id: string;
-    title: string;
-    subtitle?: string;
-    language: string;
-    coverImage?: string;
-    status: "published";
-    sortOrder: number;
-    version: string;
-    personalizable: boolean;
-    bundle: { kind: "static"; bookUrl: string };
-    updatedAt: string;
-  }
   export const DEFAULT_BOOK_ID: string;
   export const BOOK_ID: RegExp;
   export function checkBookId(id: string): string;
   export function bookPaths(repoRoot: string, id?: string): BookPaths;
   export function listBooks(repoRoot: string): string[];
   export function parseBookArg(value: string): { id: string } | { path: string };
-  export function builtInCatalogEntry(repoRoot: string): BuiltInCatalogEntry;
+}
+
+declare module "*/scripts/book-utils.mjs" {
+  export function textHash(page: { text?: string[]; questions?: string[] }): string;
+}
+
+declare module "*/scripts/engine/manuscript.mjs" {
+  export class ManuscriptError extends Error {
+    code: string;
+    status: number;
+  }
+  export function manuscriptToPages(
+    bytes: Uint8Array,
+    ext: string,
+    opts?: { maxWords?: number; startAt?: number; maxBytes?: number; maxUnpacked?: number },
+  ): {
+    title: string;
+    pages: Array<{
+      number: number;
+      title: string;
+      text: string[];
+      references: string[];
+      questions?: string[];
+      source: "upload";
+    }>;
+  };
+}
+
+declare module "*/scripts/engine/run.mjs" {
+  export interface BookStageArgs {
+    project: Record<string, any>;
+    dir: string;
+    stage: "outline" | "drafts" | "setup" | "sheets" | "pictures" | "coloring";
+    pages?: number[];
+    cast?: string[];
+    redo?: boolean;
+    note?: string;
+    capUsd?: number;
+    runId?: string;
+  }
+  export interface BookStageDeps {
+    config?: Record<string, any>;
+    env?: Record<string, string | undefined>;
+    log?: (m: string) => void;
+    onProgress?: (p: { stage: string; item: unknown; done: number; total: number }) => void;
+    /** Called as soon as one item is finished (files written), before the next call. */
+    onChange?: (change: Record<string, any>) => Promise<void> | void;
+    /** Called after every ledger entry (a call made). */
+    onCost?: () => void;
+    clients?: { client?: unknown; fetchImpl?: typeof fetch; sleep?: (ms: number) => Promise<void>; pacer?: unknown };
+  }
+  export function runBookStage(
+    args: BookStageArgs,
+    deps: BookStageDeps,
+  ): Promise<{
+    status: string;
+    changes: Record<string, any>;
+    spentUsd: number;
+    /** Items the stage could not make: a page or a character, with a plain reason. */
+    refused?: Array<{ stage: "sheets" | "pictures" | "coloring"; page?: number; castId?: string; reason: string }>;
+  }>;
+}
+
+declare module "*/scripts/validate-book.mjs" {
+  export function validateBook(
+    book: unknown,
+    existing: { has(name: string): boolean },
+    opts?: { orderId?: string | null; catalogId?: string | null },
+  ): { problems: string[]; warnings: string[]; pages: number; pictures: number; coloring: number };
 }

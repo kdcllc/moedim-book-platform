@@ -1,9 +1,10 @@
-// Family book: where the hidden little Maccabee mouse goes on each page.
+// Family book: where the hidden little mouse goes on each page.
 // A pure module (no I/O): the spot is picked in code, from a seed and the page list, so that the spots
 // differ across the pages of one book and stay the same when a page is redrawn. The page-scene prompt
 // is told the spot (mouseHidingSpot in its request) and writes the mouse sentence for it.
 
 import { createHash } from "node:crypto";
+import { profileFacts } from "./profile.mjs";
 
 /**
  * The 8 outer cells of a 3x3 grid over the picture (never the centre).
@@ -58,9 +59,10 @@ function pickIndex(text, n) {
  * region and object (while the pages fit in the 8 x objects pairs).
  * @param {string} seed  e.g. the order id
  * @param {number[]} pageNumbers
+ * @param {string} [parts]  what of the mouse peeks out (the book's profile gives it; Hanukkah's is the default)
  * @returns {Record<number, { region: string, place: string, sentence: string }>}
  */
-export function pickMouseSpots(seed, pageNumbers) {
+export function pickMouseSpots(seed, pageNumbers, parts = profileFacts().mouseParts) {
   const pages = [...new Set(pageNumbers.map(Number))].sort((a, b) => a - b);
   const key = `${seed}|${pages.join(",")}`;
   const used = new Set();
@@ -82,7 +84,7 @@ export function pickMouseSpots(seed, pageNumbers) {
     out[n] = {
       region: region.id,
       place,
-      sentence: `Hide the mouse ${region.words}, half hidden behind ${place}, so only its head, ears, tiny shield and the tip of its spear peek out.`,
+      sentence: `Hide the mouse ${region.words}, half hidden behind ${place}, so only ${parts} peek out.`,
     };
   });
   return out;

@@ -20,8 +20,11 @@ import { chromium } from "@playwright/test";
 import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+// @ts-expect-error plain .mjs script, no type declarations
+const { HANUKKAH_PROFILE } = (await import("../../scripts/family/profile.mjs")) as Record<string, any>;
+
 const REPO = process.cwd();
-const REAL_PUBLIC = join(REPO, "public");
+const HANUKKAH = join(REPO, "tests", "fixtures", "books", "hanukkah");
 
 // @ts-expect-error plain .mjs script, no type declarations
 const mod = (await import("../../scripts/family/book.mjs")) as Record<string, any>;
@@ -108,7 +111,7 @@ function makeClient() {
   const plan = fallbackPlan(
     FAMILY.people,
     personalizedPages(foundation).map((p: any) => p.number),
-    pageBudgets(foundation),
+    pageBudgets(foundation, [], HANUKKAH_PROFILE),
   );
   return {
     apiKey: "claude-key-123456",
@@ -206,11 +209,11 @@ beforeAll(async () => {
   root = mkdtempSync(join(tmpdir(), "family-book-pdf-"));
   tmp.push(root);
   mkdirSync(join(root, "public", "book"), { recursive: true });
-  cpSync(join(REAL_PUBLIC, "book", "book.json"), join(root, "public", "book", "book.json"));
+  cpSync(join(REPO, "tests", "fixtures", "books", "hanukkah", "book.json"), join(root, "public", "book", "book.json"));
   // the foundation pictures the order book still points to: linked, never copied or changed
-  symlinkSync(join(REAL_PUBLIC, "images"), join(root, "public", "images"));
-  symlinkSync(join(REAL_PUBLIC, "coloring"), join(root, "public", "coloring"));
-  foundation = JSON.parse(readFileSync(join(REAL_PUBLIC, "book", "book.json"), "utf8"));
+  symlinkSync(join(HANUKKAH, "images"), join(root, "public", "images"));
+  symlinkSync(join(HANUKKAH, "coloring"), join(root, "public", "coloring"));
+  foundation = JSON.parse(readFileSync(join(HANUKKAH, "book.json"), "utf8"));
 
   noise = randomBytes(900 * 900 * 3);
 

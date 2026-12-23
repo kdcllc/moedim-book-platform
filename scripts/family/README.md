@@ -9,6 +9,10 @@ are used. Everything is written to a git-ignored folder (`family-test/`).
 (`book.mjs`, `book-people.mjs`, `book-pages.mjs`, `reader-copies.mjs`) also import it. It exports `redactKeys` and `configKeys`, the shared
 key redaction (a key of 8 or more characters is replaced by `[redacted]` in the text it is given).
 
+The family scripts read the base book from the local folders (Hanukkah's `public/book/book.json`, another book's
+`public/books/<id>/`), which are git-ignored and filled by `npm run book:pull -- <id>`. A fresh clone has no book
+until you pull one; the hosted API reads the same files from storage.
+
 ## Run order
 
 ```
@@ -343,8 +347,24 @@ The mouse is best-effort: a missing or extra mouse never fails a picture and nev
 characters, `null` when unusable), and the assembled order book gives a page drawn for the family
 `"hiddenMouse": { "hint": "<mouseSpot>" }` only when a mouse was found. Foundation pages never have one.
 
+## Family profile: books other than Hanukkah
+
+A book names its own time and place in an optional top-level `family` of `book.json` (`setting`, `clothing`,
+`heroes` as cast ids, `notes`, `mouse { name, look }`; limits in `docs/family-book/book-engine.md`). Base book
+`hanukkah` without the field uses the built-in profile in `profile.mjs`, so its prompts stay byte-identical
+(`tests/fixtures/family-golden/` holds the text from before; `tests/unit/family-any-book.test.ts` compares it).
+`familyProfile(book, baseBook)` gives the profile, or a plain error before any spend: the book has no profile
+("not ready for families"), or a profile field holds a word of `RISKY_WORDS`.
+
+The prompt files in `prompts/family/` hold `[[token]]` placeholders for every fact that depends on the book
+(`renderPrompt` in `profile.mjs` fills them; an unknown token is an error, a token alone on its line with an empty
+value drops the line). The scene check, the forbidden-word lists, the hero ids (page budgets), the outfit line
+and the mouse text come from the profile too. An order book of a book with its own profile writes
+`hiddenMouse.name`, which the reader uses in "Can you find the hidden ... ?"; the profile itself is not copied
+into the order book. Hanukkah order books carry no name and the reader says "Maccabee mouse" as before.
+
 ## Safety rules
 
 - The synthetic family is made up; the children are illustrated, never photoreal.
 - A refused image request is recorded and never re-sent, reworded or retried.
-- Nothing here edits `public/book/book.json`.
+- Nothing here edits a book's `book.json`.

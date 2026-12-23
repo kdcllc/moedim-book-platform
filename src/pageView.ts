@@ -54,9 +54,9 @@ export function dedicationView(book: Book): Page | null {
 }
 
 /** The hidden-mouse game under a family picture: the question and a "Need a hint?" disclosure. */
-export function buildMouseHunt(hint: string): HTMLElement {
+export function buildMouseHunt(hint: string, name?: string): HTMLElement {
   const box = el("div", "mouse-hunt");
-  box.append(el("p", "mouse-question", "\u{1F42D} Can you find the hidden Maccabee mouse?"));
+  box.append(el("p", "mouse-question", `\u{1F42D} Can you find the hidden ${name?.trim() || "Maccabee mouse"}?`));
   const details = el("details", "mouse-hint");
   details.append(el("summary", null, "Need a hint?"));
   // textContent only: the hint comes from the order book, never HTML.
@@ -65,12 +65,19 @@ export function buildMouseHunt(hint: string): HTMLElement {
   return box;
 }
 
+/** A page's name for headings, labels and lists: its title, or "Page N" when the title is blank ("Cover" for page 0). */
+export function pageName(page: Pick<Page, "number" | "title">): string {
+  const t = page.title?.trim();
+  if (t) return t;
+  return page.number === 0 ? "Cover" : `Page ${page.number}`;
+}
+
 export function buildPage(page: Page, book: Book, glossary: Map<string, GlossaryEntry>): HTMLElement {
   if (page.number === DEDICATION_NUMBER) return buildDedication(page);
   const root = el("article", "page");
   const isCover = page.number === 0;
   if (isCover) root.classList.add("cover");
-  root.setAttribute("aria-label", isCover ? book.title : page.title);
+  root.setAttribute("aria-label", isCover ? book.title : pageName(page));
 
   const figure = el("div", "page-figure");
   const src = assetUrl(page.image.file);
@@ -91,7 +98,7 @@ export function buildPage(page: Page, book: Book, glossary: Map<string, Glossary
   root.append(body);
   // Under the picture: first in the body on story pages, after the title block on the cover.
   const mouseHint = page.hiddenMouse?.hint?.trim();
-  const mouseHunt = mouseHint ? buildMouseHunt(mouseHint) : null;
+  const mouseHunt = mouseHint ? buildMouseHunt(mouseHint, page.hiddenMouse?.name) : null;
 
   if (isCover) {
     body.append(el("h2", "page-title", book.title));
@@ -113,7 +120,7 @@ export function buildPage(page: Page, book: Book, glossary: Map<string, Glossary
   }
 
   if (mouseHunt) body.append(mouseHunt);
-  if (book.showPageTitles !== false) body.append(el("h2", "page-title", page.title));
+  if (book.showPageTitles !== false && page.title?.trim()) body.append(el("h2", "page-title", page.title));
 
   if (page.text.length) {
     const textBox = el("div", "page-text");

@@ -11,7 +11,7 @@ import type {
   SupportThreadView,
 } from "../../../src/create/api-types.js";
 import type { EmailMessage, EmailSender } from "../email/ports.js";
-import { buildAdminNotice, buildCustomerNotice, siteUrlOf } from "../email/support.js";
+import { buildAdminNotice, buildCustomerNotice, HANUKKAH_TITLE, siteUrlOf } from "../email/support.js";
 import {
   ConflictError,
   type CoreRequest,
@@ -180,18 +180,36 @@ async function adminAddresses(ctx: SupportContext): Promise<string[]> {
   return out;
 }
 
-async function noticeAdmins(ctx: SupportContext, tid: string): Promise<void> {
+/**
+ * The title of the book the thread's order personalizes: Hanukkah's fixed title for a Hanukkah order, the catalog title
+ * for another book, Hanukkah's when the thread has no order, null (neutral wording in the notice) when the title cannot be read.
+ */
+async function bookTitleOf(ctx: SupportContext, t: SupportThreadRecord): Promise<string | null> {
+  try {
+    if (!t.orderId || !ORDER_ID.test(t.orderId)) return HANUKKAH_TITLE; // no order: the wording it always had
+    const order = await ctx.stores.orders.get(t.orderId);
+    if (!order) return null;
+    const base = order.baseBook ?? "hanukkah";
+    if (base === "hanukkah") return HANUKKAH_TITLE;
+    return (await ctx.stores.catalog.get(base))?.title?.trim() || null;
+  } catch {
+    return null;
+  }
+}
+
+async function noticeAdmins(ctx: SupportContext, t: SupportThreadRecord): Promise<void> {
   if (!ctx.email) return;
   const site = siteUrlOf(ctx.env);
+  const title = await bookTitleOf(ctx, t);
   await notify(
     ctx,
-    (await adminAddresses(ctx)).map((to) => buildAdminNotice(to, tid, site)),
+    (await adminAddresses(ctx)).map((to) => buildAdminNotice(to, t.id, site, title)),
   );
 }
 
 async function noticeCustomer(ctx: SupportContext, t: SupportThreadRecord): Promise<void> {
   if (!ctx.email || !t.ownerEmail || !t.ownerEmail.includes("@")) return;
-  await notify(ctx, [buildCustomerNotice(t.ownerEmail, t.id, siteUrlOf(ctx.env))]);
+  await notify(ctx, [buildCustomerNotice(t.ownerEmail, t.id, siteUrlOf(ctx.env), await bookTitleOf(ctx, t))]);
 }
 
 /** 429 when the person already wrote SUPPORT_HOURLY_LIMIT customer messages in the last hour (from their own threads). */
@@ -256,7 +274,7 @@ export async function handleSupport(
         try {
           const saved = await stores.support.create(rec);
           await audit(ctx, "support.create", who, saved.id);
-          await noticeAdmins(ctx, saved.id);
+          await noticeAdmins(ctx, saved);
           return jsonResponse(201, customerView(saved));
         } catch (e) {
           if (!(e instanceof ConflictError)) throw e;
@@ -301,7 +319,7 @@ export async function handleSupport(
         if (who.email) t.ownerEmail = who.email;
       });
       await audit(ctx, "support.reply", who, tid);
-      await noticeAdmins(ctx, tid);
+      await noticeAdmins(ctx, thread);
       return jsonResponse(201, customerView(thread));
     }
     if (rest[2] === "close" || rest[2] === "reopen") {

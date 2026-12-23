@@ -1,5 +1,5 @@
 // Shared test helpers: temp roots, tiny image bytes, a fake Workflow and a harness around createCoreHandler.
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createFsStores } from "../src/adapters/fs.js";
@@ -7,6 +7,8 @@ import { createCoreHandler } from "../src/core/handler.js";
 import type { EmailSender } from "../src/email/ports.js";
 import type {
   AuditEntry,
+  BookProjectRecord,
+  BookRunRequest,
   CatalogRecord,
   CoreRequest,
   CoreResponse,
@@ -28,7 +30,37 @@ export function cleanTempRoots(): void {
   for (const d of tempRoots.splice(0)) rmSync(d, { recursive: true, force: true });
 }
 
-export const foundation = JSON.parse(readFileSync(path.join(REPO, "public", "book", "book.json"), "utf8"));
+export const foundation = JSON.parse(
+  readFileSync(path.join(REPO, "tests", "fixtures", "books", "hanukkah", "book.json"), "utf8"),
+);
+
+/** The version the seeded Hanukkah base book is stored under. */
+export const FOUNDATION_VERSION: string = foundation.version;
+
+/**
+ * Seeds a published, personalizable `hanukkah` catalog entry and the stored base book (public/book/book.json as
+ * `v/<version>/book.json`) straight into a filesystem store root, so an order made on `root` finds its base book.
+ */
+export function seedHanukkah(root: string): void {
+  const v = FOUNDATION_VERSION;
+  const entry: CatalogRecord = {
+    id: "hanukkah",
+    title: "The Story of Hanukkah",
+    language: "en",
+    status: "published",
+    sortOrder: 0,
+    version: v,
+    personalizable: true,
+    bundle: { kind: "stored", bookUrl: "/api/books/hanukkah/book.json" },
+    updatedAt: "2026-12-01T12:00:00.000Z",
+    etag: "seed",
+  };
+  mkdirSync(path.join(root, "catalog"), { recursive: true });
+  writeFileSync(path.join(root, "catalog", "hanukkah.json"), JSON.stringify(entry));
+  const dir = path.join(root, "files", "books", "hanukkah", "v", v);
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(path.join(dir, "book.json"), JSON.stringify(foundation));
+}
 
 /** A valid 1x1 PNG. */
 export const PNG = Uint8Array.from(
@@ -60,6 +92,7 @@ export interface Reply {
 
 export interface FakeWorkflow extends Workflow {
   started: Array<{ orderId: string; req: RunRequest }>;
+  startedBooks: Array<{ bookId: string; req: BookRunRequest }>;
   statusValue: "running" | "done" | "failed" | "unknown";
   onStart?: (orderId: string, req: RunRequest) => void | Promise<void>;
   failStart?: Error;
@@ -97,11 +130,12 @@ export function makeHarness(
     env?: Record<string, string | undefined>;
     wrapStores?: (s: Stores) => Stores;
     email?: EmailSender;
-    /** Where the books are (the built-in catalog entry and the workspace read from there); default: this checkout. */
-    repoRoot?: string;
+    /** False leaves the catalog and the book storage empty (default: Hanukkah is published and stored). */
+    seedBaseBook?: boolean;
   } = {},
 ): Harness {
   const root = tempRoot();
+  if (opts.seedBaseBook !== false) seedHanukkah(root);
   const base = createFsStores(root);
   const audits: AuditEntry[] = [];
   const stores0: Stores = {
@@ -118,12 +152,17 @@ export function makeHarness(
   const errors: unknown[] = [];
   const workflow: FakeWorkflow = {
     started: [],
+    startedBooks: [],
     statusValue: "running",
     async start(orderId, req) {
       if (workflow.failStart) throw workflow.failStart;
       if (workflow.onStart) await workflow.onStart(orderId, req);
       workflow.started.push({ orderId, req });
       return { instanceId: `${orderId}-inst-${workflow.started.length}` };
+    },
+    async startBook(bookId, req) {
+      workflow.startedBooks.push({ bookId, req });
+      return { instanceId: `${bookId}-inst` };
     },
     async status() {
       return workflow.statusValue;
@@ -132,7 +171,6 @@ export function makeHarness(
   const handler = createCoreHandler({
     stores,
     workflow,
-    foundation,
     env: { FAMILY_ORDER_CAP: "20", ...opts.env },
     now: () => clock.t,
     readPrincipal: (r: CoreRequest) => {
@@ -141,7 +179,6 @@ export function makeHarness(
     },
     onError: (e) => errors.push(e),
     email: opts.email,
-    repoRoot: opts.repoRoot,
   });
   async function call(method: string, p: string, o: CallOpts = {}): Promise<Reply> {
     const who = o.who === undefined ? "alice" : o.who;
@@ -246,11 +283,57 @@ export function catalogEntry(id = "sample", over: Partial<CatalogRecord> = {}): 
   };
 }
 
-/** Stores one catalog entry through the catalog port. */
+/** Stores one catalog entry through the catalog port (and, when it is personalizable, a stored base book). */
 export async function seedCatalog(
   stores: Stores,
   id = "sample",
   over: Partial<CatalogRecord> = {},
 ): Promise<CatalogRecord> {
-  return stores.catalog.put(catalogEntry(id, over));
+  const rec = catalogEntry(id, over);
+  // A personalizable book is also stored (as its current version), so an order made on it finds its base book.
+  if (rec.personalizable && !(await stores.files.get("books", id, `v/${rec.version}/book.json`)))
+    await stores.files.put(
+      "books",
+      id,
+      `v/${rec.version}/book.json`,
+      enc(JSON.stringify(foundation)),
+      "application/json",
+    );
+  return stores.catalog.put(rec);
+}
+
+/** A book project with valid defaults (a new, empty project at the manuscript step). */
+export function bookRecord(id = "purim", over: Partial<BookProjectRecord> = {}): BookProjectRecord {
+  const now = "2026-12-01T12:00:00.000Z";
+  return {
+    id,
+    title: `Book ${id}`,
+    language: "en",
+    createdAt: now,
+    createdBy: "hash-admin",
+    updatedAt: now,
+    step: "manuscript",
+    brief: null,
+    outline: null,
+    pages: [],
+    glossary: [],
+    style: null,
+    cast: [],
+    capUsd: 20,
+    run: {
+      state: "idle",
+      status: null,
+      until: null,
+      startedAt: null,
+      finishedAt: null,
+      redoPages: null,
+      capUsd: null,
+      spentUsd: 0,
+      error: null,
+      instanceId: null,
+    },
+    published: null,
+    versions: [],
+    ...over,
+  };
 }

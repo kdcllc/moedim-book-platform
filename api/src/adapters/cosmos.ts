@@ -1,5 +1,5 @@
 // Azure Cosmos DB stores: orders (/id, _etag concurrency), costs (/orderId), audit (/action);
-// codes and sessions (/id, per-item ttl in seconds, so Cosmos removes them).
+// books (/id, _etag concurrency); codes and sessions (/id, per-item ttl in seconds, so Cosmos removes them).
 import { randomUUID } from "node:crypto";
 import { CosmosClient } from "@azure/cosmos";
 import type { TokenCredential } from "@azure/identity";
@@ -8,6 +8,8 @@ import {
   type AccountStore,
   type AuditEntry,
   type AuditLog,
+  type BookProjectRecord,
+  type BookProjectStore,
   type CatalogRecord,
   type CatalogStore,
   type CodeStore,
@@ -27,7 +29,7 @@ import {
   type SupportThreadRecord,
 } from "../ports.js";
 import { asAccount } from "./accounts.js";
-import { checkOrderId } from "./paths.js";
+import { checkCostId, checkOrderId } from "./paths.js";
 
 // Duplicate of BOOK_ID (src/create/api-types.ts): the API cannot import runtime values from src/create.
 const BOOK_ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
@@ -84,6 +86,7 @@ export function createCosmosStores(endpoint: string, database: string, credentia
   const settingsC = db.container("settings");
   const supportC = db.container("support");
   const catalogC = db.container("catalog");
+  const booksC = db.container("books");
   const codesC = db.container("codes");
   const sessionsC = db.container("sessions");
 
@@ -287,11 +290,11 @@ export function createCosmosStores(endpoint: string, database: string, credentia
 
   const costs: CostLog = {
     async add(e: CostEntry) {
-      checkOrderId(e.orderId);
+      checkCostId(e.orderId);
       await costsC.items.create({ id: randomUUID(), ...e });
     },
     async listByOrder(orderId) {
-      checkOrderId(orderId);
+      checkCostId(orderId);
       const { resources } = await costsC.items
         .query(
           { query: "SELECT * FROM c WHERE c.orderId = @o ORDER BY c.at", parameters: [{ name: "@o", value: orderId }] },
@@ -311,7 +314,7 @@ export function createCosmosStores(endpoint: string, database: string, credentia
     },
     async sumByOrders(orderIds) {
       if (orderIds.length === 0) return 0;
-      for (const id of orderIds) checkOrderId(id);
+      for (const id of orderIds) checkCostId(id);
       const { resources } = await costsC.items
         .query({
           query: "SELECT VALUE SUM(c.usd) FROM c WHERE ARRAY_CONTAINS(@ids, c.orderId)",
@@ -393,5 +396,48 @@ export function createCosmosStores(endpoint: string, database: string, credentia
     },
   };
 
-  return { orders, costs, audit, accounts, settings, support, catalog, codes, sessions };
+  // Book projects: partition /id, document id = book id. A missing container lists as empty and reads as "none".
+  const books: BookProjectStore = {
+    async create(b) {
+      checkBookId(b.id);
+      try {
+        const { resource } = await booksC.items.create(withoutEtag(b));
+        return strip<BookProjectRecord>(resource as unknown as Record<string, unknown>);
+      } catch (e) {
+        if (code(e) === 409) throw new ConflictError();
+        throw e;
+      }
+    },
+    async get(id) {
+      return readDoc<BookProjectRecord>(booksC, checkBookId(id));
+    },
+    async put(b) {
+      checkBookId(b.id);
+      if (!b.etag) throw new ConflictError();
+      try {
+        const { resource } = await booksC
+          .item(b.id, b.id)
+          .replace(withoutEtag(b), { accessCondition: { type: "IfMatch", condition: b.etag } });
+        return strip<BookProjectRecord>(resource as unknown as Record<string, unknown>);
+      } catch (e) {
+        if (code(e) === 412) throw new ConflictError();
+        if (code(e) === 404) throw new NotFoundError();
+        throw e;
+      }
+    },
+    async delete(id) {
+      await deleteDoc(booksC, checkBookId(id));
+    },
+    async list() {
+      try {
+        const { resources } = await booksC.items.query({ query: "SELECT * FROM c" }).fetchAll();
+        return resources.map((r) => strip<BookProjectRecord>(r as unknown as Record<string, unknown>));
+      } catch (e) {
+        if (code(e) === 404) return [];
+        throw e;
+      }
+    },
+  };
+
+  return { orders, costs, audit, accounts, settings, support, catalog, books, codes, sessions };
 }

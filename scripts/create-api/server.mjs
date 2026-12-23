@@ -22,7 +22,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { basename, dirname, join, resolve, sep } from "node:path";
-import { BOOK_ID, bookPaths, builtInCatalogEntry, DEFAULT_BOOK_ID } from "../book-paths.mjs";
+import { BOOK_ID, DEFAULT_BOOK_ID, localBookFile } from "../book-paths.mjs";
 import { redactKeys } from "../family/lib.mjs";
 import { orderPaths, personalizedPages, readerFileName, validateFamily } from "../family/order.mjs";
 import { PROGRESS_FILE, readRunCurrent } from "../family/progress-file.mjs";
@@ -298,7 +298,7 @@ export function createApiHandler({ repoRoot, runner, now = Date.now, env = proce
   // The number of pages that get a family picture, from the foundation book (re-read when the file changes).
   const foundationCaches = new Map();
   function pagesTotal(baseBook = DEFAULT_BOOK_ID) {
-    const file = bookPaths(root, baseBook).bookFile;
+    const file = localBookFile(root, baseBook);
     const foundationCache = foundationCaches.get(baseBook) ?? { mtimeMs: -1, total: null };
     let st;
     try {
@@ -359,30 +359,41 @@ export function createApiHandler({ repoRoot, runner, now = Date.now, env = proce
   const baseBookOf = (marker) =>
     typeof marker?.baseBook === "string" && BOOK_ID.test(marker.baseBook) ? marker.baseBook : DEFAULT_BOOK_ID;
 
-  // The published catalog: catalog/*.json under STORE_FS_ROOT (the API's fs store layout), else the built-in entry.
-  function catalogList() {
-    const builtIn = () => ({ books: [builtInCatalogEntry(root)], source: "built-in" });
+  // Every stored catalog record: catalog/*.json under STORE_FS_ROOT (the API's fs store layout); null when the store
+  // cannot be read. A corrupt file fails the whole read, as the hosted fs adapter's list() does.
+  function storedCatalog() {
     try {
       const dir = resolve(env.STORE_FS_ROOT || ".api-data", "catalog");
-      const all = readdirSync(dir)
+      return readdirSync(dir)
         .filter((n) => n.endsWith(".json") && BOOK_ID.test(n.slice(0, -5)))
-        // a corrupt file fails the whole read (built-in below), as the hosted fs adapter's list() does
         .map((n) => JSON.parse(readFileSync(join(dir, n), "utf8")))
         .filter((e) => isObject(e) && typeof e.id === "string" && BOOK_ID.test(e.id))
         .map(({ etag, ...entry }) => entry); // the same shape as the hosted view(): no etag
-      if (all.length === 0) return builtIn();
-      const books = all.filter((e) => e.status === "published");
-      // Hanukkah is always offered unless the store has its own record (whatever its status): that one wins.
-      if (!all.some((e) => e.id === DEFAULT_BOOK_ID)) books.push(builtInCatalogEntry(root));
-      books.sort(
-        (a, b) =>
-          (Number(a.sortOrder) || 0) - (Number(b.sortOrder) || 0) ||
-          (a.title < b.title ? -1 : a.title > b.title ? 1 : 0),
-      );
-      return { books, source: "database" };
     } catch {
-      return builtIn();
+      return null;
     }
+  }
+
+  // The published catalog. No book is built in: with an empty or unreadable store the library lists nothing
+  // ("No books yet.").
+  function catalogList() {
+    const all = storedCatalog();
+    if (!all || all.length === 0) return { books: [], source: "built-in" };
+    const books = all.filter((e) => e.status === "published");
+    books.sort(
+      (a, b) =>
+        (Number(a.sortOrder) || 0) - (Number(b.sortOrder) || 0) || (a.title < b.title ? -1 : a.title > b.title ? 1 : 0),
+    );
+    return { books, source: "database" };
+  }
+
+  // Local dev only: Hanukkah (the test copy, or a pulled book) can be personalized unless the store has its own record
+  // of it, whatever its status; that record wins.
+  function canPersonalize(baseBook) {
+    const stored = storedCatalog() ?? [];
+    const own = stored.find((e) => e.id === baseBook);
+    if (own) return own.status === "published" && own.personalizable === true;
+    return baseBook === DEFAULT_BOOK_ID;
   }
 
   function buildView(id) {
@@ -578,8 +589,7 @@ export function createApiHandler({ repoRoot, runner, now = Date.now, env = proce
       throw new HttpError(400, "consent and adult must both be true");
     const explicit = body.baseBook !== undefined && body.baseBook !== null;
     const baseBook = explicit ? body.baseBook : DEFAULT_BOOK_ID;
-    if (!catalogList().books.some((b) => b.id === baseBook && b.personalizable === true))
-      throw new HttpError(400, "this book cannot be personalized");
+    if (!canPersonalize(baseBook)) throw new HttpError(400, "this book cannot be personalized");
     mkdirSync(famRoot, { recursive: true });
     for (let tries = 0; tries < 20; tries++) {
       const id = `fam-${randomBytes(4).toString("hex")}`;

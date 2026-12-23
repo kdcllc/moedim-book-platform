@@ -4,8 +4,9 @@ import { createHash } from "node:crypto";
 import { utimesSync } from "node:fs";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
+import { textHash } from "../src/pipeline.js";
 import { ConflictError } from "../src/ports.js";
-import { cleanTempRoots, dec, enc, JPG, makeHarness, PEOPLE, PNG, seedOrder } from "./helpers.js";
+import { bookRecord, cleanTempRoots, dec, enc, JPG, makeHarness, PEOPLE, PNG, seedOrder } from "./helpers.js";
 
 afterAll(cleanTempRoots);
 
@@ -702,5 +703,77 @@ describe("GET files and pdf", () => {
     // the urls resolve
     expect((await h.call("GET", pages[0]!.imageUrl!.split("?")[0]!)).status).toBe(200);
     expect(((await h.call("GET", pages[0]!.imageUrl!.split("?")[0]!)).body as Uint8Array).length).toBe(PNG.length);
+  });
+});
+
+describe("book projects through the real handler", () => {
+  const admin = { who: "u-owner", email: "owner@example.com" };
+  const dana = { who: "u-dana", email: "dana@example.com" };
+  const harness = () => makeHarness({ env: { ["OWNER_EMAIL"]: "owner@example.com" } });
+
+  it("lets an admin create, save a brief and start a run; refuses signed-out and non-admin callers", async () => {
+    const h = harness();
+    const made = await h.call("POST", "/api/admin/projects", { ...admin, json: { id: "purim", title: "Purim" } });
+    expect(made.status).toBe(201);
+    const brief = await h.call("PUT", "/api/admin/projects/purim/brief", {
+      ...admin,
+      json: { topic: "Queen Esther", pageCount: 6 },
+    });
+    expect(brief.status).toBe(200);
+    const run = await h.call("POST", "/api/admin/projects/purim/run", { ...admin, json: { stage: "outline" } });
+    expect(run.status).toBe(202);
+    expect(h.workflow.startedBooks.map((s) => [s.bookId, s.req.stage])).toEqual([["purim", "outline"]]);
+    const anon = await h.call("GET", "/api/admin/projects", { who: null });
+    expect(anon.status).toBe(401);
+    const other = await h.call("GET", "/api/admin/projects", dana);
+    const known = await h.call("GET", "/api/admin/catalog", dana);
+    expect(other.status).toBe(404);
+    expect(other.json).toEqual(known.json);
+    expect(
+      (await h.call("POST", "/api/admin/projects/purim/run", { ...dana, json: { stage: "outline" } })).status,
+    ).toBe(404);
+  });
+
+  it("publishes with the admin's hash in the audit, and the public route then serves the book without a session", async () => {
+    const h = harness();
+    const pages = [0, 1].map((n) => {
+      const text = [`Words ${n}`];
+      const hash = textHash({ text });
+      return {
+        number: n,
+        title: `Page ${n}`,
+        text,
+        references: [],
+        source: "admin" as const,
+        approved: true,
+        approvedHash: hash,
+        scene: { prompt: `Scene ${n}`, alt: `Alt ${n}`, cast: [], forText: hash },
+        image: { file: `p0${n}-aaaa${n}.jpg`, accepted: true, previous: null, forText: hash },
+        coloring: n === 0 ? null : { file: `p0${n}-aaaa${n}.png`, previous: null, forImage: `p0${n}-aaaa${n}.jpg` },
+      };
+    });
+    for (const p of pages) {
+      const img = p.image.file;
+      await h.stores.files.put("books", "purim", `draft/images/${img}`, JPG, "image/jpeg");
+      await h.stores.files.put("books", "purim", `draft/art/images/${img.replace(".jpg", ".png")}`, PNG, "image/png");
+      if (p.coloring) await h.stores.files.put("books", "purim", `draft/coloring/${p.coloring.file}`, PNG, "image/png");
+    }
+    await h.stores.books.create(
+      bookRecord("purim", {
+        step: "pictures",
+        subtitle: "A story",
+        pages,
+        style: { imageStyle: "watercolor", coloringStyle: "line art", promptRules: ["no names"] },
+      }),
+    );
+    expect((await h.call("GET", "/api/books/purim/book.json", { who: null })).status).toBe(404);
+    const r = await h.call("POST", "/api/admin/projects/purim/publish", { ...admin, json: {} });
+    expect(r.status).toBe(200);
+    const audit = h.audits.find((a) => a.action === "book.publish");
+    expect(audit?.bookId).toBe("purim");
+    expect(audit?.userHash).toBe(createHash("sha256").update(admin.who).digest("hex"));
+    const pub = await h.call("GET", "/api/books/purim/book.json", { who: null });
+    expect(pub.status).toBe(200);
+    expect(JSON.parse(dec(pub.body as Uint8Array)).version).toBe("1.0.0");
   });
 });

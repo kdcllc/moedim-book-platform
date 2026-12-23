@@ -81,7 +81,10 @@ describe("local wizard API: catalog and baseBook", () => {
     root = mkdtempSync(join(tmpdir(), "create-api-catalog-"));
     store = join(root, "store");
     mkdirSync(join(root, "public", "book"), { recursive: true });
-    cpSync(join(REPO, "public", "book", "book.json"), join(root, "public", "book", "book.json"));
+    cpSync(
+      join(REPO, "tests", "fixtures", "books", "hanukkah", "book.json"),
+      join(root, "public", "book", "book.json"),
+    );
     const handler = createApiHandler({
       repoRoot: root,
       runner: createFakeRunner({ repoRoot: root, delayMs: 10 }),
@@ -101,18 +104,18 @@ describe("local wizard API: catalog and baseBook", () => {
     rmSync(root, { recursive: true, force: true });
   });
 
-  it("answers the built-in Hanukkah entry when the catalog folder is missing", async () => {
+  it("lists no book when the catalog folder is missing: no built-in Hanukkah entry", async () => {
     const r = await call(port, "GET", "/api/catalog");
     expect(r.status).toBe(200);
     expect(r.json.source).toBe("built-in");
-    expect((r.json.books ?? []).map((b: CatalogEntryView) => b.id)).toEqual(["hanukkah"]);
+    expect(r.json.books ?? []).toEqual([]);
   });
 
-  it("a draft-only store still lists the built-in Hanukkah (source database)", async () => {
+  it("a draft-only store lists no book (source database)", async () => {
     putEntry(entry("sketch", { status: "draft" }));
     const r = await call(port, "GET", "/api/catalog");
     expect(r.json.source).toBe("database");
-    expect(ids(r.json.books)).toEqual(["hanukkah"]);
+    expect(ids(r.json.books)).toEqual([]);
   });
 
   it("lists published entries only", async () => {
@@ -171,12 +174,12 @@ describe("local wizard API: catalog and baseBook", () => {
     }
   });
 
-  it("an other-books-only store lists Hanukkah too, and a Hanukkah order works", async () => {
+  it("an other-books-only store lists only those books, and a Hanukkah order still works", async () => {
     clearStore();
     putEntry(entry("purim", { title: "Purim", sortOrder: 5 }));
     const r = await call(port, "GET", "/api/catalog");
     expect(r.json.source).toBe("database");
-    expect(ids(r.json.books)).toEqual(["hanukkah", "purim"]);
+    expect(ids(r.json.books)).toEqual(["purim"]);
     const o = await call(port, "POST", "/api/orders", { consent: true, adult: true, baseBook: "hanukkah" });
     expect(o.status).toBe(201);
   });
@@ -200,12 +203,12 @@ describe("local wizard API: catalog and baseBook", () => {
     expect(ids(r.json.books)).toEqual([]);
   });
 
-  it("an empty store answers the built-in entry (source built-in)", async () => {
+  it("an empty store lists no book (source built-in)", async () => {
     clearStore();
     mkdirSync(join(store, "catalog"), { recursive: true });
     const r = await call(port, "GET", "/api/catalog");
     expect(r.json.source).toBe("built-in");
-    expect(ids(r.json.books)).toEqual(["hanukkah"]);
+    expect(ids(r.json.books)).toEqual([]);
   });
 
   it("breaks a title tie by code point, like the hosted API (Z before a)", async () => {
@@ -226,12 +229,12 @@ describe("local wizard API: catalog and baseBook", () => {
     for (const b of r.json.books ?? []) expect("etag" in b).toBe(false);
   });
 
-  it("one corrupt record fails the whole read to the built-in entry, as the hosted fs adapter does", async () => {
+  it("one corrupt record fails the whole read to an empty list, as the hosted fs adapter does", async () => {
     clearStore();
     putEntry(entry("purim"));
     writeFileSync(join(store, "catalog", "broken.json"), "{ not json");
     const r = await call(port, "GET", "/api/catalog");
     expect(r.json.source).toBe("built-in");
-    expect(ids(r.json.books)).toEqual(["hanukkah"]);
+    expect(ids(r.json.books)).toEqual([]);
   });
 });

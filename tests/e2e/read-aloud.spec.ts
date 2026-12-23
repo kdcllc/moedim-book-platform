@@ -9,7 +9,9 @@ interface BookPage {
   text: string[];
 }
 
-const book = JSON.parse(readFileSync(join(process.cwd(), "public", "book", "book.json"), "utf8")) as {
+const book = JSON.parse(
+  readFileSync(join(process.cwd(), "tests", "fixtures", "books", "hanukkah", "book.json"), "utf8"),
+) as {
   pages: BookPage[];
 };
 

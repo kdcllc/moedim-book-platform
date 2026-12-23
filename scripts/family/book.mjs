@@ -44,7 +44,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { bookPaths, checkBookId, DEFAULT_BOOK_ID, listBooks } from "../book-paths.mjs";
+import { bookPaths, checkBookId, DEFAULT_BOOK_ID } from "../book-paths.mjs";
 import { headerComment } from "../book-utils.mjs";
 import { drawColoring, drawPages, planMembers, writeScenes } from "./book-pages.mjs";
 import { checkPhotos, describePeople, makeSheets } from "./book-people.mjs";
@@ -74,6 +74,7 @@ import {
   personalizedPages,
   readFamilyFolder,
 } from "./order.mjs";
+import { familyProfile } from "./profile.mjs";
 import { clearProgress, writeProgress } from "./progress-file.mjs";
 import * as realReaderCopies from "./reader-copies.mjs";
 
@@ -162,10 +163,15 @@ function checkOptions(options, env) {
 const CLAUDE_CALL = (inputTokens, outputTokens, model) => estimateClaudeCost({ inputTokens, outputTokens, model });
 
 /** { expected, worst, lines } for a whole run from scratch; the worst case counts 2 redraws and 1 re-ask per call. */
-export function estimateRun({ family, photos, foundation, quality, model }) {
+/**
+ * `profile` or `baseBook` (the id the order names) is required: it decides the heroes and so the member budgets.
+ * Throws a plain error when both are missing, or when the book is not ready for families.
+ */
+export function estimateRun({ family, photos, foundation, quality, model, profile = null, baseBook = null }) {
+  if (!profile && !baseBook) throw new Error("estimateRun needs the family profile or the base book id");
   const people = family.people;
   const pages = personalizedPages(foundation);
-  const budgets = pageBudgets(foundation, people);
+  const budgets = pageBudgets(foundation, people, profile ?? familyProfile(foundation, baseBook));
   const nPhotos = people.reduce((n, p) => n + (photos[p.id]?.length ?? 0), 0);
   const claudeA = nPhotos * CLAUDE_CALL(2500, 300, model);
   const claudeB = people.length * CLAUDE_CALL(5000, 600, model);
@@ -399,25 +405,34 @@ export async function runFamilyBook(options = {}, deps = {}) {
   const orderId = options.orderId ?? defaultOrderId(family, new Date(now()));
   const paths = orderPaths(repoRoot, orderId);
   const baseBook = family.baseBook ?? DEFAULT_BOOK_ID;
-  let baseKnown = false;
+  // The base book is whatever the folder at bookPaths holds (the hosted run writes it there from storage); nothing
+  // assumes that Hanukkah is in the repo.
+  let baseFile = null;
   try {
-    checkBookId(baseBook);
-    baseKnown = listBooks(repoRoot).includes(baseBook);
+    baseFile = bookPaths(repoRoot, checkBookId(baseBook)).bookFile;
   } catch {
-    baseKnown = false;
+    baseFile = null;
   }
-  if (!baseKnown) {
+  if (!baseFile) {
     log(`PROBLEM: unknown base book ${baseBook}`);
     return { exitCode: 1, orderId, summary: "" };
   }
-  const baseFile = bookPaths(repoRoot, baseBook).bookFile;
+  if (!exists(baseFile)) {
+    log(`PROBLEM: unknown base book ${baseBook}: it is not on disk; run npm run book:pull -- ${baseBook}`);
+    return { exitCode: 1, orderId, summary: "" };
+  }
   let foundation;
   try {
     foundation = readJson(baseFile);
   } catch (e) {
-    log(
-      `PROBLEM: cannot read the foundation book ${baseBook === DEFAULT_BOOK_ID ? "public/book/book.json" : baseFile} (${e.message})`,
-    );
+    log(`PROBLEM: cannot read the base book ${baseBook} (${baseFile}): ${e.message}`);
+    return { exitCode: 1, orderId, summary: "" };
+  }
+  let profile;
+  try {
+    profile = familyProfile(foundation, baseBook);
+  } catch (e) {
+    log(`PROBLEM: ${e.message}`);
     return { exitCode: 1, orderId, summary: "" };
   }
   const quality = options.quality ?? "high";
@@ -441,7 +456,7 @@ export async function runFamilyBook(options = {}, deps = {}) {
     if (m) keyProblems.push(m);
   }
 
-  const estimate = estimateRun({ family, photos, foundation, quality, model: config.claude.deployment });
+  const estimate = estimateRun({ family, photos, foundation, quality, model: config.claude.deployment, profile });
   const printPlan = () => {
     log(
       `Order ${orderId}: ${family.people.length} person(s), ${personalizedPages(foundation).length} personalized page(s).`,
@@ -597,6 +612,7 @@ export async function runFamilyBook(options = {}, deps = {}) {
       paths,
       deps: common,
       quality: "medium",
+      profile,
     });
     const changedSheets = new Set(
       peopleIds.filter((id) => sheetsBefore[id] === null || sheetsBefore[id] !== sheetKey(id)),
@@ -606,9 +622,17 @@ export async function runFamilyBook(options = {}, deps = {}) {
 
     // D
     const sceneFile = join(paths.workDir, "scenes.json");
-    const { plan, source: planSource } = await planMembers({ family, book: foundation, paths, deps: common });
+    const { plan, source: planSource } = await planMembers({ family, book: foundation, paths, deps: common, profile });
     const scenesBefore = readOr(sceneFile, { pages: {} }).pages ?? {};
-    const scenes = await writeScenes({ family, book: foundation, plan, descriptions, paths, deps: common });
+    const scenes = await writeScenes({
+      family,
+      book: foundation,
+      plan,
+      descriptions,
+      paths,
+      deps: common,
+      profile,
+    });
     mark("plan");
     mark("scenes");
     const sceneChanged = new Set(
@@ -641,6 +665,7 @@ export async function runFamilyBook(options = {}, deps = {}) {
       deps: common,
       quality,
       retryQuality: "medium",
+      profile,
     });
     mark("pages");
 
@@ -656,6 +681,7 @@ export async function runFamilyBook(options = {}, deps = {}) {
       paths: masterPaths,
       deps: common,
       quality: "medium",
+      profile,
     });
     mark("coloring");
 
@@ -703,7 +729,7 @@ export async function runFamilyBook(options = {}, deps = {}) {
       modes,
       createdAt: state.createdAt,
     });
-    writeJson(paths.bookFile, buildOrderBook(foundation, personalization, replaced));
+    writeJson(paths.bookFile, buildOrderBook(foundation, personalization, replaced, profile));
     mark("assemble");
 
     // Validate

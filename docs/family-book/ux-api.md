@@ -39,7 +39,7 @@ Besides the statuses listed per route:
      - `run.startedAt`: when the current or last run started (ISO 8601, the time `POST .../run` accepted it);
        `null` before the first run. The wizard shows the time since then.
      - `pagesTotal`: how many pages of the book get a family picture (the personalised pages of
-       `public/book/book.json`); `null` when the book cannot be read. "N of M pages drawn" is the number of
+       the order's base book); `null` when the book cannot be read. "N of M pages drawn" is the number of
        `pages` with an `imageUrl` out of `pagesTotal`.
      - `run.redoPages`: the pages a page-redo run draws again (from the last `POST .../run`); `null` otherwise.
        For such a run the wizard shows "N of M pages drawn again", M being these pages and N those whose
@@ -127,19 +127,19 @@ previews and platform request logs may record it; replacing or revoking the link
 
 The catalog lists the books the reader offers. Types are in `src/create/api-types.ts` (`Catalog*`, `AdminCatalog*`).
 A book id matches `BOOK_ID` (`/^[a-z0-9][a-z0-9-]{0,39}$/`). `hanukkah` (`DEFAULT_BOOK_ID`) has `bundle.bookUrl`
-`/book/book.json`; any other id has `/books/<id>/book.json`. Limits: title `CATALOG_TITLE_MAX` 120, subtitle
+`/book/book.json` while its record is `static`; a `stored` book (all books made or imported by the engine) has `/api/books/<id>/book.json`. Limits: title `CATALOG_TITLE_MAX` 120, subtitle
 `CATALOG_SUBTITLE_MAX` 200, ages `CATALOG_AGES_MAX` 40, `sortOrder` an integer 0 to `CATALOG_SORT_MAX` 9999,
 `version` matches `CATALOG_VERSION` (`x.y.z`), `language` matches `CATALOG_LANGUAGE`, status one of `draft`,
 `published`, `hidden`, at most `CATALOG_MAX_ENTRIES` 200 entries. `coverImage` is at most 300 characters. Text fields
 may not hold control characters.
 
 - `GET /api/catalog`: no sign-in. Published entries only, sorted by `sortOrder` then `title` (compared by code point). 200 `CatalogListView`.
-  The built-in Hanukkah entry is listed whenever the store has no `hanukkah` record; a stored `hanukkah` record wins.
-  `source` is `"built-in"` when the store has no entries or the read fails, else `"database"`.
+  There is no built-in entry: only stored entries are listed. `source` is `"built-in"` when the store has no entries or the read fails, else `"database"`.
 - `GET /api/admin/catalog`: all statuses. 200 `AdminCatalogListView`.
 - `PUT /api/admin/catalog/{id}`: body `AdminCatalogInput`. 200 `CatalogEntryView`. 400 for an invalid id or field
-  (per the limits above), a `bundle.kind` other than `static`, or a `bundle.bookUrl` other than the book's URL from
-  the rule above. 409 when `expectedUpdatedAt` is given and differs, or on a concurrent write, or when
+  (per the limits above), a `bundle.kind` other than `static` or `stored`, a `bundle.bookUrl` other than the book's URL from
+  the rule above, or `personalizable: true` for a stored book whose version at `version` is not ready for families
+  (the message gives the reason; contract: [book-engine.md](book-engine.md), "Families tick"). 409 when `expectedUpdatedAt` is given and differs, or on a concurrent write, or when
   `CATALOG_MAX_ENTRIES` would be exceeded.
 - `DELETE /api/admin/catalog/{id}`: 204. 409 for `hanukkah`. Removes the entry only, never files or orders.
 
@@ -148,7 +148,8 @@ All admin catalog routes answer 401 when signed out and 404 to non-admins (the s
 Orders: `POST /api/orders` takes an optional `baseBook` (default `"hanukkah"`); 400 `this book cannot be
 personalized` unless the id is a published, personalizable entry of `GET /api/catalog`'s list. `OrderView.baseBook`
 is always set; old orders report `"hanukkah"`. A local `family.json` gets `baseBook` when the client sent it; the hosted order record
-always stores it.
+always stores it. The hosted order also stores `baseBookVersion`, the stored version the run uses (pinned at creation;
+[book-engine.md](book-engine.md), rule 9).
 
 ## Support
 
@@ -193,7 +194,7 @@ JSON body at most 16 KB (413 "the body is too big"). The 200-entry cap counts no
 
 Email notices are best-effort and never fail the request. A new customer message emails each admin address
 (OWNER_EMAIL and the admin list, each only when it contains "@"); an admin reply emails the customer's account email
-when it contains "@". Subject and body hold no message text, only a fixed sentence and, when `SITE_URL` is set, a
+when it contains "@". Subject and body hold no message text, only a fixed sentence that names the title of the order's book (neutral wording when it cannot be read) and, when `SITE_URL` is set, a
 link (`<SITE_URL>/admin.html#support/<tid>` for admins, `<SITE_URL>/create.html#support/<tid>` for customers). The
 local API logs an email as one line without addresses or text.
 
@@ -278,6 +279,13 @@ bodies as above, with these differences:
   `pdfUrl` is the API route (`/api/orders/:id/pdf`).
 - `pages[].imageUrl` and the run's steps update while a run goes at the hosted workflow's persist interval
   (about 20 s), not per file. `run.current` is the exception: it is written to the order record about every 2 s.
+
+## Book engine (hosted only)
+
+The routes that make and publish books (`/api/admin/projects...`, admin only) and the anonymous reader routes
+(`/api/books/{id}/book.json`, `.../v/{version}/book.json`, `.../images/{name}`, `.../coloring/{name}`) are in
+[book-engine.md](book-engine.md), HTTP. The wire types are in `src/create/api-types.ts` (section "Book engine").
+The local wizard API has none of them.
 
 ## Admin API (hosted only)
 

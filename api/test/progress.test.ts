@@ -37,13 +37,12 @@ const RUNNING = {
   instanceId: "inst-1",
 } as OrderRecord["run"];
 
-function fakeRepo(): string {
-  const repo = tempRoot("fbrepo-");
-  mkdirSync(path.join(repo, "public", "book"), { recursive: true });
-  writeFileSync(path.join(repo, "public", "book", "book.json"), JSON.stringify({ title: "Foundation" }));
-  mkdirSync(path.join(repo, "public", "images"), { recursive: true });
-  writeFileSync(path.join(repo, "public", "images", "f.png"), PNG);
-  return repo;
+/** A small stored base book (version 1.0.0, one picture in the pool); orders pin it with BASE. */
+const BASE = { baseBookVersion: "1.0.0" };
+async function seedBase(stores: Stores): Promise<void> {
+  const book = { title: "Foundation", version: "1.0.0", pages: [{ number: 1, image: { file: "images/f.png" } }] };
+  await stores.files.put("books", "hanukkah", "v/1.0.0/book.json", enc(JSON.stringify(book)), "application/json");
+  await stores.files.put("books", "hanukkah", "pool/images/f.png", PNG, "image/png");
 }
 const writeWork = (dir: string, name: string, text: string) => {
   const f = path.join(dir, "orders-work", ID, name);
@@ -71,12 +70,13 @@ async function setup(runImpl: Run, over: Partial<OrderRecord> = {}, progressSave
       },
     },
   } as Stores;
-  await seedOrder(stores, { id: ID, run: RUNNING, ...over });
+  await seedBase(stores);
+  await seedOrder(stores, { id: ID, run: RUNNING, ...BASE, ...over });
   puts.length = 0;
   const deps: ActivityDeps = {
     stores,
     env: { REQUESTS_PER_MINUTE: "6000", FAMILY_ORDER_CAP: "20" },
-    repoRoot: fakeRepo(),
+    poolCacheDir: path.join(root, "pool"),
     workspaceRoot: path.join(root, "ws"),
     persistEveryMs: 60_000,
     progressSaveMs,

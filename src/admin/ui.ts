@@ -174,33 +174,3 @@ export function errorBox(err: unknown): HTMLElement {
   const text = err instanceof Error ? err.message : "Something went wrong.";
   return h("div", { class: "error-box", role: "alert", tabindex: "-1" }, h("p", {}, text));
 }
-
-export function stepper(steps: string[], current: number): HTMLElement {
-  return h(
-    "ol",
-    { class: "stepper", "aria-label": "Steps" },
-    steps.map((s, i) =>
-      h("li", { class: i < current ? "done" : "", "aria-current": i === current ? "step" : null }, [
-        h("span", { class: "step-no" }, String(i + 1)),
-        ` ${s}`,
-      ]),
-    ),
-  );
-}
-
-export type CheckState = "ready" | "missing" | "unknown";
-const CHECK_ICON: Record<CheckState, string> = { ready: "✓", missing: "✗", unknown: "?" };
-const CHECK_WORD: Record<CheckState, string> = { ready: "Ready", missing: "Missing", unknown: "Unknown" };
-export function checklistItem(label: string, state: CheckState, fix?: string): HTMLElement {
-  return h("li", { class: `check-item ${state}` }, [
-    h("span", { class: "check-icon", "aria-hidden": "true" }, CHECK_ICON[state]),
-    h("strong", {}, label),
-    h("span", { class: "check-state" }, ` ${CHECK_WORD[state]}`),
-    fix
-      ? h("span", { class: "check-fix" }, [
-          h("code", {}, fix),
-          button("Copy", () => void navigator.clipboard?.writeText(fix), { ariaLabel: `Copy command: ${fix}` }),
-        ])
-      : null,
-  ]);
-}

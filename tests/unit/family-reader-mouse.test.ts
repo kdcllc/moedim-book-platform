@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { speechText } from "../../src/pageView";
+import { pageName, speechText } from "../../src/pageView";
 import type { Book, Page } from "../../src/types";
 
 // The hidden Maccabee mouse hint is shown on screen only; read-aloud never says it.
@@ -28,5 +28,14 @@ describe("read-aloud text of a page with a hidden mouse", () => {
   it("the cover's read-aloud text leaves the hint out too", () => {
     const cover = { ...page, number: 0, text: [] };
     expect(speechText(cover, book)).toBe("Book. Sub");
+  });
+});
+
+describe("the name of a page", () => {
+  it("is its title, or Page N (Cover for page 0) when the title is blank", () => {
+    expect(pageName({ number: 4, title: "The jar" })).toBe("The jar");
+    expect(pageName({ number: 4, title: "" })).toBe("Page 4");
+    expect(pageName({ number: 4, title: "   " })).toBe("Page 4");
+    expect(pageName({ number: 0, title: " " })).toBe("Cover");
   });
 });

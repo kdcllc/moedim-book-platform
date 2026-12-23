@@ -2,6 +2,8 @@ import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { defineConfig, type Plugin } from "vite";
 import { createApiPlugin } from "./scripts/create-api/vite-plugin.mjs";
+// @ts-expect-error plain .mjs dev script, no type declarations (its file is not in any build)
+import { bookServerPlugin } from "./scripts/dev/book-server.mjs";
 
 // The one version of the app: "version" in package.json. It names the offline caches, so raising it
 // (npm version patch) makes every device drop its saved copy and fetch the book again.
@@ -34,7 +36,8 @@ export default defineConfig({
   define: {
     __APP_VERSION__: JSON.stringify(version),
   },
-  plugins: [serviceWorkerVersion(), createApiPlugin()],
+  // bookServerPlugin answers /api/books/* from the repository (dev and preview only, imported here, never bundled); it comes before the wizard API.
+  plugins: [serviceWorkerVersion(), bookServerPlugin(), createApiPlugin()],
   build: {
     outDir: "dist",
     target: "es2022",

@@ -1,5 +1,17 @@
-import { describe, expect, it } from "vitest";
-import { bookUrls, contentCacheName, isBookId, readBookParam } from "../../src/books";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  bookUrls,
+  contentCacheName,
+  coverUrl,
+  fetchRetrying,
+  GIVE_UP_MS,
+  isBookId,
+  LoadGaveUp,
+  RETRY_MS,
+  readBookParam,
+  TRY_TIMEOUT_MS,
+  WAKING_AFTER_MS,
+} from "../../src/books";
 import * as types from "../../src/create/api-types";
 
 describe("catalog constants", () => {
@@ -36,11 +48,17 @@ describe("isBookId", () => {
 });
 
 describe("bookUrls", () => {
-  it("keeps Hanukkah's original URLs", () => {
-    expect(bookUrls("hanukkah")).toEqual({ id: "hanukkah", base: "/", bookJson: "/book/book.json" });
-  });
-  it("puts another book under /books/<id>/", () => {
-    expect(bookUrls("sample")).toEqual({ id: "sample", base: "/books/sample/", bookJson: "/books/sample/book.json" });
+  it("builds every address from the id, Hanukkah included, under /api/books/<id>/", () => {
+    expect(bookUrls("hanukkah")).toEqual({
+      id: "hanukkah",
+      base: "/api/books/hanukkah/",
+      bookJson: "/api/books/hanukkah/book.json",
+    });
+    expect(bookUrls("sample")).toEqual({
+      id: "sample",
+      base: "/api/books/sample/",
+      bookJson: "/api/books/sample/book.json",
+    });
   });
   it("throws on an invalid id", () => {
     expect(() => bookUrls("../x")).toThrow("bad book id: ../x");
@@ -48,12 +66,12 @@ describe("bookUrls", () => {
 });
 
 describe("contentCacheName", () => {
-  it("names the caches", () => {
-    expect(contentCacheName("hanukkah", "1.3.16")).toBe("maccabees-content-1.3.16");
-    expect(contentCacheName("sample", "2.0.0")).toBe("book-sample-content-2.0.0");
+  it("names one cache per book, with no app version in it", () => {
+    expect(contentCacheName("hanukkah")).toBe("book-hanukkah-content");
+    expect(contentCacheName("sample")).toBe("book-sample-content");
   });
   it("throws on an invalid id", () => {
-    expect(() => contentCacheName("Bad", "1.0.0")).toThrow("bad book id: Bad");
+    expect(() => contentCacheName("Bad")).toThrow("bad book id: Bad");
   });
 });
 
@@ -69,5 +87,112 @@ describe("readBookParam", () => {
   it("returns null when present and invalid", () => {
     expect(readBookParam("?book=Bad")).toBeNull();
     expect(readBookParam("?book=a/b")).toBeNull();
+  });
+});
+
+describe("coverUrl", () => {
+  it("is made from the book id and the picture name, whatever path the record still holds", () => {
+    expect(coverUrl("hanukkah", "/images/p00.jpg")).toBe("/api/books/hanukkah/images/p00.jpg");
+    expect(coverUrl("sample", "/books/sample/images/p01-85499b.jpg")).toBe("/api/books/sample/images/p01-85499b.jpg");
+    expect(coverUrl("sample", "/api/books/sample/images/p00-1a2b3c4d.png")).toBe(
+      "/api/books/sample/images/p00-1a2b3c4d.png",
+    );
+  });
+  it("is null without a usable name", () => {
+    expect(coverUrl("sample", undefined)).toBeNull();
+    expect(coverUrl("sample", "/images/P00.jpg")).toBeNull();
+    expect(coverUrl("sample", "/images/p00.gif")).toBeNull();
+    expect(coverUrl("Bad", "/images/p00.jpg")).toBeNull();
+  });
+});
+
+describe("fetchRetrying", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("a first 500 is tried again 5 s later, with no click", async () => {
+    const calls: number[] = [];
+    vi.stubGlobal("fetch", async () => {
+      calls.push(Date.now());
+      return new Response("x", { status: calls.length === 1 ? 500 : 200 });
+    });
+    const states: string[] = [];
+    const p = fetchRetrying("/x", undefined, (s) => states.push(s));
+    await vi.advanceTimersByTimeAsync(RETRY_MS);
+    const res = await p;
+    expect(res.status).toBe(200);
+    expect(calls).toHaveLength(2);
+    expect((calls[1] ?? 0) - (calls[0] ?? 0)).toBe(RETRY_MS);
+    expect(states).toEqual(["loading", "waking"]);
+  });
+
+  it("retries a network error and a 429 too", async () => {
+    let n = 0;
+    vi.stubGlobal("fetch", async () => {
+      n++;
+      if (n === 1) throw new TypeError("network");
+      return new Response("x", { status: n === 2 ? 429 : 200 });
+    });
+    const p = fetchRetrying("/x");
+    await vi.advanceTimersByTimeAsync(RETRY_MS * 2);
+    expect((await p).status).toBe(200);
+    expect(n).toBe(3);
+  });
+
+  it("a 404 (or 401) is returned at once and never retried", async () => {
+    let n = 0;
+    vi.stubGlobal("fetch", async () => {
+      n++;
+      return new Response("", { status: 404 });
+    });
+    expect((await fetchRetrying("/x")).status).toBe(404);
+    expect(n).toBe(1);
+  });
+
+  it("says it is waking after 4 s of waiting, before any failure", async () => {
+    vi.stubGlobal("fetch", () => new Promise(() => undefined));
+    const states: string[] = [];
+    void fetchRetrying("/x", undefined, (s) => states.push(s));
+    await vi.advanceTimersByTimeAsync(WAKING_AFTER_MS - 1);
+    expect(states).toEqual(["loading"]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(states).toEqual(["loading", "waking"]);
+  });
+
+  it("gives up after two minutes of failures, naming the last status", async () => {
+    let n = 0;
+    vi.stubGlobal("fetch", async () => {
+      n++;
+      return new Response("", { status: 503 });
+    });
+    const p = fetchRetrying("/x");
+    const seen = p.catch((e) => e);
+    await vi.advanceTimersByTimeAsync(GIVE_UP_MS);
+    const err = await seen;
+    expect(err).toBeInstanceOf(LoadGaveUp);
+    expect(err.status).toBe(503);
+    expect(n).toBe(GIVE_UP_MS / RETRY_MS);
+  });
+
+  it("cuts off a request that never answers after about 20 s and tries again like after a 5xx", async () => {
+    const seen: (AbortSignal | undefined)[] = [];
+    vi.stubGlobal("fetch", (_u: string, init?: RequestInit) => {
+      seen.push(init?.signal ?? undefined);
+      if (seen.length < 3) return new Promise(() => undefined); // hangs, ignores the signal
+      return Promise.resolve(new Response("x", { status: 200 }));
+    });
+    const p = fetchRetrying("/x");
+    await vi.advanceTimersByTimeAsync(TRY_TIMEOUT_MS - 1);
+    expect(seen).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1); // first try cut off
+    expect(seen[0]?.aborted).toBe(true);
+    await vi.advanceTimersByTimeAsync(RETRY_MS); // second try starts
+    expect(seen).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(TRY_TIMEOUT_MS + RETRY_MS);
+    expect((await p).status).toBe(200);
+    expect(seen).toHaveLength(3); // answered at about 50 s: a cold start is ridden through
   });
 });

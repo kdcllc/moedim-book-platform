@@ -15,8 +15,6 @@ export const MAX_DEDICATION = 300;
 export const MAX_SHEET_REDOS = 3;
 export const MAX_PAGE_REDOS = 2;
 export const PERSON_ID = /^[a-z][a-z0-9-]{0,23}$/;
-/** A share token: base64url, 32 characters (192 bits) from a CSPRNG, up to 64 allowed. */
-export const SHARE_TOKEN = /^[A-Za-z0-9_-]{32,64}$/;
 
 export const WIZARD_STEPS = [
   "start",
@@ -32,7 +30,7 @@ export const WIZARD_STEPS = [
 ] as const;
 export type WizardStep = (typeof WIZARD_STEPS)[number];
 
-export type PersonMode = "reference" | "described";
+type PersonMode = "reference" | "described";
 
 export interface PersonInput {
   id: string;
@@ -44,20 +42,20 @@ export interface PersonInput {
 
 export type PhotoSlot = 1 | 2 | 3;
 
-export interface PhotoView {
+interface PhotoView {
   n: PhotoSlot;
   url: string;
   bytes: number;
 }
 
-export interface PhotoCheckView {
+interface PhotoCheckView {
   n: PhotoSlot;
   usable: boolean;
   problems: string[];
 }
 
-export type RunState = "idle" | "running" | "stopped" | "done" | "failed";
-export type RunUntil = "descriptions" | "sheets" | "book";
+type RunState = "idle" | "running" | "stopped" | "done" | "failed";
+type RunUntil = "descriptions" | "sheets" | "book";
 
 /** The item a running pipeline step is working on right now. */
 export interface RunCurrent {
@@ -236,7 +234,7 @@ export const SUPPORT_SUBJECT_MAX = 120;
 export const SUPPORT_BODY_MAX = 4000;
 export const SUPPORT_THREAD_ID = /^[a-z0-9]{20,40}$/;
 
-export interface SupportMessageView {
+interface SupportMessageView {
   id: string;
   at: string;
   from: "customer" | "support";
@@ -306,8 +304,9 @@ export const CATALOG_SORT_MAX = 9999;
 export const CATALOG_VERSION = /^\d+\.\d+\.\d+$/;
 export const CATALOG_LANGUAGE = /^[a-z]{2}(-[A-Z]{2})?$/;
 
+/** `static`: files of the site (`/book/book.json`, `/books/<id>/book.json`); `stored`: `/api/books/<id>/book.json`. */
 interface CatalogBundle {
-  kind: "static";
+  kind: "static" | "stored";
   bookUrl: string;
 }
 
@@ -339,4 +338,344 @@ export interface AdminCatalogInput extends Omit<CatalogEntryView, "id" | "update
 export interface AdminCatalogListView {
   books: CatalogEntryView[];
   source: "database" | "built-in";
+}
+
+// --- Book engine (design: _memory/work/goals/book-engine/design.md; contract: docs/family-book/book-engine.md) ---
+
+export const BOOK_STEPS = ["manuscript", "approve", "setup", "pictures", "publish"] as const;
+export type BookStep = (typeof BOOK_STEPS)[number];
+export const BOOK_STAGES = ["outline", "drafts", "setup", "sheets", "pictures", "coloring"] as const;
+export type BookStage = (typeof BOOK_STAGES)[number];
+const BOOK_PAGE_SOURCES = ["upload", "draft", "admin", "import"] as const;
+export type BookPageSource = (typeof BOOK_PAGE_SOURCES)[number];
+type BookPictureTarget = "image" | "coloring";
+
+export const BOOK_MIN_PAGES = 4;
+export const BOOK_MAX_PAGES = 40;
+export const BOOK_TEXT_PARAGRAPHS_MAX = 20;
+export const BOOK_PARAGRAPH_MAX = 2000;
+export const BOOK_PAGE_TITLE_MAX = 120;
+export const BOOK_REFERENCE_MAX = 80;
+export const BOOK_REFERENCES_MAX = 12;
+export const BOOK_QUESTION_MAX = 300;
+export const BOOK_QUESTIONS_MAX = 6;
+export const BOOK_BRIEF_FIELD_MAX = 1000;
+export const BOOK_SUMMARY_MAX = 600;
+export const BOOK_PROMPT_MAX = 4000;
+export const BOOK_ALT_MAX = 400;
+export const BOOK_CAST_MAX = 12;
+export const BOOK_CAST_ID = /^[a-z][a-z0-9-]{0,23}$/;
+export const BOOK_CAST_DESCRIPTION_MAX = 1000;
+export const BOOK_GLOSSARY_MAX = 60;
+export const BOOK_TERM_MAX = 80;
+export const BOOK_DEFINITION_MAX = 600;
+export const BOOK_NOTE_MAX = 500;
+/** One style rule, and how many a book may have. */
+export const BOOK_RULE_MAX = 1000;
+export const BOOK_RULES_MAX = 20;
+/** The family profile of a book (design, "Family profile"): its own facts for the family-book prompts. */
+export const BOOK_FAMILY_SETTING_MAX = 300;
+export const BOOK_FAMILY_CLOTHING_MAX = 500;
+export const BOOK_FAMILY_HEROES_MAX = 12;
+export const BOOK_FAMILY_NOTES_MAX = 10;
+export const BOOK_FAMILY_NOTE_MAX = 300;
+export const BOOK_FAMILY_MOUSE_NAME_MAX = 40;
+export const BOOK_FAMILY_MOUSE_LOOK_MAX = 300;
+/** The cast ids that decide which pages a family book personalizes: the family of the story's time, and the family of today. */
+export const BOOK_FAMILY_CAST_IDS = ["family", "modern"] as const;
+/** An upload: .docx or .odt, at most 5 MB, at most 50 MB unpacked. */
+export const MAX_MANUSCRIPT_BYTES = 5 * 1024 * 1024;
+export const MAX_MANUSCRIPT_UNPACKED_BYTES = 50 * 1024 * 1024;
+export const MANUSCRIPT_TYPES = [
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "application/vnd.oasis.opendocument.text",
+] as const;
+/** The only accepted picture name on every route and in every tool (older imported names included). */
+export const BOOK_PICTURE_NAME = /^[a-z0-9][a-z0-9-]{0,63}\.(jpg|png)$/;
+
+/** An item a run could not make: a page or a character, with a plain reason. */
+export interface BookRefusedItem {
+  /** The stage that could not make it. */
+  stage: "sheets" | "pictures" | "coloring";
+  page?: number;
+  castId?: string;
+  reason: string;
+}
+
+export interface BookRunView {
+  state: RunState;
+  /** E.g. "stopped: spend cap". */
+  status: string | null;
+  startedAt: string | null;
+  finishedAt: string | null;
+  spentUsd: number;
+  error: string | null;
+  current?: RunCurrent | null;
+  /** What the newest run could not make; empty when nothing was left out. */
+  refused: BookRefusedItem[];
+}
+
+export interface BookProjectSummary {
+  id: string;
+  title: string;
+  step: BookStep;
+  pages: number;
+  /** Version now live for readers; null when never published. */
+  publishedVersion: string | null;
+  spentUsd: number;
+  capUsd: number;
+  run: BookRunView;
+  updatedAt: string;
+}
+
+export interface BookBriefView {
+  topic: string;
+  passages: string;
+  ages: string;
+  pageCount: number;
+  keyMessage: string;
+  notes: string;
+}
+
+export interface BookOutlineItem {
+  number: number;
+  title: string;
+  summary: string;
+  references: string[];
+}
+
+interface BookSceneView {
+  prompt: string;
+  alt: string;
+  cast: string[];
+  forText: string;
+}
+
+interface BookImageView {
+  file: string;
+  url: string;
+  accepted: boolean;
+  previous: string | null;
+  /** The picture was made for words that have since changed. */
+  stale: boolean;
+}
+
+interface BookColoringView {
+  file: string;
+  url: string;
+  previous: string | null;
+  /** The coloring page was made for a picture that has since changed. */
+  stale: boolean;
+}
+
+export interface BookPageView {
+  number: number;
+  title: string;
+  text: string[];
+  references: string[];
+  questions?: string[];
+  source: BookPageSource;
+  approved: boolean;
+  /** The hash of the page's words now; send it back with an approval. */
+  textHash: string;
+  scene: BookSceneView | null;
+  image: BookImageView | null;
+  coloring: BookColoringView | null;
+}
+
+export interface BookCastMemberView {
+  id: string;
+  description: string;
+  main: boolean;
+  sheetUrl: string | null;
+  sheetApproved: boolean;
+  previousSheet: string | null;
+}
+
+interface BookStyleView {
+  imageStyle: string;
+  coloringStyle: string;
+  promptRules: string[];
+}
+
+export interface BookGlossaryItem {
+  term: string;
+  definition: string;
+}
+
+/** The facts a family book of this book needs; the same shape as `family` in book.json. */
+export interface BookFamilyProfile {
+  setting: string;
+  clothing: string;
+  /** Cast ids shown with a face. */
+  heroes: string[];
+  notes: string[];
+  mouse: { name: string; look: string };
+}
+
+/** Whether the book can be made into family books, and which pages show the family. */
+export interface BookFamilyReadiness {
+  ready: boolean;
+  /** Pages whose scene has the cast id `family` or `modern`. */
+  pages: number[];
+  /** Why it is not ready; null when it is. */
+  reason: string | null;
+}
+
+interface BookVersionView {
+  version: string;
+  at: string;
+  by: string;
+}
+
+export interface BookProjectView {
+  id: string;
+  title: string;
+  subtitle?: string;
+  ages?: string;
+  language: string;
+  step: BookStep;
+  brief: BookBriefView | null;
+  outline: BookOutlineItem[] | null;
+  pages: BookPageView[];
+  glossary: BookGlossaryItem[];
+  style: BookStyleView | null;
+  cast: BookCastMemberView[];
+  family: BookFamilyProfile | null;
+  familyReadiness: BookFamilyReadiness;
+  /** Every page approved for its current words. */
+  locked: boolean;
+  capUsd: number;
+  spentUsd: number;
+  run: BookRunView;
+  published: { version: string; at: string } | null;
+  versions: BookVersionView[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface BookProjectCreate {
+  id: string;
+  title: string;
+  subtitle?: string;
+  ages?: string;
+}
+
+export interface BookProjectUpdate {
+  title?: string;
+  subtitle?: string;
+  ages?: string;
+  /** Above 0 and at most the admin cap limit. */
+  capUsd?: number;
+  expectedUpdatedAt?: string;
+}
+
+/** `PUT /{id}/brief`. */
+export interface BookBriefInput extends BookBriefView {
+  expectedUpdatedAt?: string;
+}
+
+/** `PUT /{id}/outline`. */
+export interface BookOutlineInput {
+  outline: BookOutlineItem[];
+  expectedUpdatedAt?: string;
+}
+
+/** What an admin edits on a page: its words. Saving clears that page's approval only. */
+export interface BookPageWords {
+  title: string;
+  text: string[];
+  references: string[];
+  questions?: string[];
+}
+
+/** `PUT /{id}/pages/{n}`. */
+export interface BookPageWordsInput extends BookPageWords {
+  expectedUpdatedAt?: string;
+}
+
+/** `PUT /{id}/pages`: the whole list (add, remove, reorder). A page with `number` is an existing one; one without takes a free number. */
+export interface BookPagesInput {
+  pages: Array<BookPageWords & { number?: number }>;
+  expectedUpdatedAt?: string;
+}
+
+/** `PUT /{id}/setup`: style, cast, glossary and family profile. */
+export interface BookSetupInput {
+  style: BookStyleView;
+  cast: Array<{ id: string; description: string; main: boolean }>;
+  glossary: BookGlossaryItem[];
+  /** Absent keeps the profile; null clears it. */
+  family?: BookFamilyProfile | null;
+  expectedUpdatedAt?: string;
+}
+
+/** `PUT /{id}/pages/{n}/scene`. */
+export interface BookSceneInput {
+  prompt: string;
+  alt: string;
+  cast: string[];
+  expectedUpdatedAt?: string;
+}
+
+/** `PUT /{id}/cast/{castId}/approval`. */
+export interface BookCastApprovalInput {
+  approved: boolean;
+  expectedUpdatedAt?: string;
+}
+
+/** `PUT /{id}/cast/{castId}/sheet`: swaps the sheet with the previous one, without spending. */
+export interface BookCastSheetInput {
+  usePrevious: true;
+  expectedUpdatedAt?: string;
+}
+
+export interface BookPageApprovalInput {
+  approved: boolean;
+  /** The page's `textHash`; a stale one is 409. */
+  textHash: string;
+  expectedUpdatedAt?: string;
+}
+
+export interface BookPictureInput {
+  target: BookPictureTarget;
+  accepted?: boolean;
+  usePrevious?: boolean;
+  expectedUpdatedAt?: string;
+}
+
+export interface BookRunRequest {
+  stage: BookStage;
+  /** Absent = every item that is missing or stale, never every item. */
+  pages?: number[];
+  cast?: string[];
+  /** Default false. */
+  redo?: boolean;
+  note?: string;
+  expectedUpdatedAt?: string;
+}
+
+export interface BookEstimateView {
+  usd: number;
+  items: number;
+}
+
+export interface BookCheckView {
+  ok: boolean;
+  problems: string[];
+}
+
+export interface BookPublishInput {
+  /** Default "patch". */
+  bump?: "patch" | "minor";
+  expectedUpdatedAt?: string;
+}
+
+export interface BookPublishView {
+  version: string;
+}
+
+export interface BookRestoreInput {
+  version: string;
+  expectedUpdatedAt?: string;
 }

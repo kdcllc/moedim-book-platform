@@ -1,8 +1,9 @@
 // The Durable client wrapper: starts the familyRun orchestration and reads its status.
 import type { DurableClient } from "durable-functions";
-import type { RunRequest, Workflow } from "../ports.js";
+import type { BookRunRequest, RunRequest, Workflow } from "../ports.js";
 
 export type RunInput = { orderId: string; req: RunRequest };
+export type BookRunInput = { bookId: string; req: BookRunRequest };
 
 /** Compact UTC timestamp for instance ids, e.g. 20261201T164500123. */
 function stamp(d: Date): string {
@@ -20,6 +21,11 @@ export function createWorkflow(client: DurableClient): Workflow {
         instanceId: `${orderId}-${stamp(new Date())}`,
         input,
       });
+      return { instanceId };
+    },
+    async startBook(bookId, req) {
+      const input: BookRunInput = { bookId, req };
+      const instanceId = await client.startNew("bookRun", { instanceId: `book-${bookId}-${stamp(new Date())}`, input });
       return { instanceId };
     },
     async status(instanceId) {

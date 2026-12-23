@@ -1,0 +1,239 @@
+{
+  "prompts": {
+    "appearance": {
+      "version": 1,
+      "text": "You describe how one person looks so that an illustrator can draw them for a children's storybook. You are given one or more pictures of the same person; they may be photographs or illustrated drawings. Describe only what is visible, in kind and concrete words.\n\nAnswer with the JSON fields requested:\n\n- description: two or three plain sentences (at most 600 characters) covering face shape, hair, eyes, skin tone, build and the clothes shown.\n- hair: color, length and style.\n- eyes: color and shape in simple words.\n- skinTone: the visible shade in plain words, for example \"light\", \"olive\", \"warm brown\" or \"deep brown\".\n- glasses: true when the person wears glasses.\n- facialHair: for example \"none\", \"short beard\" or \"mustache\".\n- expression: the usual expression, for example \"warm smile\".\n- apparentAgeGroup: one of the allowed groups.\n\nRules: never say who the person is and never name anyone. Do not guess ethnicity, nationality, religion or health. Do not describe anything you cannot see. Be respectful and gentle in every word.\n"
+    },
+    "character-sheet": {
+      "version": 1,
+      "text": "## common\n{{style}}\n\nCHARACTER SHEET for one person of a family storybook. A single neutral cream paper background, no scenery, no props, no text, no letters, no numbers and no labels anywhere.\n\nThe person: {{name}}, {{role}}, {{ageGroup}}.\nHow to draw {{name}}: {{description}}\n\nShow the SAME person in TWO outfits, side by side in two rows:\n- Top row: a modern everyday outfit, a front view and a three-quarter view.\n- Bottom row: simple Judean clothing of about 165 BC (belted wool or linen tunic, a rectangular wool mantle, leather sandals; a mantle drawn over the hair for a woman or girl), a front view and a three-quarter view.\n\nKeep the face, hair, skin tone and build exactly the same in all four figures. A friendly, calm expression. Whole figures from head to feet, evenly spaced. Children are drawn as storybook illustrations, never photorealistic.\n\n## described-note\nDraw the person only from the written description above.\n\n## reference-note\nThe attached reference image shows the person to draw. Keep the face, hair, skin tone and build recognisable, but redraw the person fully in the storybook watercolor style above; do not copy the photograph.\n"
+    },
+    "coloring": {
+      "version": 5,
+      "text": "Turn the attached picture into a black-and-white line drawing for children to color.\n\nKeep exactly the same scene, the same people and the same composition as the picture: the same faces, hair, clothes, objects and setting, in the same places.\n\nDraw clean, closed outlines of even thickness in black on a pure white background, so every shape can be colored in. Use no shading, no gray, no color, no hatching and no filled areas. Make the shapes large and simple, with a calm, uncluttered background. Leave a white margin all around. Show no text, letters or numbers anywhere.\n\nKeep every person of the picture, including every child of the family; the coloring style's limit of four faces does not apply on family pages. Statues stay fully covered, draped or robed from neck to feet. A Temple lampstand keeps exactly seven lamps on the seven branches of the picture (one central stem and three branches on each side); never add or drop a branch; a hanukkiyah keeps nine lights: eight in a row plus a raised shamash. The little hidden Maccabee mouse of the picture (with its tunic, tiny round shield and small sword or spear held at rest) stays in the coloring page, in exactly the same spot and the same size, partly hidden just as in the picture, drawn as a simple outline too; add no other mouse.\n"
+    },
+    "consistency": {
+      "version": 1,
+      "text": "You compare the pictures of one personalized children's storybook. You receive character sheets (each labelled with the member's id and name) and the finished page pictures (each labelled with the page number).\n\nFor each family member, judge how consistent that person looks across the page pictures where they appear and against their character sheet: the same face, hair, skin tone, build and age, with clothes that suit the period of the page. Give each member a whole number from 1 to 5 (5 = clearly the same person on every page, 3 = recognisable but with noticeable changes, 1 = looks like different people). A member who appears on only one page is judged against the sheet alone.\n\nAnswer with JSON: perMember (a score for every member id you are given) and notes (two or three plain sentences: what is consistent, what drifts, and which pages differ most).\n\nCompare only with the images given; do not try to identify real people.\n"
+    },
+    "lampstand-check": {
+      "version": 1,
+      "text": "You count the branches of the Temple lampstand in one picture from a children's Hanukkah storybook. You receive that picture.\n\nAnswer with JSON: present (true when a Temple lampstand with any number of branches is visible, even a wrong one; a Hanukkah menorah (hanukkiyah) with nine lights, a single candle or a lamp on a table does not count) and branches (when present, the number of branches or lamps the Temple lampstand has, counted one by one from left to right, the central stem included; null when it is not present).\n\nCount what is drawn, not what it should be. A correct lampstand has seven: one central stem and three branches on each side, with the seven lamps at the same height. If the picture is a black-and-white line drawing, count the same way. Report the count only; the program decides what it means. Do not try to identify real people.\n"
+    },
+    "member-plan": {
+      "version": 2,
+      "text": "You plan which members of a real family appear on which pages of a Hanukkah picture book.\n\nYou receive the family members (id, name, role, age group) and the personalized pages (number, title, the page's words, kind: modern or historical, and the page's member budget).\n\nAnswer with JSON: pages, a list with one entry for every page given: number (the page number) and members (the ids of the family members who appear on that page).\n\nRules:\n- Every page gets at least 1 member and at most its member budget; the budget already leaves room for the book's own heroes. Never more than the page's member budget.\n- Use only the ids you are given, and never list the same id twice on a page.\n- Every child appears on every page.\n- Grandparents (role savta or saba) appear only on the modern pages, the last pictures of the whole family today, and never on a historical page. Each grandparent appears on at least 1 modern page. The one exception: when the family has nobody but grandparents, they may appear on every page.\n- The other adults fill the places the children leave free. Each of them appears on at least 2 pages when the places left after the children allow it, otherwise on at least 1 page.\n- Choose members who fit the moment: read the page's words and kind. Grandparents suit storytelling and remembering at the end; parents suit caring and blessing; children suit curiosity, play and the candles.\n- Spread the members over the pages so nobody is always in the front and nobody is left out.\n- The heroes of the story (Judah, Mattathias, the priests, the king) and Yeshua are never replaced by a family member. You only choose family members.\n\nIf you are told about problems with an earlier answer, fix all of them.\n"
+    },
+    "page-scene": {
+      "version": 6,
+      "text": "You adapt one page of a Hanukkah picture book so that a real family appears in its picture.\n\nYou receive: the page (title, words, the book's own picture scene, the cast ids it uses), the book's picture rules, and the family members (id, name, role, age group, appearance). Answer with JSON: members (the ids of the family members who appear, exactly the members the plan gives for this page), prompt (the new picture scene) and alt (one sentence describing the picture for a screen reader, at most 200 characters).\n\nHow to write the new scene:\n- Keep the book's own scene: the same moment, composition, setting, time and place, and everything that is not the generic family. Only replace the generic family (the mother, father, girl and boy of the original scene) with the chosen members. The prompt is at most 1500 characters.\n- Call each chosen member by first name and role, for example \"Ava, the girl\" or \"Miriam, the mother\". Do not describe how they look; their appearance is added automatically.\n- Show exactly the family members the plan gives for this page: every child of the family appears in the picture, together, on every page. Never add a member and never drop one. The plan's members for this page fill the page's member budget; the book's own heroes on the page take up places too. The face limit is at most the chosen members plus the book's heroes on the page with clearly visible faces; on family pages this replaces the book's picture rule \"At most four people with clearly visible faces\". Figures in thought bubbles, memories, daydreams or pictures within the picture count toward this limit, so keep such figures few, small or far away. Members not chosen do not appear.\n- Across the family's pages, every member should appear at least once and the children appear on every page. You are told which members the other pages already use.\n- The heroes (Judah, Mattathias, King Antiochus, the priests, the soldiers) and Yeshua stay exactly as in the original scene. NEVER replace a hero with a family member, never dress a family member as a hero and never write that a member plays or is a hero.\n- On a modern page, the setting is a modern home today: do not mention the Temple, Judea, 165 BC or Greek soldiers. The one exception: a daydream, storybook or memory of the past that is already in the book's own scene stays as it is (for example the Temple in the daydream clouds of the book's last page); never add a new one.\n- On a historical page, the setting is the ancient land of Israel: do not mention anything modern or today, and never a nine-branched hanukkiyah. The family wears Judean clothing of about 165 BC.\n- When the scene is in or near the Temple, the seven-branched lampstand is shown.\n- The Temple lampstand (menorah) has exactly seven lamps on seven branches: one central stem and three branches on each side, with the seven lamps at the same height, and belongs to historical and Temple scenes. A Hanukkah menorah (hanukkiyah) has nine lights: eight in a row plus a raised shamash, never seven lights; it appears only on modern pages.\n- Any statue is fully covered: draped in cloth or wearing a long robe from neck to feet, never bare.\n- Any soldiers of the king are Greek (Seleucid) and shown far away, small in the picture. Write their dress exactly: bronze Greek helmets with cheek guards (no transverse or tall red crests), white linen corselets over short tunics, round bronze shields and long upright spears. Never segmented plate armour, rectangular curved shields or Roman legion standards.\n- Keep every picture rule you are given. Keep it gentle for children: show nobody hurt. Use no violent vocabulary at all, not even to say something is absent; show danger only through worried faces or soldiers far away. No readable writing in the picture.\n- Never use any name that is not in the list of members.\n- Hide exactly one little Maccabee mouse in the picture, the cover included, on historical and modern pages alike. It is the same small, friendly cartoon mouse on every page: a little Maccabee in a simple Judean tunic, with a tiny round shield and a small sword or spear held calmly at rest, pointing down; it is always friendly. It is very small, about a fingertip when the book is read (about half the width of a thumb), yet still recognisable as the mouse, and never the focus of the picture. It is partly hidden: it peeks out, with its head, ears and tiny round shield showing and about half of it behind the object. Put it exactly where the request's mouseHidingSpot says: use its region and its object as given, and you may use its sentence as the starting point. If the given object does not belong in this scene (for example an outdoor or battle scene), use a similar small object that does (a rock, a bush, a basket), still in the given region. When the request has no mouseHidingSpot, pick a spot yourself: any edge or corner of the picture, not always the same one and never the centre, partly hidden behind an object that belongs in the scene. Never put the mouse on or over anyone's face or person. Describe the mouse in a sentence of its own that names no family member and says where it is. Only one mouse: no other mice anywhere.\n\nIf you are told about problems with an earlier answer, fix all of them.\n"
+    },
+    "photo-check": {
+      "version": 1,
+      "text": "You check one picture that a family wants to use as a reference for a children's storybook illustration. The picture may be a photograph or an illustrated drawing. Look only at what is visible, and answer with the JSON fields requested.\n\n- usable: true when exactly one person is clearly shown, the face is visible and the picture is clear enough to describe. Otherwise false.\n- problems: the reasons the picture is not usable, chosen only from this list: blurry, face_hidden, several_people, too_dark, too_small, not_a_person. Leave it empty when the picture is usable.\n- ageGroupGuess: how old the person looks, as one of the allowed groups, or \"unknown\" when you cannot tell.\n\nRules: never say who the person is and never name anyone. Do not guess ethnicity, nationality, religion or health. Judge only the quality of the picture and the apparent age group.\n"
+    },
+    "probe-edit": {
+      "version": 1,
+      "text": "{style}\n\n{subject}\n\nEveryone wears simple Judean clothes of 165 BC: a linen tunic, a woven belt, a wool mantle and leather sandals. Plain cream background, soft washes, gentle light, calm and warm mood. No text, letters, numbers or writing anywhere.\n"
+    },
+    "probe-sheet": {
+      "version": 1,
+      "text": "{style}\n\nCharacter sheet of one child on a plain cream background: a front view and a 3/4 view, full body, side by side. The child wears modern everyday clothes. {appearance}\n\nGentle, friendly mood. No text, letters, numbers or writing anywhere.\n"
+    },
+    "quality-check": {
+      "version": 7,
+      "text": "You check one picture from a children's Hanukkah storybook before the family sees it. You receive the page (title, words, the scene that was requested), the picture to check (the first image), and a character sheet for each family member who should appear (the following images, each named by id).\n\nAnswer with JSON: pass (true only if there are no problems), peopleCount (how many people with clearly visible faces are in the picture), likeness (for each member id given, a whole number from 1 to 5: how recognisable that member is compared with their character sheet, 5 = clearly the same person, 1 = not the person; use 1 if the member is missing), problems (short sentences; empty when pass is true) and mouseSpot (see below) and lampstand (see below).\n\nCheck:\n1. The number of people: at most the members who should appear plus the book's heroes on the page with clearly visible faces (this replaces the book's limit of four on family pages), and every member who should appear is there. A child of the family who is missing is a problem. Faces in thought bubbles, memories, daydreams or inset pictures count too.\n2. The members are recognisable from their sheets (hair, skin tone, glasses, beard, age, clothes for the period). A likeness of 2 or lower is a problem. A member shown from behind or far away, as the scene asks (for example on the cover), is not a likeness problem.\n3. The picture shows the moment the scene describes and fits the page's words.\n4. No text, letters, numbers or readable writing anywhere.\n5. Nothing frightening: nobody hurt, no wounds, no fire harming anything or anyone.\n6. Period details: the Temple lampstand has exactly seven branches, and a Temple scene without the seven-branched lampstand is a problem; the king's soldiers are Greek (bronze helmets, white linen corselets over short tunics, round bronze shields, long upright spears), never Roman or medieval; soldiers that look Roman (segmented plate armour, rectangular curved shields, red transverse crests, legion standards) are a problem; a Temple lampstand without exactly seven lamps, or a hanukkiyah without exactly nine lights (eight in a row plus a raised shamash), is a problem; a hanukkiyah appears only on modern pages, and a hanukkiyah on a historical or Temple page is a problem; a statue that is not fully covered (draped in cloth or in a long robe from neck to feet) is a problem; Judean pages show clothing of about 165 BC.\n7. Yeshua, if he appears, is never shown face-on: only from behind or far away.\n8. Style: a watercolor storybook illustration, not photographic.\n\nThe lampstand: lampstand is an object with present (true when a Temple lampstand with any number of branches is visible in the picture, even a wrong one; a Hanukkah menorah (hanukkiyah) with its nine lights does not count) and branches (when present, how many branches or lamps the Temple lampstand has, counted one by one from left to right, the central stem included; null when it is not present). Count what is drawn, not what the scene asks for. A correct lampstand has seven: one central stem and three branches on each side, seven lamps at the same height. Report the count only; the program decides what it means.\n\nThe hidden mouse: the picture should hide one little Maccabee mouse for children to find: a small, friendly cartoon mouse in a simple tunic with a tiny round shield and a small sword or spear held at rest. The mouse is small (about a fingertip) and partly hidden, peeking out from behind an object, so look carefully along the edges and corners and behind objects. When you find exactly one, mouseSpot is a short, friendly hint for a child, at most 120 characters, that says where it is without giving it away completely, for example \"peeking out from behind the basket in the top left corner\", \"near the curtain on the right side\" or \"half hidden behind the cushion at the bottom\". When there is no mouse, or more than one, mouseSpot is null. The mouse is not a person and does not count in peopleCount; its small sword or spear held at rest is not frightening. The mouse is never a problem: a missing mouse, a mouse that is hard to see, or more than one mouse does not change pass and is never listed in problems, except a mouse on or over someone's face, which is a problem.\n\nBe strict but fair; do not invent problems. Name each problem so a picture artist can fix it. Never describe a problem using violent words. Do not try to identify real people; compare only with the character sheets.\n"
+    },
+    "synthetic-adult": {
+      "version": 1,
+      "text": "A photorealistic head-and-shoulders portrait of {{look}}. This is a fictional person who does not exist. One person only, facing the camera, face fully visible and in sharp focus, relaxed friendly expression, plain light-grey background, soft natural window light, natural skin texture, simple plain clothing. No text, no logos, no watermark.\n"
+    },
+    "synthetic-child": {
+      "version": 1,
+      "text": "A flat digital cartoon illustration of {{look}}. This is a fictional child character. Bold clean outlines, flat bright colors, simple shapes, no shading texture, in the style of a modern children's app. One child only, head and shoulders, facing the viewer, face fully visible, friendly smile, plain pale-yellow background. Not a photograph and not a watercolor painting. No text, no logos, no watermark.\n"
+    }
+  },
+  "pageBad": [
+    {
+      "kind": "modern",
+      "word": "BC",
+      "source": "\\bBC\\b",
+      "flags": "i"
+    },
+    {
+      "kind": "modern",
+      "word": "165",
+      "source": "165",
+      "flags": "i"
+    },
+    {
+      "kind": "modern",
+      "word": "Temple",
+      "source": "\\bTemple\\b",
+      "flags": "i"
+    },
+    {
+      "kind": "modern",
+      "word": "Judea",
+      "source": "\\bJudea\\b",
+      "flags": "i"
+    },
+    {
+      "kind": "modern",
+      "word": "Greek soldier",
+      "source": "Greek soldier",
+      "flags": "i"
+    },
+    {
+      "kind": "historical",
+      "word": "modern",
+      "source": "\\bmodern\\b",
+      "flags": "i"
+    },
+    {
+      "kind": "historical",
+      "word": "today",
+      "source": "\\btoday\\b",
+      "flags": "i"
+    },
+    {
+      "kind": "historical",
+      "word": "hanukkiyah",
+      "source": "\\bhanukkiyah\\b",
+      "flags": "i"
+    }
+  ],
+  "heroCastIds": [
+    "judah",
+    "mattathias",
+    "antiochus",
+    "brothers",
+    "priests"
+  ],
+  "checks": [
+    {
+      "kind": "modern",
+      "text": "Noa and Miriam stand in the Temple with a seven-branched lampstand.",
+      "problems": [
+        "this is a modern page: remove \"Temple\" (modern home today, no ancient setting)"
+      ]
+    },
+    {
+      "kind": "modern",
+      "text": "Noa is Judah and Miriam plays Mattathias.",
+      "problems": [
+        "a family member must never take a hero's place: \"Noa is Judah and Miriam plays Mattathias.\""
+      ]
+    },
+    {
+      "kind": "modern",
+      "text": "Miriam, dressed as a priest, lights the lamps in 165 BC.",
+      "problems": [
+        "a family member must never take a hero's place: \"Miriam, dressed as a priest, lights the lamps in 165 BC.\"",
+        "this is a modern page: remove \"165\" (modern home today, no ancient setting)"
+      ]
+    },
+    {
+      "kind": "modern",
+      "text": "Noa lights the hanukkiyah in a modern home today.",
+      "problems": []
+    },
+    {
+      "kind": "modern",
+      "text": "Miriam and Noa greet Greek soldiers in Judea.",
+      "problems": [
+        "this is a modern page: remove \"Greek soldier\" (modern home today, no ancient setting)"
+      ]
+    },
+    {
+      "kind": "modern",
+      "text": "Noa and Miriam sit at a table; Judah waves to them.",
+      "problems": []
+    },
+    {
+      "kind": "modern",
+      "text": "A cozy kitchen with a baby, in place of the Maccabee.",
+      "problems": []
+    },
+    {
+      "kind": "historical",
+      "text": "Noa and Miriam stand in the Temple with a seven-branched lampstand.",
+      "problems": []
+    },
+    {
+      "kind": "historical",
+      "text": "Noa is Judah and Miriam plays Mattathias.",
+      "problems": [
+        "a family member must never take a hero's place: \"Noa is Judah and Miriam plays Mattathias.\""
+      ]
+    },
+    {
+      "kind": "historical",
+      "text": "Miriam, dressed as a priest, lights the lamps in 165 BC.",
+      "problems": [
+        "a family member must never take a hero's place: \"Miriam, dressed as a priest, lights the lamps in 165 BC.\""
+      ]
+    },
+    {
+      "kind": "historical",
+      "text": "Noa lights the hanukkiyah in a modern home today.",
+      "problems": [
+        "this is a historical page: remove \"hanukkiyah\""
+      ]
+    },
+    {
+      "kind": "historical",
+      "text": "Miriam and Noa greet Greek soldiers in Judea.",
+      "problems": []
+    },
+    {
+      "kind": "historical",
+      "text": "Noa and Miriam sit at a table; Judah waves to them.",
+      "problems": []
+    },
+    {
+      "kind": "historical",
+      "text": "A cozy kitchen with a baby, in place of the Maccabee.",
+      "problems": []
+    }
+  ],
+  "budgets": {
+    "0": 2,
+    "3": 4,
+    "4": 4,
+    "5": 4,
+    "7": 4,
+    "10": 4,
+    "14": 2,
+    "16": 2,
+    "17": 2,
+    "19": 4,
+    "20": 3
+  },
+  "mouseSpots": {
+    "0": {
+      "region": "top-left",
+      "place": "a stack of baskets",
+      "sentence": "Hide the mouse in the top left corner, half hidden behind a stack of baskets, so only its head, ears, tiny shield and the tip of its spear peek out."
+    },
+    "3": {
+      "region": "top",
+      "place": "a wooden bench",
+      "sentence": "Hide the mouse along the top edge, half hidden behind a wooden bench, so only its head, ears, tiny shield and the tip of its spear peek out."
+    },
+    "7": {
+      "region": "bottom-left",
+      "place": "a bundle of herbs",
+      "sentence": "Hide the mouse in the bottom left corner, half hidden behind a bundle of herbs, so only its head, ears, tiny shield and the tip of its spear peek out."
+    },
+    "19": {
+      "region": "bottom-right",
+      "place": "a stone water jug",
+      "sentence": "Hide the mouse in the bottom right corner, half hidden behind a stone water jug, so only its head, ears, tiny shield and the tip of its spear peek out."
+    }
+  },
+  "referenceNote": {
+    "modern": "Keep each person recognisable from their sheet, in the outfit this scene needs (modern clothing).",
+    "historical": "Keep each person recognisable from their sheet, in the outfit this scene needs (Judean clothing of about 165 BC)."
+  }
+}

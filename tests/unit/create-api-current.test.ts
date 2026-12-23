@@ -72,7 +72,10 @@ describe("local API: run.current", () => {
   beforeAll(async () => {
     root = mkdtempSync(join(tmpdir(), "create-api-current-"));
     mkdirSync(join(root, "public", "book"), { recursive: true });
-    cpSync(join(REPO, "public", "book", "book.json"), join(root, "public", "book", "book.json"));
+    cpSync(
+      join(REPO, "tests", "fixtures", "books", "hanukkah", "book.json"),
+      join(root, "public", "book", "book.json"),
+    );
     const runner = {
       isRunning: () => running,
       logTail: () => [],

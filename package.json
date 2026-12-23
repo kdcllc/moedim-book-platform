@@ -1,7 +1,7 @@
 {
   "name": "maccabees-book-app",
   "private": true,
-  "version": "1.5.1",
+  "version": "1.6.0",
   "type": "module",
   "description": "A swipeable, installable picture-book app telling the story of Hanukkah, with a coloring page for every page.",
   "scripts": {
@@ -10,11 +10,11 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.tests.json",
     "validate": "node scripts/validate-book.mjs public",
-    "version": "node scripts/sync-book-version.mjs",
     "images": "bash scripts/generate-images.sh",
     "book": "node scripts/build-book.mjs",
     "prompts": "node scripts/write-prompts.mjs",
-    "catalog:seed": "node scripts/catalog/seed.mjs",
+    "book:import": "node scripts/books/import.mjs",
+    "book:pull": "node scripts/books/pull.mjs",
     "test": "vitest run",
     "test:e2e": "playwright test",
     "family:fixtures": "node scripts/family/make-test-family.mjs",

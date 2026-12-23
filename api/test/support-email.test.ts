@@ -4,7 +4,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { createFakeEmailSender } from "../src/email/fake.js";
 import type { EmailMessage, EmailSender } from "../src/email/ports.js";
 import { buildAdminNotice, buildCustomerNotice, siteUrlOf } from "../src/email/support.js";
-import { cleanTempRoots, type Harness, makeHarness } from "./helpers.js";
+import { catalogEntry, cleanTempRoots, type Harness, makeHarness } from "./helpers.js";
 
 afterAll(cleanTempRoots);
 
@@ -195,6 +195,49 @@ describe("the builders", () => {
     expect(a.subject).not.toBe(c.subject);
     expect(a.html).toContain("<!doctype html>");
     expect(a.text).toContain("The Story of Hanukkah");
+  });
+});
+
+describe("notices name the order's own book", () => {
+  const first = (m: EmailMessage) => m.text.split("\n")[0];
+  async function withOrder(baseBook: string | undefined, catalogTitle: string | null) {
+    const { h, sent } = await setup();
+    const id = await h.makeOrder(DANA.who);
+    const o = await h.stores.orders.get(id);
+    if (!o) throw new Error("no order");
+    await h.stores.orders.put({ ...o, ...(baseBook ? { baseBook } : {}) });
+    if (catalogTitle) await h.stores.catalog.create(catalogEntry(baseBook ?? "x", { title: catalogTitle }));
+    const tid = (await open(h, DANA, "S", "B")).json.id as string;
+    const t = await h.stores.support.get(tid);
+    if (!t) throw new Error("no thread");
+    await h.stores.support.put({ ...t, orderId: id });
+    sent.length = 0;
+    await as(h, DANA, "POST", `/api/support/threads/${tid}/messages`, { body: "more" });
+    await as(h, OWNER, "POST", `/api/admin/support/${tid}/messages`, { body: "answer" });
+    return sent;
+  }
+
+  it("a Hanukkah order's admin and customer notices keep the Hanukkah title", async () => {
+    const sent = await withOrder(undefined, null);
+    expect(recipients(sent)).toContain(DANA.email);
+    expect(sent.length).toBeGreaterThan(2);
+    for (const m of sent) expect(first(m)).toBe("The Story of Hanukkah");
+  });
+
+  it("another book's order uses its catalog title in both notices", async () => {
+    const sent = await withOrder("purim", "The Story of Purim");
+    expect(recipients(sent)).toContain(DANA.email);
+    expect(sent.length).toBeGreaterThan(2);
+    for (const m of sent) {
+      expect(first(m)).toBe("The Story of Purim");
+      expect(m.html).not.toContain("Hanukkah");
+    }
+  });
+
+  it("a book whose title cannot be read gets neutral wording, never Hanukkah", async () => {
+    const sent = await withOrder("lost-book", null);
+    expect(sent.length).toBeGreaterThan(2);
+    for (const m of sent) expect(first(m)).toBe("Your family book");
   });
 });
 

@@ -3,6 +3,8 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, write
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+// @ts-expect-error plain .mjs script, no type declarations
+import { validateBook } from "../../scripts/validate-book.mjs";
 
 // The validator checks every book of a catalog (Hanukkah plus public/books/<id>/) in a temp repo.
 const SCRIPT = resolve("scripts/validate-book.mjs");
@@ -31,7 +33,7 @@ beforeEach(() => {
   repo = mkdtempSync(join(tmpdir(), "books-"));
   writeFileSync(join(repo, "package.json"), JSON.stringify({ name: "x", version: PKG.version }));
   mkdirSync(join(repo, "public", "book"), { recursive: true });
-  cpSync("public/book/book.json", join(repo, "public", "book", "book.json"));
+  cpSync("tests/fixtures/books/hanukkah/book.json", join(repo, "public", "book", "book.json"));
   cpSync(FIXTURE, sampleFile(), { recursive: true });
   editSample((b) => {
     b.version = PKG.version;
@@ -88,13 +90,24 @@ describe("validate-book across the catalog", () => {
     expect(r.out).toMatch(/PROBLEM: \[sample\] page 1: images\/p01\.jpg is 401 KB/);
   });
 
-  it("fails a sample book whose version differs from package.json", () => {
+  it("does not require the book version to equal package.json", () => {
     editSample((b) => {
       b.version = "0.0.1";
     });
     const r = run("public", "--book", "sample");
-    expect(r.code).toBe(1);
-    expect(r.out).toContain(`PROBLEM: [sample] book.json version 0.0.1 differs from package.json ${PKG.version}`);
+    expect(r.code).toBe(0);
+    expect(r.out).not.toContain("differs from package.json");
+  });
+
+  it("with no book folder present says so and exits 0; a named missing book exits 1", () => {
+    rmSync(join(repo, "public"), { recursive: true, force: true });
+    mkdirSync(join(repo, "public"));
+    const none = run("public");
+    expect(none.code).toBe(0);
+    expect(none.out).toContain("No book folder is present");
+    const named = run("public", "--book", "sample");
+    expect(named.code).toBe(1);
+    expect(named.out).toContain("PROBLEM: unknown book sample");
   });
 
   it("fails a sample picture that points outside the sample's own folder", () => {
@@ -187,7 +200,8 @@ describe("validate-book --order against a base book", () => {
   });
 
   it("an order without baseBook is checked against Hanukkah", () => {
-    writeOrder(undefined, PKG.version);
+    // Hanukkah has its own version, apart from the app's.
+    writeOrder(undefined, JSON.parse(readFileSync(join(repo, "public", "book", "book.json"), "utf8")).version);
     const r = run("public", "--order", "o1");
     expect(r.code).toBe(1);
     expect(r.out).toContain("differs from the foundation");
@@ -198,5 +212,87 @@ describe("validate-book --order against a base book", () => {
     const r = run("public");
     expect(r.code).toBe(1);
     expect(r.out).toContain("order o1:");
+  });
+});
+
+describe("validateBook (pure rules)", () => {
+  const book = () => JSON.parse(readFileSync(sampleFile("book.json"), "utf8"));
+
+  it("passes the sample book given the names that exist", () => {
+    const r = validateBook(book(), new Set(["images/p00.jpg", "images/p01.jpg", "coloring/p01.png"]), {
+      catalogId: "sample",
+    });
+    expect(r.problems).toEqual([]);
+    expect(r).toMatchObject({ pages: 2, pictures: 2, coloring: 1 });
+  });
+
+  it("warns about a picture not in the set and fails a name outside the book's own folder", () => {
+    const missing = validateBook(book(), new Set(["images/p00.jpg"]), { catalogId: "sample" });
+    expect(missing.warnings.join("\n")).toContain("picture not made yet (images/p01.jpg)");
+    const b = book();
+    b.pages[1].image.file = "images/../x.jpg";
+    const bad = validateBook(b, new Set(), { catalogId: "sample" });
+    expect(bad.problems.join("\n")).toContain("outside this book's own folder");
+  });
+
+  it("reports a missing or non x.y.z version, and ignores package.json", () => {
+    const files = new Set(["images/p00.jpg", "images/p01.jpg", "coloring/p01.png"]);
+    const withVersion = (v: unknown) => {
+      const b = book();
+      if (v === undefined) delete b.version;
+      else b.version = v;
+      return validateBook(b, files, { catalogId: "sample" }).problems.join("\n");
+    };
+    expect(withVersion(undefined)).toContain('needs a "version"');
+    expect(withVersion("1.0")).toContain('needs a "version"');
+    expect(withVersion("1.0.0")).toBe("");
+    expect(withVersion("0.0.1")).toBe("");
+  });
+});
+
+describe("validate-book: the family profile", () => {
+  const profile = {
+    setting: "a walled hill town of a made-up kingdom",
+    clothing: "plain woollen robes",
+    heroes: ["pip"],
+    notes: ["Guards wear grey cloaks."],
+    mouse: { name: "garden mouse", look: "a little mouse in a green cap" },
+  };
+  const withFamily = (family: unknown) => {
+    editSample((b) => {
+      Object.assign(b, { family });
+    });
+    return run("public", "--book", "sample");
+  };
+
+  it("accepts a book without a family profile and one with a valid profile", () => {
+    expect(run("public", "--book", "sample").code).toBe(0);
+    expect(withFamily(profile).code).toBe(0);
+    expect(withFamily({ ...profile, heroes: [], notes: [] }).code).toBe(0);
+  });
+
+  it.each([
+    ["an empty setting", { ...profile, setting: "" }, "family.setting must be 1 to 300 characters"],
+    [
+      "a clothing text over 500 characters",
+      { ...profile, clothing: "c".repeat(501) },
+      "family.clothing must be 1 to 500",
+    ],
+    [
+      "a hero that is not in the cast",
+      { ...profile, heroes: ["nobody"] },
+      'family.heroes: "nobody" is not in the cast',
+    ],
+    ["eleven notes", { ...profile, notes: Array(11).fill("note") }, "family.notes must be a list of at most 10"],
+    [
+      "a mouse name over 40 characters",
+      { ...profile, mouse: { name: "m".repeat(41), look: "x" } },
+      "family.mouse must be",
+    ],
+    ["an unknown key", { ...profile, extra: 1 }, 'family: unknown key "extra"'],
+  ])("rejects %s", (_label, family, message) => {
+    const r = withFamily(family);
+    expect(r.code).toBe(1);
+    expect(r.out).toContain(message);
   });
 });

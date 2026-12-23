@@ -1,4 +1,4 @@
-export interface PageImage {
+interface PageImage {
   /** Picture file, e.g. "images/p12.jpg". */
   file: string;
   alt: string;
@@ -10,7 +10,7 @@ export interface PageImage {
   forText?: string;
 }
 
-export interface ColoringPage {
+interface ColoringPage {
   /** Black-and-white line art, e.g. "coloring/p12.png". */
   file: string;
   /** Optional scene for the coloring page; the picture's scene is used when this is missing. */
@@ -27,13 +27,14 @@ export interface Page {
   references?: string[];
   image: PageImage;
   coloring?: ColoringPage;
-  /** Family order books only: the picture hides a little Maccabee mouse; `hint` says where (not read aloud). */
+  /** Family order books only: the picture hides a little mouse; `hint` says where (not read aloud). */
   hiddenMouse?: HiddenMouse;
 }
 
-/** Where the hidden Maccabee mouse is on a family picture (at most 160 characters). */
-export interface HiddenMouse {
+/** Where the hidden mouse is on a family picture (`hint`, at most 160 characters) and what it is called (`name`, at most 40; the reader says "Maccabee mouse" without it). */
+interface HiddenMouse {
   hint: string;
+  name?: string;
 }
 
 export interface GlossaryEntry {
@@ -41,7 +42,7 @@ export interface GlossaryEntry {
   definition: string;
 }
 
-export interface BibleVersion {
+interface BibleVersion {
   /** bible.com version number, e.g. 314 for the Tree of Life Version. */
   id: number;
   /** bible.com version code, e.g. "TLV". */
@@ -55,19 +56,19 @@ export interface LinkSettings {
   apocrypha?: BibleVersion;
 }
 
-export interface SourceLink {
+interface SourceLink {
   label: string;
   url: string;
 }
 
-export interface Publisher {
+interface Publisher {
   name: string;
   /** https link to the publisher's site. */
   url: string;
 }
 
 /** One person of a family book order (no photos or appearance text). */
-export interface PersonalizationPerson {
+interface PersonalizationPerson {
   id: string;
   name: string;
   role: string;
@@ -76,8 +77,10 @@ export interface PersonalizationPerson {
 }
 
 /** Present only in a family order book: who the book was made for and who appears on which page. */
-export interface Personalization {
+interface Personalization {
   orderId: string;
+  /** The stored book whose pictures this book takes for pages without their own (Hanukkah when missing). */
+  baseBook?: string;
   foundationVersion: string;
   createdAt: string;
   titleLine?: string;
@@ -86,10 +89,20 @@ export interface Personalization {
   pages: { number: number; members: string[] }[];
 }
 
+/** The facts a family book of this book is drawn from (scripts/family/profile.mjs); never read by the reader. */
+interface FamilyProfile {
+  setting: string;
+  clothing: string;
+  /** Cast ids shown with a face. */
+  heroes: string[];
+  notes: string[];
+  mouse: { name: string; look: string };
+}
+
 export interface Book {
   title: string;
   subtitle?: string;
-  /** Same as "version" in package.json (written by scripts/sync-book-version.mjs); shown to readers. */
+  /** The book's own version (x.y.z), set when it is published; shown to readers. */
   version?: string;
   /** Who publishes the book; shown on the cover and in the contents drawer. */
   publisher?: Publisher;
@@ -107,6 +120,8 @@ export interface Book {
   /** Whole books to read online, listed in the contents drawer. */
   sources?: SourceLink[];
   pages: Page[];
+  /** Optional: the book's family profile (stored books that can be made into family books; absent in order books). */
+  family?: FamilyProfile;
   /** Set only in a family order book (scripts/family/order.mjs). */
   personalization?: Personalization;
 }

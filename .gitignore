@@ -23,6 +23,13 @@ _memory/loop/attempts/
 # Family-book Phase 0 test output (generated images, ledger, cost log)
 family-test/
 
+# Published books live in storage, not in git: `npm run book:pull -- <id>` fills these folders for local work.
+/public/book/
+/public/books/
+/public/images/
+/public/coloring/
+/art/
+
 # Family-book orders (Phase 1): generated books and their work files
 public/orders/
 orders-work/

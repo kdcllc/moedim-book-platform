@@ -27,6 +27,7 @@ import {
 } from "../ports.js";
 import { handleAdmin } from "./admin.js";
 import type { PrincipalReader } from "./auth.js";
+import { currentVersion, loadBaseBook, serveBook } from "./book-serve.js";
 import { createCatalog } from "./catalog.js";
 import { emptyResponse, errorResponse, fileResponse, HttpError, isObject, jsonResponse } from "./http.js";
 import {
@@ -60,17 +61,13 @@ export interface CoreDeps {
   readPrincipal: PrincipalReader;
   now?: () => number;
   env?: Record<string, string | undefined>;
-  /** Where the repo's books are (default: this checkout); the built-in catalog entry is read from there. */
-  repoRoot?: string;
-  /** The parsed public/book/book.json. */
-  foundation: unknown;
   /** Called with the cause of an unexpected error (the answer is a plain 500); the Functions trigger logs it. */
   onError?: (e: unknown) => void;
   /** Sends the support notices (best-effort) and the sign-in codes; absent = no email (sign-in answers 503). The link base is SITE_URL from env. */
   email?: EmailSender;
 }
 
-/** Same pattern as SHARE_TOKEN in src/create/api-types.ts (the API build cannot import runtime values from src/create). */
+/** Same pattern as SHARE_TOKEN in src/data.ts (the API build cannot import runtime values from src/create). */
 export const SHARE_TOKEN = /^[A-Za-z0-9_-]{32,64}$/;
 
 const MAX_JSON_BYTES = 1024 * 1024;
@@ -106,7 +103,27 @@ export function createCoreHandler(deps: CoreDeps): (req: CoreRequest) => Promise
   const now = deps.now ?? Date.now;
   const env = deps.env ?? process.env;
   const iso = () => new Date(now()).toISOString();
-  const pagesTotal = pagesTotalOf(deps.foundation);
+  /** Page totals of pinned versions (a stored version never changes), by `<book>@<version>`. */
+  const totals = new Map<string, number | null>();
+  /** The order's own stored base book, or a clear 503 (order routes only). */
+  async function baseBookOf(order: OrderRecord) {
+    const base = await loadBaseBook(stores, order, DEFAULT_BOOK_ID);
+    if (!base) throw new HttpError(503, "the base book is not available right now; try again later");
+    return base;
+  }
+  async function pagesTotalFor(order: OrderRecord): Promise<number | null> {
+    const key = order.baseBookVersion ? `${order.baseBook ?? DEFAULT_BOOK_ID}@${order.baseBookVersion}` : null;
+    if (key && totals.has(key)) return totals.get(key) ?? null;
+    let n: number | null = null;
+    try {
+      const base = await loadBaseBook(stores, order, DEFAULT_BOOK_ID);
+      n = base ? pagesTotalOf(base.book) : null;
+    } catch (e) {
+      reportError(e);
+    }
+    if (key && n !== null) totals.set(key, n);
+    return n;
+  }
   const reportError = (e: unknown) => {
     try {
       deps.onError?.(e);
@@ -115,7 +132,7 @@ export function createCoreHandler(deps: CoreDeps): (req: CoreRequest) => Promise
     }
   };
 
-  const catalog = createCatalog({ stores, iso, repoRoot: deps.repoRoot, reportError });
+  const catalog = createCatalog({ stores, iso, reportError });
 
   // ------------------------------------------------------------ settings, admins and accounts
 
@@ -133,7 +150,7 @@ export function createCoreHandler(deps: CoreDeps): (req: CoreRequest) => Promise
 
   /** `viewerId` is who reads it; another person's share link is never shown (none: no link shown). */
   const view = async (o: OrderRecord, viewerId?: string) =>
-    buildView({ stores, pagesTotal, cap: (await settingsNow()).orderCapUsd, viewerId }, o);
+    buildView({ stores, pagesTotal: await pagesTotalFor(o), cap: (await settingsNow()).orderCapUsd, viewerId }, o);
 
   /** Creates the caller's account when missing (merging the orders made before accounts existed) and refreshes lastSeen/email. Never throws. */
   async function trackAccount(who: Principal): Promise<void> {
@@ -386,6 +403,10 @@ export function createCoreHandler(deps: CoreDeps): (req: CoreRequest) => Promise
     const baseBook = body.baseBook === undefined || body.baseBook === null ? DEFAULT_BOOK_ID : body.baseBook;
     if (typeof baseBook !== "string" || !(await catalog.canPersonalize(baseBook)))
       throw new HttpError(400, "this book cannot be personalized");
+    const entry = await stores.catalog.get(baseBook);
+    const baseBookVersion = entry ? await currentVersion(stores, entry) : null;
+    if (!baseBookVersion || !(await loadBaseBook(stores, { id: "", baseBook, baseBookVersion }, DEFAULT_BOOK_ID)))
+      throw new HttpError(503, "the base book is not available right now; try again later");
     const at = iso();
     for (let tries = 0; tries < 5; tries++) {
       const id = `fam-${randomBytes(4).toString("hex")}`;
@@ -414,6 +435,7 @@ export function createCoreHandler(deps: CoreDeps): (req: CoreRequest) => Promise
         sheetRedos: {},
         pageRedos: {},
         baseBook,
+        baseBookVersion,
       });
       await addOrderToAccount(who, id);
       await stores.audit.add({ at, action: "order.create", orderId: id, userHash: userHashOf(who.userId) });
@@ -509,13 +531,22 @@ export function createCoreHandler(deps: CoreDeps): (req: CoreRequest) => Promise
     const byPerson = await listPhotos(stores.files, id);
     const photos: Record<string, unknown[]> = {};
     for (const p of people) photos[p.id] = [...(byPerson.get(p.id)?.values() ?? [])];
-    const est = estimateRun({
-      family: { people },
-      photos,
-      foundation: deps.foundation,
-      quality: "high",
-      model: loadConfig(env).claude.deployment,
-    });
+    let est: ReturnType<typeof estimateRun>;
+    try {
+      est = estimateRun({
+        family: { people },
+        photos,
+        foundation: (await baseBookOf(order)).book,
+        quality: "high",
+        model: loadConfig(env).claude.deployment,
+        baseBook: order.baseBook ?? "hanukkah",
+      });
+    } catch (e) {
+      // a book that is not ready for families: say why (a plain 400), never a 500
+      if (e instanceof Error && /not ready for families|family profile/.test(e.message))
+        throw new HttpError(400, e.message);
+      throw e;
+    }
     const settings = await settingsNow();
     const { left, ledgerSpent } = await allowanceOf(who, id, settings);
     const orderCap = Math.max(Number(order.run.capUsd) || 0, settings.orderCapUsd);
@@ -848,7 +879,7 @@ export function createCoreHandler(deps: CoreDeps): (req: CoreRequest) => Promise
     if (seg[0] === "admin") {
       if (!(await adminWho(who))) throw new HttpError(404, "not found");
       return handleAdmin(
-        { stores, env, iso, userHash: userHashOf, jsonBody, settingsNow, support: supportCtx, catalog },
+        { stores, env, iso, userHash: userHashOf, jsonBody, settingsNow, support: supportCtx, catalog, workflow },
         req,
         who,
         seg.slice(1),
@@ -891,6 +922,17 @@ export function createCoreHandler(deps: CoreDeps): (req: CoreRequest) => Promise
         return jsonResponse(200, await catalog.publicList());
       } catch (e) {
         const safe = new Error("catalog route failed");
+        if (e instanceof Error) safe.name = e.name;
+        reportError(safe);
+        return errorResponse(500, "something went wrong");
+      }
+    }
+    if (req.path.startsWith("/api/books/")) {
+      // Anonymous like the catalog: no sign-in lookup runs. serveBook admits only exact pool and version paths.
+      try {
+        return await serveBook(stores, req);
+      } catch (e) {
+        const safe = new Error("book route failed");
         if (e instanceof Error) safe.name = e.name;
         reportError(safe);
         return errorResponse(500, "something went wrong");

@@ -37,19 +37,21 @@ interface Swa {
 describe("Static Web Apps configs", () => {
   const dev = JSON.parse(text("infra/swa-dev/staticwebapp.config.json")) as Swa;
   const pub = JSON.parse(text("public/staticwebapp.config.json")) as Swa;
-  it("dev config serves /library.html and /books/* outside the fallback, no-cache", () => {
+  it("dev config serves /library.html and /api/* outside the fallback, no-cache; no /books/* rule (books come from the API)", () => {
     expect(dev.navigationFallback.exclude).toContain("/library.html");
-    expect(dev.navigationFallback.exclude).toContain("/books/*");
-    for (const r of ["/library.html", "/books/*"])
-      expect(dev.routes.find((x) => x.route === r)?.headers?.["Cache-Control"]).toBe("no-cache");
+    expect(dev.navigationFallback.exclude).toContain("/api/*");
+    expect(dev.navigationFallback.exclude).not.toContain("/books/*");
+    expect(dev.routes.find((x) => x.route === "/library.html")?.headers?.["Cache-Control"]).toBe("no-cache");
+    expect(dev.routes.find((x) => x.route === "/books/*")).toBeUndefined();
   });
   it("no route restricts /library.html or /api/catalog", () => {
     for (const cfg of [dev, pub])
       for (const r of cfg.routes)
         if (r.route === "/library.html" || r.route.startsWith("/api/catalog")) expect(r.allowedRoles).toBeUndefined();
   });
-  it("public config excludes /books/* from the fallback and sets no-cache", () => {
-    expect(pub.navigationFallback.exclude).toContain("/books/*");
-    expect(pub.routes.find((x) => x.route === "/books/*")?.headers?.["Cache-Control"]).toBe("no-cache");
+  it("public config keeps /api/* out of the fallback and has no /books/* rule", () => {
+    expect(pub.navigationFallback.exclude).toContain("/api/*");
+    expect(pub.navigationFallback.exclude).not.toContain("/books/*");
+    expect(pub.routes.find((x) => x.route === "/books/*")).toBeUndefined();
   });
 });

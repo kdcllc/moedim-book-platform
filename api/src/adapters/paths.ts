@@ -4,7 +4,9 @@ import type { FileArea } from "../ports.js";
 const ORDER_ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const SEGMENT = /^[A-Za-z0-9._-]+$/;
 
-export const FILE_AREAS: readonly FileArea[] = ["photos", "work", "orders", "pdf"];
+const FILE_AREAS: readonly FileArea[] = ["photos", "work", "orders", "pdf", "books"];
+/** The areas `deleteOrder` clears: every area except `books`. */
+export const ORDER_AREAS: readonly FileArea[] = FILE_AREAS.filter((a) => a !== "books");
 
 export function checkArea(area: string): FileArea {
   if (!(FILE_AREAS as readonly string[]).includes(area)) throw new Error("bad path");
@@ -14,6 +16,12 @@ export function checkArea(area: string): FileArea {
 export function checkOrderId(orderId: string): string {
   if (typeof orderId !== "string" || !ORDER_ID.test(orderId)) throw new Error("bad path");
   return orderId;
+}
+
+/** The id of a cost ledger: an order id, or `book-` followed by a book id (up to 45 characters). */
+export function checkCostId(id: string): string {
+  if (typeof id === "string" && id.startsWith("book-") && ORDER_ID.test(id.slice(5))) return id;
+  return checkOrderId(id);
 }
 
 /** Returns the validated segments of a relative `/`-separated path. */

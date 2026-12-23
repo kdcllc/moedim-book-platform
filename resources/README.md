@@ -30,8 +30,8 @@ tier.
 | 2 | `observability` | Log Analytics workspace (0.15 GB daily cap), Application Insights |
 | 3 | `key-vaults` | Key Vault, roles `Key Vault Secrets User` (API) and `Key Vault Secrets Officer` (deploying principal) |
 | 3 | `container-registry` | ACR Basic, roles `AcrPull` (API) and `AcrPush` (deploying principal) |
-| 3 | `storage` | data account (7-day soft delete) and Durable account, both with prevent_destroy, the four storage roles of the API |
-| 3 | `databases` | Cosmos DB serverless (keys off, continuous 7-day backup, prevent_destroy), database and containers `orders`, `costs`, `audit`, `accounts`, `settings`, `support`, `catalog`, `codes`, `sessions` (the last two with TTL on, `default_ttl = -1`, so each item's own `ttl` removes it), data role of the API |
+| 3 | `storage` | data account (blob containers `photos`, `work`, `orders`, `pdf` and `books` for the published books; 7-day soft delete) and Durable account, both with prevent_destroy, the four storage roles of the API |
+| 3 | `databases` | Cosmos DB serverless (keys off, continuous 7-day backup, prevent_destroy), database and containers `orders`, `costs`, `audit`, `accounts`, `settings`, `support`, `catalog`, `books`, `codes`, `sessions` (the last two with TTL on, `default_ttl = -1`, so each item's own `ttl` removes it), data role of the API |
 | 3 | `communication` | the `noreply` sender username on the reused email domain `moedim.dev`, and the API identity's assignment of the custom role "ACS Email Sender" (created by hand, setup step 3) on the existing Communication Service |
 | 4 | `container-apps` | Container Apps environment, the API Container App (`container_app_url`) |
 | 5 | `static-web-apps` | dev Static Web App and its linked backend |
@@ -92,7 +92,7 @@ App's app settings were removed on purpose.
 | `azurerm_resource_group.main` | `resource-group`, module `resource_group` |
 | `azurerm_log_analytics_workspace.main`, `azurerm_application_insights.main` | `observability`, modules `log_analytics_workspace` (0.15 GB daily cap), `application_insights` |
 | `azurerm_user_assigned_identity.api` | `identity`, module `user_assigned_identity` |
-| `azurerm_storage_account.data`, `azurerm_storage_container.data` (4), `azurerm_storage_management_policy.data` | `storage`, module `storage_account` (containers, 30-day `photos/` delete rule, 7-day soft delete, `prevent_destroy`) |
+| `azurerm_storage_account.data`, `azurerm_storage_container.data` (5), `azurerm_storage_management_policy.data` | `storage`, module `storage_account` (containers, 30-day `photos/` delete rule, 7-day soft delete, `prevent_destroy`) |
 | `azurerm_storage_account.durable` | `storage`, module `storage_account` (`prevent_destroy`, no soft delete) |
 | `azurerm_role_assignment.data_blob`, `durable_blob`, `durable_queue`, `durable_table` | `storage`, module `role_assignment` (four calls) |
 | `azurerm_cosmosdb_account.main`, `..._sql_database.main`, `..._sql_container` `orders`, `costs`, `audit` | `databases`, module `cosmosdb_account` (continuous 7-day backup, `prevent_destroy`) |
@@ -199,10 +199,24 @@ Set `ADMIN_OWNER` before running `deploy-dev` (setup step 5).
 Rollout note (support messaging): the same order applies to the new `support` container; apply `terraform-databases` (or
 `terraform-dev-all`) before `deploy-dev`. Optionally set the repository variable `SITE_URL` first (setup step 5).
 
-Rollout note (book catalog): the same order applies to the new `catalog` container. Apply `terraform-databases` (or
-`terraform-dev-all`) through the GitHub workflow behind the `dev` environment. Then, signed in with Azure CLI, run
-`STORE=azure COSMOS_ENDPOINT=<endpoint> npm run catalog:seed -- --dry-run`, and, if it looks right, the same command
-without `--dry-run`. Until the seed has run, `GET /api/catalog` serves the built-in Hanukkah entry.
+Rollout note (book catalog and book engine): the same order applies to the new `catalog` and `books` Cosmos containers and
+the new `books` blob container. Apply `terraform-storage` and `terraform-databases` (or `terraform-dev-all`) through the
+GitHub workflow behind the `dev` environment. The books live in storage, not in the repo, so the catalog starts empty and
+there is no seed.
+
+New environment: move Hanukkah in once with `npm run book:import`. First run `npm run api:install` and `az login`. Your
+account needs Storage Blob Data Contributor on the data account and the Cosmos DB Built-in Data Contributor role;
+Terraform grants these only to the API. With the book's files in place (`book.json`, `public/`, `art/`), run
+`STORE=azure STORAGE_BLOB_URL=<blob endpoint> COSMOS_ENDPOINT=<endpoint> npm run book:import -- --book hanukkah --publish --dry-run`,
+and, if it looks right, the same command without `--dry-run`; add `--verify` to read it back. Use `--publish`: without it the
+entry is a draft, the API answers 404 for it, and the `deploy-dev` check fails. `deploy-dev` then checks that the API serves
+the Hanukkah book and its cover picture before it publishes the site; a failed check leaves the old site up (apply only; a
+plan skips it). Details of the flags: `npm run book:import -- --help`.
+
+Environment already live with an old `static` Hanukkah entry: first do the same `api:install`, `az login` and role setup as above, and put `STORE=azure STORAGE_BLOB_URL=<blob endpoint> COSMOS_ENDPOINT=<endpoint>` before every `book:import` command here, including the rollback. Then: (1) import with `--no-catalog` (files only); (2) run it again
+with `--verify --no-catalog`; (3) run `deploy-dev` and check the site; (4) switch the entry with `npm run book:import --
+--book hanukkah --catalog-only --backup <file>` (add `--publish` if the old entry was a draft). Roll back with
+`npm run book:import -- --book hanukkah --restore-catalog <file>`, then redeploy the previous commit.
 
 Rollout note (own sign-in): the same order applies to the new `codes` and `sessions` containers; the full steps are in
 [Switching to own sign-in](#switching-to-own-sign-in).

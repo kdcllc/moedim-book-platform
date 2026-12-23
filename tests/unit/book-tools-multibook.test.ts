@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-// build-book, write-prompts and sync-book-version pick a book by id (or by the old .json path) in a temp repo.
+// build-book and write-prompts pick a book by id (or by the old .json path) in a temp repo.
 
 // The Foundry client is replaced (as in write-prompts.test.ts): no network, no keys; the replies are queued here.
 let replies: Record<string, unknown>[] = [];
@@ -41,7 +41,6 @@ vi.mock("../../scripts/book-utils.mjs", async (importOriginal) => ({
 const { writePrompts } = await import("../../scripts/write-prompts.mjs");
 const BUILD = resolve("scripts/build-book.mjs");
 const PROMPTS = resolve("scripts/write-prompts.mjs");
-const SYNC = resolve("scripts/sync-book-version.mjs");
 const FIXTURE = resolve("tests/fixtures/books/sample");
 
 let repo: string;
@@ -96,7 +95,7 @@ beforeEach(() => {
   repo = mkdtempSync(join(tmpdir(), "tools-"));
   writeFileSync(join(repo, "package.json"), JSON.stringify({ name: "x", version: "2.0.0" }));
   mkdirSync(join(repo, "public", "book"), { recursive: true });
-  cpSync("public/book/book.json", join(repo, "public", "book", "book.json"));
+  cpSync("tests/fixtures/books/hanukkah/book.json", join(repo, "public", "book", "book.json"));
   cpSync(FIXTURE, join(repo, "public", "books", "sample"), { recursive: true });
   mkdirSync(join(repo, "story", "books", "sample"), { recursive: true });
   writeFileSync(join(repo, "story", "books", "sample", "story.odt"), odt(["Pip found a lantern and carried it home."]));
@@ -227,36 +226,5 @@ describe("write-prompts --book", () => {
     const r = node(PROMPTS, "--dry-run");
     expect(r.code).toBe(1);
     expect(r.out).toContain(join("public", "book", "book.json"));
-  });
-});
-
-describe("sync-book-version", () => {
-  it("with no arguments updates every book and prints a line for each", () => {
-    const r = node(SYNC);
-    expect(r.code).toBe(0);
-    expect(JSON.parse(read("public", "book", "book.json")).version).toBe("2.0.0");
-    expect(JSON.parse(read(sampleBook())).version).toBe("2.0.0");
-    expect(r.out).toContain("book.json version set to 2.0.0");
-    expect(r.out).toContain("sample book.json version set to 2.0.0");
-  });
-
-  it("--book sample updates only the sample", () => {
-    const hanukkah = read("public", "book", "book.json");
-    const r = node(SYNC, "--book", "sample");
-    expect(r.code).toBe(0);
-    expect(JSON.parse(read(sampleBook())).version).toBe("2.0.0");
-    expect(read("public", "book", "book.json")).toBe(hanukkah);
-  });
-
-  it("an unknown --book fails", () => {
-    expect(node(SYNC, "--book", "nope").code).toBe(1);
-  });
-
-  it("explicit file arguments behave as before", () => {
-    const sample = read(sampleBook());
-    const r = node(SYNC, "package.json", join("public", "book", "book.json"));
-    expect(r.code).toBe(0);
-    expect(JSON.parse(read("public", "book", "book.json")).version).toBe("2.0.0");
-    expect(read(sampleBook())).toBe(sample);
   });
 });

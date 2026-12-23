@@ -1,5 +1,6 @@
 // The library: the published books from GET /api/catalog (no sign-in), each linking to the reader.
 import "./library.css";
+import { coverUrl, fetchRetrying, WAKING_LINE, type WaitState } from "../books";
 import type { CatalogEntryView, CatalogListView } from "../create/api-types";
 import { DEFAULT_BOOK_ID } from "../create/api-types";
 
@@ -20,9 +21,10 @@ function card(book: CatalogEntryView): HTMLElement {
   const item = make("li", "lib-item");
   const link = make("a", "lib-card");
   link.href = readerHref(book.id);
-  if (book.coverImage) {
+  const cover = coverUrl(book.id, book.coverImage);
+  if (cover) {
     const img = make("img", "lib-cover");
-    img.src = book.coverImage;
+    img.src = cover;
     img.alt = `Cover of ${book.title}`;
     img.loading = "lazy";
     link.append(img);
@@ -47,7 +49,24 @@ function showError(): void {
   const box = make("div", "lib-message");
   box.setAttribute("role", "alert");
   box.append(make("p", "", "The library could not be loaded. Try again later."));
+  const retry = make("button", "lib-link", "Try again");
+  retry.type = "button";
+  retry.addEventListener("click", () => void load());
+  box.append(retry);
   app.replaceChildren(homeLink(), make("h1", "", "Library"), box);
+  retry.focus();
+}
+
+/** The loading line is a live region: after 4 s or a first failure it says the library is waking up. */
+function showWait(state: WaitState): void {
+  let line = app.querySelector<HTMLElement>(".lib-wait");
+  if (!line) {
+    line = make("p", "lib-message lib-wait");
+    line.setAttribute("role", "status");
+    app.replaceChildren(homeLink(), make("h1", "", "Library"), line);
+  }
+  const text = state === "waking" ? WAKING_LINE : "Loading the library…";
+  if (line.textContent !== text) line.textContent = text;
 }
 
 function show(list: CatalogListView): void {
@@ -64,7 +83,7 @@ function show(list: CatalogListView): void {
 
 async function load(): Promise<void> {
   try {
-    const res = await fetch("/api/catalog");
+    const res = await fetchRetrying("/api/catalog", undefined, showWait);
     if (!res.ok) throw new Error(String(res.status));
     const data = (await res.json()) as CatalogListView;
     if (!data || !Array.isArray(data.books)) throw new Error("bad list");

@@ -11,6 +11,8 @@ import {
   type StepModule,
 } from "../ui";
 
+const titlePlaceholder = (bookTitle: string): string => `${bookTitle}, for the … Family`;
+
 export const step: StepModule = {
   title: "Title and dedication",
   render(ctx: StepContext) {
@@ -19,8 +21,18 @@ export const step: StepModule = {
       type: "text",
       maxlength: MAX_TITLE,
       autocomplete: "off",
-      placeholder: "The Story of Hanukkah, for the … Family",
+      placeholder: titlePlaceholder("The Story of Hanukkah"),
     });
+    // A book other than Hanukkah shows its own title in the example (the catalog knows it; a failed fetch keeps the default).
+    if (o && o.baseBook !== "hanukkah") {
+      void Promise.resolve()
+        .then(() => ctx.api.getCatalog())
+        .then((c) => {
+          const t = c.books.find((b) => b.id === o.baseBook)?.title;
+          if (t) title.placeholder = titlePlaceholder(t);
+        })
+        .catch(() => {});
+    }
     title.value = o?.family.titleLine ?? "";
     const ded = h("textarea", { rows: 4, maxlength: MAX_DEDICATION });
     ded.value = o?.family.dedication ?? "";

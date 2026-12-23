@@ -34,7 +34,7 @@ Both print `200`.
   `hair`, quality check `peopleCount`, scene `members`+`alt`, member plan `pages`). The plan gives every child to every
   page, the scene keeps the book's own scene text for the planned members, and the quality check passes with a
   `mouseSpot` and `lampstand {present: true, branches: 7}`; a schema with `present` and `branches` (the lampstand check) is answered
-  `{present: true, branches: 7}`. Token counts in `usage` are made up from the request size.
+  `{present: true, branches: 7}`. The book engine's stages are answered too (outline, page text with references, setup with style, cast and a family profile, page scene, picture check), so an admin can make a book with no key and no spend. Token counts in `usage` are made up from the request size.
 - Images: a small valid PNG (a quarter of the requested size) in `data[0].b64_json`. The request body is not
   stored. Page pictures that ask for `output_format: jpeg` get PNG bytes, so the files are PNG data with a `.jpg` name;
   the reader copies and the PDF read them by content, so this is harmless in a mock.

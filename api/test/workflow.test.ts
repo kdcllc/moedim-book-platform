@@ -5,7 +5,7 @@ import path from "node:path";
 import type { DurableClient, OrchestrationContext } from "durable-functions";
 import { afterAll, describe, expect, it } from "vitest";
 import { createFsStores } from "../src/adapters/fs.js";
-import type { OrderRecord } from "../src/ports.js";
+import type { OrderRecord, Stores } from "../src/ports.js";
 import { type ActivityDeps, type FinishInput, finishRun, runStage } from "../src/workflow/activities.js";
 import { createWorkflow } from "../src/workflow/client.js";
 import { ledgerSpent, mapCallLine, syncCosts } from "../src/workflow/costs.js";
@@ -254,25 +254,29 @@ describe("syncCosts / ledgerSpent", () => {
 
 // ------------------------------------------------------------------ workspace
 
-function fakeRepo(): string {
-  const repo = tempRoot("fbrepo-");
-  mkdirSync(path.join(repo, "public", "book"), { recursive: true });
-  writeFileSync(path.join(repo, "public", "book", "book.json"), JSON.stringify({ title: "Foundation" }));
-  mkdirSync(path.join(repo, "public", "images"), { recursive: true });
-  writeFileSync(path.join(repo, "public", "images", "f.png"), PNG);
-  return repo;
+/** A small stored base book (version 1.0.0, one picture in the pool); orders pin it with BASE. */
+const BASE = { baseBookVersion: "1.0.0" };
+async function seedBase(stores: Stores): Promise<void> {
+  const book = { title: "Foundation", version: "1.0.0", pages: [{ number: 1, image: { file: "images/f.png" } }] };
+  await stores.files.put("books", "hanukkah", "v/1.0.0/book.json", enc(JSON.stringify(book)), "application/json");
+  await stores.files.put("books", "hanukkah", "pool/images/f.png", PNG, "image/png");
 }
 
 describe("workspace hydrate / persist", () => {
   it("hydrate rebuilds the layout the pipeline reads and records what it wrote", async () => {
     const stores = createFsStores(tempRoot());
-    const order = await seedOrder(stores, { id: "fam-aaaaaaaa", family: { people: PEOPLE, titleLine: "The Tests" } });
+    await seedBase(stores);
+    const order = await seedOrder(stores, {
+      id: "fam-aaaaaaaa",
+      family: { people: PEOPLE, titleLine: "The Tests" },
+      ...BASE,
+    });
     await stores.files.put("photos", order.id, "ima/1.png", PNG, "image/png");
     await stores.files.put("work", order.id, "state.json", enc('{"status":"x"}'), "application/json");
     await stores.files.put("orders", order.id, "images/p3.jpg", PNG, "image/jpeg");
     await stores.files.put("pdf", order.id, "book.pdf", enc("%PDF"), "application/pdf");
     const dir = path.join(tempRoot(), "ws");
-    const manifest = await hydrate(stores, order, dir, { repoRoot: fakeRepo() });
+    const manifest = await hydrate(stores, order, dir, { cacheDir: path.join(tempRoot(), "pool") });
     const fam = JSON.parse(readFileSync(path.join(dir, "family-test", order.id, "family.json"), "utf8"));
     expect(fam).toEqual({ consent: true, people: PEOPLE, titleLine: "The Tests" });
     expect(existsSync(path.join(dir, "family-test", order.id, "photos", "ima", "1.png"))).toBe(true);
@@ -280,7 +284,7 @@ describe("workspace hydrate / persist", () => {
     expect(existsSync(path.join(dir, "public", "orders", order.id, "images", "p3.jpg"))).toBe(true);
     expect(existsSync(path.join(dir, "orders-work", order.id, "book.pdf"))).toBe(false); // not brought back
     expect(JSON.parse(readFileSync(path.join(dir, "public", "book", "book.json"), "utf8")).title).toBe("Foundation");
-    expect(existsSync(path.join(dir, "public", "images", "f.png"))).toBe(true); // foundation link
+    expect(existsSync(path.join(dir, "public", "images", "f.png"))).toBe(true); // the stored base book's picture
     expect([...manifest.keys()].sort()).toEqual([
       `orders-work/${order.id}/state.json`,
       `public/orders/${order.id}/images/p3.jpg`,
@@ -289,23 +293,24 @@ describe("workspace hydrate / persist", () => {
 
   it("hydrate empties a leftover folder and refuses an order without a saved family", async () => {
     const stores = createFsStores(tempRoot());
-    const order = await seedOrder(stores, { id: "fam-aaaaaaaa" });
+    await seedBase(stores);
+    const order = await seedOrder(stores, { id: "fam-aaaaaaaa", ...BASE });
     const dir = path.join(tempRoot(), "ws");
+    const cacheDir = path.join(tempRoot(), "pool");
     mkdirSync(dir, { recursive: true });
     writeFileSync(path.join(dir, "stale.txt"), "old");
-    await hydrate(stores, order, dir, { repoRoot: fakeRepo() });
+    await hydrate(stores, order, dir, { cacheDir });
     expect(existsSync(path.join(dir, "stale.txt"))).toBe(false);
-    await expect(hydrate(stores, { ...order, family: null }, dir, { repoRoot: fakeRepo() })).rejects.toThrow(
-      "family is not saved",
-    );
+    await expect(hydrate(stores, { ...order, family: null }, dir, { cacheDir })).rejects.toThrow("family is not saved");
   });
 
   it("persist uploads only new or changed files, with content types; never photos, family.json or the foundation", async () => {
     const stores = createFsStores(tempRoot());
-    const order = await seedOrder(stores, { id: "fam-aaaaaaaa" });
+    await seedBase(stores);
+    const order = await seedOrder(stores, { id: "fam-aaaaaaaa", ...BASE });
     await stores.files.put("work", order.id, "state.json", enc('{"a":1}'), "application/json");
     const dir = path.join(tempRoot(), "ws");
-    const manifest = await hydrate(stores, order, dir, { repoRoot: fakeRepo() });
+    const manifest = await hydrate(stores, order, dir, { cacheDir: path.join(tempRoot(), "pool") });
     expect(await persist(stores, order.id, dir, manifest)).toBe(0); // nothing changed
     const work = path.join(dir, "orders-work", order.id);
     writeFileSync(path.join(work, "state.json"), '{"a":22}');
@@ -357,10 +362,12 @@ async function stageSetup(
 ) {
   const root = tempRoot();
   const stores = createFsStores(path.join(root, "data"));
+  await seedBase(stores);
   const wsRoot = path.join(root, "ws");
   const now = "2026-12-01T12:00:00.000Z";
   const order = await seedOrder(stores, {
     id: "fam-aaaaaaaa",
+    ...BASE,
     run: {
       state: "running",
       status: null,
@@ -384,8 +391,8 @@ async function stageSetup(
     stores,
     run,
     env: { REQUESTS_PER_MINUTE: "6000", FAMILY_ORDER_CAP: "20" },
-    repoRoot: fakeRepo(),
     workspaceRoot: wsRoot,
+    poolCacheDir: path.join(root, "pool"),
     persistEveryMs: 60_000,
     now: () => new Date("2026-12-01T13:00:00Z"),
   };

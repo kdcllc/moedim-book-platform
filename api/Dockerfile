@@ -4,7 +4,8 @@
 # In-image layout (same relative layout as the repo, so "../../scripts/..." from api/dist/ resolves):
 #   /home/site/repo/api/            built Functions app (host.json, dist/, node_modules)
 #   /home/site/repo/scripts/        pipeline, PDF and validation scripts
-#   /home/site/repo/prompts, public/book, public/images, public/coloring, art/...
+#   /home/site/repo/prompts/          picture and story prompts (family and engine)
+# No book, picture or art folder is in the image: the books live in storage and the API reads them from there.
 #   AzureWebJobsScriptRoot=/home/site/repo/api
 
 FROM mcr.microsoft.com/azure-functions/node:4-node22
@@ -42,27 +43,13 @@ COPY api/src api/src
 RUN npm --prefix api run build \
  && npm --prefix api prune --omit=dev
 
-# Pipeline, PDF and validation scripts (and what they import), prompts and the foundation book.
+# Pipeline, book-engine, PDF and validation scripts (and what they import) and the prompts.
 COPY scripts/family scripts/family
+COPY scripts/engine scripts/engine
 COPY scripts/pdf scripts/pdf
 COPY scripts/create-api/server.mjs scripts/create-api/server.mjs
 COPY scripts/book-utils.mjs scripts/book-paths.mjs scripts/art-copies.mjs scripts/validate-book.mjs scripts/
 COPY prompts prompts
-COPY public/book public/book
-COPY public/images public/images
-COPY public/coloring public/coloring
-COPY art/images art/images
-COPY art/coloring art/coloring
-COPY art/reader-copies.json art/reader-copies.json
-# Other catalog books (a book's files live in public/books/<id> and art/books/<id>). Neither folder exists until a
-# second book is added, and COPY fails on a missing source, so they are copied from the build context in one RUN
-# that falls back to empty folders (BuildKit bind mount; nothing is added to the image from the mount itself).
-RUN --mount=type=bind,source=public,target=/ctx/public \
-    --mount=type=bind,source=art,target=/ctx/art \
-    mkdir -p public/books art/books \
- && if [ -d /ctx/public/books ]; then cp -R /ctx/public/books/. public/books/; fi \
- && if [ -d /ctx/art/books ]; then cp -R /ctx/art/books/. art/books/; fi
-
 # Run as the non-root user the base image provides; the host and the pipeline write only to temp folders.
 RUN chown -R app:app /home/site /home/app 2>/dev/null || true
 USER app

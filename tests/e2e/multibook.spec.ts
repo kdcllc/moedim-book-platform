@@ -9,8 +9,8 @@ const PNG = Buffer.from(
 );
 
 async function routeSample(page: Page): Promise<void> {
-  await page.route("**/books/sample/**", (route) => {
-    const path = new URL(route.request().url()).pathname.replace("/books/sample/", "");
+  await page.route("**/api/books/sample/**", (route) => {
+    const path = new URL(route.request().url()).pathname.replace("/api/books/sample/", "");
     if (path === "book.json")
       return route.fulfill({ contentType: "application/json", body: readFileSync(join(FIX, path)) });
     return route.fulfill({ contentType: path.endsWith(".png") ? "image/png" : "image/jpeg", body: PNG });
@@ -19,22 +19,28 @@ async function routeSample(page: Page): Promise<void> {
 
 const indicator = (page: Page) => page.locator("#page-indicator");
 
-test("/?book=sample shows the sample book with pictures under /books/sample/", async ({ page }) => {
+test("/?book=sample shows the sample book with pictures under /api/books/sample/", async ({ page }) => {
   await routeSample(page);
   await page.goto("/?book=sample");
   await expect(page.locator("#book-title")).toHaveText("The Sample Lantern");
   await expect(page.locator('.page[data-offset="0"] img').first()).toHaveAttribute(
     "src",
-    /^\/books\/sample\/images\/p00\.jpg/,
+    /^\/api\/books\/sample\/images\/p00\.jpg/,
   );
 });
 
 test("/ still shows the Hanukkah book", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("#book-title")).not.toHaveText("The Sample Lantern");
-  await expect(page.locator('.page[data-offset="0"] img').first()).toHaveAttribute("src", /^\/images\//);
+  await expect(page.locator('.page[data-offset="0"] img').first()).toHaveAttribute(
+    "src",
+    /^\/api\/books\/hanukkah\/images\//,
+  );
   await page.goto("/?book=hanukkah");
-  await expect(page.locator('.page[data-offset="0"] img').first()).toHaveAttribute("src", /^\/images\//);
+  await expect(page.locator('.page[data-offset="0"] img').first()).toHaveAttribute(
+    "src",
+    /^\/api\/books\/hanukkah\/images\//,
+  );
 });
 
 for (const id of ["nope", "BAD!"]) {
@@ -43,7 +49,7 @@ for (const id of ["nope", "BAD!"]) {
     page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
     const pageErrors: string[] = [];
     page.on("pageerror", (e) => pageErrors.push(String(e)));
-    await page.route("**/books/nope/**", (route) => route.fulfill({ status: 404, body: "" }));
+    await page.route("**/api/books/nope/**", (route) => route.fulfill({ status: 404, body: "" }));
     await page.goto(`/?book=${encodeURIComponent(id)}`);
     await expect(page.getByRole("heading", { name: "This book was not found." })).toBeVisible();
     await expect(page.locator(".notice-links a")).toHaveAttribute("href", "/");
@@ -58,7 +64,7 @@ for (const id of ["nope", "BAD!"]) {
 }
 
 test("/?book=sample with a file that is not a book shows the not-found message", async ({ page }) => {
-  await page.route("**/books/sample/book.json", (route) =>
+  await page.route("**/api/books/sample/book.json", (route) =>
     route.fulfill({ contentType: "application/json", body: "{}" }),
   );
   await page.goto("/?book=sample");

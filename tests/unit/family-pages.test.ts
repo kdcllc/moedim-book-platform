@@ -12,6 +12,8 @@ vi.mock("../../scripts/book-utils.mjs", async (importOriginal) => ({
 // @ts-expect-error plain .mjs script, no type declarations
 const pagesMod = (await import("../../scripts/family/pages.mjs")) as Record<string, any>;
 // @ts-expect-error plain .mjs script, no type declarations
+const { renderPrompt } = (await import("../../scripts/family/profile.mjs")) as Record<string, any>;
+// @ts-expect-error plain .mjs script, no type declarations
 const { createLedger, SpendCapError } = (await import("../../scripts/family/lib.mjs")) as Record<string, any>;
 const { runPages, checkScene, checkCoverage, pageKind, planMode } = pagesMod;
 // @ts-expect-error plain .mjs script, no type declarations
@@ -333,7 +335,11 @@ describe("pure helpers", () => {
 });
 
 describe("prompts v3: Greek soldier dress", () => {
-  const read = (n: string) => readFileSync(join(process.cwd(), "prompts", "family", `${n}.md`), "utf8");
+  const read = (n: string) => {
+    const raw = readFileSync(join(process.cwd(), "prompts", "family", `${n}.md`), "utf8");
+    const nl = raw.indexOf("\n");
+    return `${raw.slice(0, nl + 1)}\n${renderPrompt(raw.slice(nl + 1).replace(/^\n+/, ""))}`;
+  };
   it("page-scene names the Greek dress and forbids the Roman look", () => {
     const t = read("page-scene");
     expect(t).toMatch(/^version: 6\n/);
@@ -364,7 +370,11 @@ describe("prompts v3: Greek soldier dress", () => {
 });
 
 describe("prompts v4: all children, seven lamps / nine lights, covered statues", () => {
-  const read = (n: string) => readFileSync(join(process.cwd(), "prompts", "family", `${n}.md`), "utf8");
+  const read = (n: string) => {
+    const raw = readFileSync(join(process.cwd(), "prompts", "family", `${n}.md`), "utf8");
+    const nl = raw.indexOf("\n");
+    return `${raw.slice(0, nl + 1)}\n${renderPrompt(raw.slice(nl + 1).replace(/^\n+/, ""))}`;
+  };
   it("page-scene requires every child, seven lamps, nine hanukkiyah lights and covered statues", () => {
     const t = read("page-scene");
     for (const w of [
@@ -404,7 +414,11 @@ describe("prompts v4: all children, seven lamps / nine lights, covered statues",
 });
 
 describe("prompts v6/v7/v5: the hidden mouse", () => {
-  const read = (n: string) => readFileSync(join(process.cwd(), "prompts", "family", `${n}.md`), "utf8");
+  const read = (n: string) => {
+    const raw = readFileSync(join(process.cwd(), "prompts", "family", `${n}.md`), "utf8");
+    const nl = raw.indexOf("\n");
+    return `${raw.slice(0, nl + 1)}\n${renderPrompt(raw.slice(nl + 1).replace(/^\n+/, ""))}`;
+  };
   it("page-scene v6 hides one small, partly hidden Maccabee mouse at the given spot, never on a face, with a fallback", () => {
     const t = read("page-scene");
     expect(t).toMatch(

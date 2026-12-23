@@ -34,7 +34,7 @@ import {
   type Stores,
   type Workflow,
 } from "../src/ports.js";
-import { cleanTempRoots, enc, foundation, seedOrder, tempRoot } from "./helpers.js";
+import { cleanTempRoots, enc, seedHanukkah, seedOrder, tempRoot } from "./helpers.js";
 
 afterAll(cleanTempRoots);
 
@@ -65,6 +65,7 @@ interface SetupOpts {
 
 function setup(opts: SetupOpts = {}) {
   const root = tempRoot("fbauth-");
+  seedHanukkah(root);
   const base = createFsStores(root);
   const audits: AuditEntry[] = [];
   const stores0: Stores = {
@@ -84,11 +85,14 @@ function setup(opts: SetupOpts = {}) {
   const fake = createFakeEmailSender();
   const email = opts.email === undefined ? fake : (opts.email ?? undefined);
   const env = { FAMILY_ORDER_CAP: "20", ...opts.env };
-  const workflow: Workflow = { start: async (id) => ({ instanceId: `${id}-inst` }), status: async () => "running" };
+  const workflow: Workflow = {
+    start: async (id) => ({ instanceId: `${id}-inst` }),
+    startBook: async (id) => ({ instanceId: `${id}-inst` }),
+    status: async () => "running",
+  };
   const handler = createCoreHandler({
     stores,
     workflow,
-    foundation,
     env,
     now,
     readPrincipal: selectPrincipalReader(env, stores, now),

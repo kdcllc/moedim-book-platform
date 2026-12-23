@@ -6,24 +6,65 @@
 //   area orders  <path>                  <-> public/orders/<id>/<path>
 //   area pdf     book.pdf                <-  orders-work/<id>/book.pdf                     (persist only)
 //   family.json                          <-  order.family (consent: true), never persisted
-//   the base book's book file, pictures, art masters and reader-copies file (public/book/book.json, public/images, public/coloring, art/images, art/coloring, art/reader-copies.json for Hanukkah; public/books/<id>/... for another book)
-//                                         <-  the repo's base book and pictures (read-only links, never persisted)
+//   the base book (area books, the order's pinned version): its book.json, the pool pictures it names and their masters,
+//   written to the bookPaths layout of scripts/book-paths.mjs, in the work folder (local files only: the repo holds no book;
+//   `npm run book:pull -- <id>` fills the same folders from storage). Never persisted. Pool files never change, so each is downloaded once per
+//   machine into a cache folder and copied from there.
 //
 // The folder is a stable per-order path (not a random name): the pipeline remembers photo checks by absolute photo
 // path, so a new path per run would pay for every check again and could flip modes and redraw sheets and pages.
-import { promises as fsp } from "node:fs";
+import { promises as fsp, renameSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { loadBaseBook } from "../core/book-serve.js";
 import { bookPaths, DEFAULT_BOOK_ID } from "../pipeline.js";
 import type { FileArea, OrderRecord, Stores } from "../ports.js";
 
-/** Default repo root: this file is api/src/workflow or api/dist/workflow, three levels below it. */
-export function defaultRepoRoot(): string {
-  return path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
+export const WORKSPACE_ROOT = path.join(os.tmpdir(), "familybook-ws");
+/** Where downloaded pool files are kept between runs (a file in a pool is never overwritten or deleted). */
+const POOL_CACHE_ROOT = path.join(os.tmpdir(), "familybook-pool");
+
+/** At most this many book folders are kept in the cache; the least recently used go first. */
+export const MAX_CACHED_BOOKS = 8;
+const IN_USE = new Map<string, number>();
+const TRASH = ".trash-";
+
+/** Removes the oldest book folders of the cache above the limit, never one a run is reading from now. */
+async function pruneCache(cacheRoot: string): Promise<void> {
+  let names: string[];
+  try {
+    names = (await fsp.readdir(cacheRoot, { withFileTypes: true })).filter((e) => e.isDirectory()).map((e) => e.name);
+  } catch {
+    return;
+  }
+  // Folders an earlier prune renamed but did not finish removing are not books: remove them now.
+  for (const n of names.filter((x) => x.startsWith(TRASH)))
+    await fsp.rm(path.join(cacheRoot, n), { recursive: true, force: true });
+  names = names.filter((x) => !x.startsWith(TRASH));
+  if (names.length <= MAX_CACHED_BOOKS) return;
+  const aged = await Promise.all(
+    names.map(async (n) => ({ n, t: (await fsp.stat(path.join(cacheRoot, n)).catch(() => null))?.mtimeMs ?? 0 })),
+  );
+  aged.sort((a, b) => a.t - b.t);
+  let left = names.length;
+  for (const { n } of aged) {
+    if (left <= MAX_CACHED_BOOKS) break;
+    const dir = path.join(cacheRoot, n);
+    if (IN_USE.has(dir)) continue;
+    // No await between the check above and the rename: a hydrate that starts later finds no folder and downloads anew.
+    const trash = path.join(cacheRoot, `${TRASH}${Math.random().toString(36).slice(2)}-${n}`);
+    try {
+      renameSync(dir, trash);
+    } catch {
+      continue;
+    }
+    left--;
+    await fsp.rm(trash, { recursive: true, force: true });
+  }
 }
 
-export const WORKSPACE_ROOT = path.join(os.tmpdir(), "familybook-ws");
+/** The base book cannot be used: a plain message for the family, no retry, no spend. */
+export class BaseBookError extends Error {}
 
 /** The stable workspace folder of one order. */
 export function workspaceDir(orderId: string, root: string = WORKSPACE_ROOT): string {
@@ -51,7 +92,7 @@ const TYPES: Record<string, string> = {
   ".html": "text/html",
 };
 
-export function contentTypeOf(file: string): string {
+function contentTypeOf(file: string): string {
   return TYPES[path.extname(file).toLowerCase()] ?? "application/octet-stream";
 }
 
@@ -82,21 +123,6 @@ async function writeStored(stores: Stores, area: FileArea, orderId: string, base
   await fsp.writeFile(target, got.bytes);
 }
 
-/** A read-only link to a foundation folder or file; copies when links are unavailable. */
-async function link(from: string, to: string): Promise<void> {
-  try {
-    await fsp.stat(from);
-  } catch {
-    return; // that foundation path does not exist in this checkout: nothing to link
-  }
-  await fsp.mkdir(path.dirname(to), { recursive: true });
-  try {
-    await fsp.symlink(from, to);
-  } catch {
-    await fsp.cp(from, to, { recursive: true });
-  }
-}
-
 async function walk(dir: string, base = ""): Promise<string[]> {
   let entries;
   try {
@@ -118,34 +144,177 @@ async function record(manifest: Manifest, dir: string, rel: string): Promise<voi
   manifest.set(rel, { size: s.size, mtimeMs: s.mtimeMs });
 }
 
+const PICTURE = /^[a-z0-9][a-z0-9-]{0,63}\.(jpg|png)$/;
+const GROUPS = ["images", "coloring"] as const;
+type Group = (typeof GROUPS)[number];
+
+interface BookLike {
+  pages?: Array<{ image?: { file?: unknown }; coloring?: { file?: unknown } }>;
+}
+
+/** The pictures a book names, as { group, name } (relative names `images/<name>`, `coloring/<name>`), in page order. */
+function namedPictures(book: unknown): Array<{ group: Group; name: string }> {
+  const out: Array<{ group: Group; name: string }> = [];
+  const seen = new Set<string>();
+  for (const page of (book as BookLike).pages ?? []) {
+    for (const group of GROUPS) {
+      const file = (group === "images" ? page.image : page.coloring)?.file;
+      if (typeof file !== "string" || !file.startsWith(`${group}/`)) continue;
+      const name = file.slice(group.length + 1);
+      if (seen.has(file)) continue;
+      seen.add(file);
+      out.push({ group, name });
+    }
+  }
+  return out;
+}
+
+async function exists(file: string): Promise<boolean> {
+  try {
+    return (await fsp.stat(file)).isFile();
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Writes the order's pinned base book into the workspace: book.json, the pool pictures it names (reader copies) and
+ * their masters, and the reader-copies record. Throws BaseBookError, before anything is written, when the version or a
+ * picture is not stored.
+ */
+async function hydrateBase(
+  stores: Stores,
+  order: OrderRecord,
+  dir: string,
+  cacheRoot: string,
+  log: (m: string) => void,
+): Promise<void> {
+  const found = await loadBaseBook(stores, order, DEFAULT_BOOK_ID);
+  const id = order.baseBook ?? DEFAULT_BOOK_ID;
+  if (!found) {
+    throw new BaseBookError(
+      order.baseBookVersion !== undefined
+        ? `The book "${id}" version ${order.baseBookVersion} is no longer stored, so this order cannot be worked on.`
+        : `The book "${id}" has no stored version, so this order cannot be worked on.`,
+    );
+  }
+  if (order.baseBookVersion === undefined) {
+    log(`Order has no pinned base book version; using ${id} ${found.version} (design rule 9).`);
+  }
+
+  const pictures = namedPictures(found.book);
+  const listed = new Set((await stores.files.list("books", id, "pool/")).map((f) => f.path));
+  const cache = (rel: string): string => inside(path.join(cacheRoot, id), rel);
+  const available = async (rel: string): Promise<boolean> => listed.has(rel) || (await exists(cache(rel)));
+
+  const missing: string[] = [];
+  for (const p of pictures) {
+    if (!PICTURE.test(p.name) || !(await available(`pool/${p.group}/${p.name}`))) missing.push(`${p.group}/${p.name}`);
+  }
+  if (missing.length) {
+    const shown = missing.slice(0, 3).join(", ") + (missing.length > 3 ? ` and ${missing.length - 3} more` : "");
+    throw new BaseBookError(
+      `The book "${id}" version ${found.version} is missing ${missing.length} picture(s) in storage (${shown}), so this order was not started.`,
+    );
+  }
+
+  // The pool's record names each reader copy's full-size master (used by the print PDF and the family pages).
+  const recordBytes = (await stores.files.get("books", id, "pool/reader-copies.json"))?.bytes ?? null;
+  let record: { files?: Record<string, { master?: unknown }> } = {};
+  if (recordBytes) {
+    try {
+      record = JSON.parse(new TextDecoder().decode(recordBytes));
+    } catch {
+      record = {};
+    }
+  }
+
+  /** Brings one pool file into `to`: from the cache, else downloaded once. False when it is not stored. */
+  async function fetchInto(rel: string, to: string): Promise<boolean> {
+    const cached = cache(rel);
+    // A second process sharing the cache may remove a file between the check and the copy: download it once more.
+    for (let attempt = 0; ; attempt++) {
+      if (!(await exists(cached))) {
+        const got = await stores.files.get("books", id, rel);
+        if (!got) return false;
+        await fsp.mkdir(path.dirname(cached), { recursive: true });
+        const tmp = `${cached}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`;
+        try {
+          await fsp.writeFile(tmp, got.bytes);
+          await fsp.rename(tmp, cached);
+        } catch (e) {
+          await fsp.rm(tmp, { force: true });
+          throw e;
+        }
+      }
+      await fsp.mkdir(path.dirname(to), { recursive: true });
+      try {
+        await fsp.copyFile(cached, to);
+        return true;
+      } catch (e) {
+        if (attempt > 0 || (e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
+      }
+    }
+  }
+
+  const paths = bookPaths(dir, id);
+  const folders = {
+    images: { reader: paths.imagesDir, master: paths.artImagesDir },
+    coloring: { reader: paths.coloringDir, master: paths.artColoringDir },
+  };
+  await fsp.mkdir(path.dirname(paths.bookFile), { recursive: true });
+  await fsp.writeFile(paths.bookFile, `${JSON.stringify(found.book, null, 2)}\n`);
+  let masterGone = 0;
+  await forEachLimited(pictures, 6, async (p) => {
+    const rel = `${p.group}/${p.name}`;
+    if (!(await fetchInto(`pool/${rel}`, path.join(folders[p.group].reader, p.name)))) {
+      throw new BaseBookError(
+        `The book "${id}" is missing the picture ${rel} in storage, so this order was not started.`,
+      );
+    }
+    const master = record.files?.[rel]?.master;
+    if (typeof master !== "string" || !PICTURE.test(master)) return;
+    if (listed.has(`pool/art/${p.group}/${master}`)) {
+      await fetchInto(`pool/art/${p.group}/${master}`, path.join(folders[p.group].master, master));
+    } else masterGone++;
+  });
+  if (masterGone) log("A full-size picture of the base book is not stored; the print uses its reader copy.");
+  if (recordBytes) {
+    await fsp.mkdir(path.dirname(paths.readerCopiesFile), { recursive: true });
+    await fsp.writeFile(paths.readerCopiesFile, recordBytes);
+  }
+}
+
 /**
  * Empties `dir` and rebuilds the workspace for `order` from storage. Returns the manifest of the stored files it wrote.
- * opts.repoRoot: where the foundation book and pictures are (default: this checkout).
+ * opts.cacheDir: where downloaded pool files are kept between runs (default POOL_CACHE_ROOT); opts.log: the run log.
  */
 export async function hydrate(
   stores: Stores,
   order: OrderRecord,
   dir: string,
-  opts: { repoRoot?: string } = {},
+  opts: { cacheDir?: string; log?: (m: string) => void } = {},
 ): Promise<Manifest> {
   const id = order.id;
-  const repo = opts.repoRoot ?? defaultRepoRoot();
   if (!order.family) throw new Error("the family is not saved yet");
   await fsp.rm(dir, { recursive: true, force: true });
   await fsp.mkdir(dir, { recursive: true });
 
-  // The base book (a copy: the pipeline never writes it) and its pictures (read-only links). Every catalog book has
-  // the same layout under the workspace as under the repo (Hanukkah: public/book, public/images, art/images ...).
+  // The pinned base book and its pictures, in the layout of scripts/book-paths.mjs (local, git-ignored folders; the repo holds no book).
   const base = order.baseBook ?? DEFAULT_BOOK_ID;
-  const from = bookPaths(repo, base);
-  const to = bookPaths(dir, base);
-  await fsp.mkdir(path.dirname(to.bookFile), { recursive: true });
-  await fsp.copyFile(from.bookFile, to.bookFile);
-  await link(from.imagesDir, to.imagesDir);
-  await link(from.coloringDir, to.coloringDir);
-  await link(from.artImagesDir, to.artImagesDir);
-  await link(from.artColoringDir, to.artColoringDir);
-  await link(from.readerCopiesFile, to.readerCopiesFile);
+  const cacheRoot = opts.cacheDir ?? POOL_CACHE_ROOT;
+  const bookCache = path.join(cacheRoot, base);
+  IN_USE.set(bookCache, (IN_USE.get(bookCache) ?? 0) + 1);
+  try {
+    await hydrateBase(stores, order, dir, cacheRoot, opts.log ?? (() => undefined));
+    const now = new Date();
+    await fsp.utimes(bookCache, now, now).catch(() => undefined);
+  } finally {
+    const n = (IN_USE.get(bookCache) ?? 1) - 1;
+    if (n > 0) IN_USE.set(bookCache, n);
+    else IN_USE.delete(bookCache);
+  }
+  await pruneCache(cacheRoot).catch(() => undefined);
 
   // family.json holds the order's family only (descriptions come through the work area's descriptions.json).
   const family: Record<string, unknown> = { consent: true, people: order.family.people };

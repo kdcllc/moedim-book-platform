@@ -350,10 +350,10 @@ describe("GET /api/share/{token}/book/<path> (anonymous)", () => {
 });
 
 describe("built API load guard", () => {
-  it("SHARE_TOKEN in the API handler is the same pattern as the wizard contract's", () => {
-    const src = readFileSync(path.join(REPO, "src", "create", "api-types.ts"), "utf8");
-    const m = /export const SHARE_TOKEN = (\/.*\/);/.exec(src);
-    expect(m, "SHARE_TOKEN not found in src/create/api-types.ts").not.toBeNull();
+  it("SHARE_TOKEN in the API handler is the same pattern as the reader's", () => {
+    const src = readFileSync(path.join(REPO, "src", "data.ts"), "utf8");
+    const m = /const SHARE_TOKEN = (\/.*\/);/.exec(src);
+    expect(m, "SHARE_TOKEN not found in src/data.ts").not.toBeNull();
     expect(String(SHARE_TOKEN)).toBe(m![1]);
   });
 

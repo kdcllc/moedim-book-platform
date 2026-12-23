@@ -4,6 +4,9 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 // @ts-expect-error plain .mjs script, no type declarations
+const { HANUKKAH_PROFILE } = (await import("../../scripts/family/profile.mjs")) as Record<string, any>;
+
+// @ts-expect-error plain .mjs script, no type declarations
 const order = (await import("../../scripts/family/order.mjs")) as Record<string, any>;
 const {
   validateFamily,
@@ -26,7 +29,7 @@ const {
   GRANDPARENT_ROLES,
 } = order;
 
-const book = JSON.parse(readFileSync("public/book/book.json", "utf8"));
+const book = JSON.parse(readFileSync("tests/fixtures/books/hanukkah/book.json", "utf8"));
 
 const person = (id: string, ageGroup = "adult", extra: Record<string, unknown> = {}) => ({
   id,
@@ -296,25 +299,26 @@ describe("personalizedPages and pageBudgets on the real book", () => {
 
   it("pageBudgets with people: max(1, 4 - heroes, children), plus an adult place on no-hero and modern pages", () => {
     const fam = [person("m", "adult"), person("a", "child-6-9"), person("b", "child-6-9"), person("c", "child-6-9")];
-    const b = pageBudgets(book, fam);
+    const b = pageBudgets(book, fam, HANUKKAH_PROFILE);
     expect(b[14]).toBe(3); // heroes judah+brothers: max(1, 2, 3); hero page, not modern: no extra adult place
     expect(b[3]).toBe(4); // no heroes: max(4, 3, 3 + 1)
     expect(b[19]).toBe(4); // modern, no heroes
     expect(b[20]).toBe(4); // modern with a hero (judah): max(3, 3, 3 + 1)
-    const kidsOnly = pageBudgets(book, fam.slice(1));
+    const kidsOnly = pageBudgets(book, fam.slice(1), HANUKKAH_PROFILE);
     expect(kidsOnly[20]).toBe(3); // no adult: no extra place
     expect(
       Object.values(
         pageBudgets(
           book,
           Array.from({ length: 8 }, (_, i) => person(`k${i}`, "child-6-9")),
+          HANUKKAH_PROFILE,
         ),
       ).every((v) => v === 8),
     ).toBe(true);
   });
 
   it("computes budgets as max(1, 4 - heroes)", () => {
-    const b = pageBudgets(book);
+    const b = pageBudgets(book, [], HANUKKAH_PROFILE);
     expect(Object.keys(b).map(Number)).toEqual(personalizedPages(book).map((p: any) => p.number));
     expect(b[3]).toBe(4); // judea, family: no heroes
     expect(b[14]).toBe(2); // judah and brothers are heroes
@@ -419,7 +423,7 @@ describe("fallbackPlan", () => {
       for (let kids = 0; kids <= n; kids++)
         for (let P = 1; P <= all.length; P++) {
           const people = mix(n, kids);
-          const budgets = pageBudgets(book, people);
+          const budgets = pageBudgets(book, people, HANUKKAH_PROFILE);
           const pages = all.slice(0, P);
           const label = `n=${n} kids=${kids} P=${P}`;
           const plan = fallbackPlan(people, pages, budgets);
@@ -436,7 +440,7 @@ describe("fallbackPlan", () => {
       person("b", "child-3-5"),
       person("c", "child-6-9"),
     ];
-    const budgets = pageBudgets(book, people);
+    const budgets = pageBudgets(book, people, HANUKKAH_PROFILE);
     const pages = personalizedPages(book).map((p: any) => p.number);
     const plan = fallbackPlan(people, pages, budgets);
     expect(checkPlan(people, pages, plan, budgets)).toEqual([]);
@@ -449,7 +453,7 @@ describe("fallbackPlan", () => {
 
   it("a 5-child family gets budgets above 4 and a valid plan", () => {
     const people = mix(6, 5);
-    const budgets = pageBudgets(book, people);
+    const budgets = pageBudgets(book, people, HANUKKAH_PROFILE);
     expect(Object.values(budgets).every((v) => (v as number) >= 5)).toBe(true);
     expect(Object.values(budgets).some((v) => (v as number) > 4)).toBe(true);
     const pages = personalizedPages(book).map((p: any) => p.number);
@@ -458,10 +462,12 @@ describe("fallbackPlan", () => {
 
   it("a 1-child family behaves as before (budgets and a plan with both people)", () => {
     const people = mix(2, 1);
-    expect(pageBudgets(book, [person("p0", "child-6-9")])).toEqual(pageBudgets(book));
+    expect(pageBudgets(book, [person("p0", "child-6-9")], HANUKKAH_PROFILE)).toEqual(
+      pageBudgets(book, [], HANUKKAH_PROFILE),
+    );
     const pages = personalizedPages(book).map((p: any) => p.number);
-    const plan = fallbackPlan(people, pages, pageBudgets(book, people));
-    expect(checkPlan(people, pages, plan, pageBudgets(book, people))).toEqual([]);
+    const plan = fallbackPlan(people, pages, pageBudgets(book, people, HANUKKAH_PROFILE));
+    expect(checkPlan(people, pages, plan, pageBudgets(book, people, HANUKKAH_PROFILE))).toEqual([]);
   });
 
   it("is deterministic and puts children first", () => {
@@ -499,7 +505,7 @@ describe("grandparents only on the modern pages", () => {
   });
 
   it("gives the modern page with no heroes room for the whole family", () => {
-    const b = pageBudgets(book, family());
+    const b = pageBudgets(book, family(), HANUKKAH_PROFILE);
     expect(b[19]).toBe(6);
     expect(b[20]).toBe(3); // judah is on page 20: unchanged
     expect(b[3]).toBe(4); // historical pages unchanged
@@ -507,7 +513,7 @@ describe("grandparents only on the modern pages", () => {
 
   it("refuses a grandparent on a historical page and a grandparent left out of the modern pages", () => {
     const people = family();
-    const budgets = pageBudgets(book, people);
+    const budgets = pageBudgets(book, people, HANUKKAH_PROFILE);
     const plan = fallbackPlan(people, pages(), budgets, modern());
     expect(checkPlan(people, pages(), plan, budgets, modern())).toEqual([]);
     const bad = structuredClone(plan);
@@ -523,7 +529,7 @@ describe("grandparents only on the modern pages", () => {
 
   it("fallbackPlan keeps grandparents to the modern pages, the whole family on page 19", () => {
     const people = family();
-    const budgets = pageBudgets(book, people);
+    const budgets = pageBudgets(book, people, HANUKKAH_PROFILE);
     const plan = fallbackPlan(people, pages(), budgets, modern());
     for (const n of pages().filter((n) => !modern().includes(n))) {
       expect(plan[n].includes("savta") || plan[n].includes("saba"), `page ${n}`).toBe(false);
@@ -534,12 +540,12 @@ describe("grandparents only on the modern pages", () => {
 
   it("keeps the old behaviour without modern pages, and lets a grandparents-only family appear everywhere", () => {
     const people = family();
-    const budgets = pageBudgets(book, people);
+    const budgets = pageBudgets(book, people, HANUKKAH_PROFILE);
     const old = fallbackPlan(people, pages(), budgets);
     expect(pages().some((n) => n < 19 && (old[n].includes("savta") || old[n].includes("saba")))).toBe(true);
     const only = [savta, saba];
-    const p2 = fallbackPlan(only, pages(), pageBudgets(book, only), modern());
-    expect(checkPlan(only, pages(), p2, pageBudgets(book, only), modern())).toEqual([]);
+    const p2 = fallbackPlan(only, pages(), pageBudgets(book, only, HANUKKAH_PROFILE), modern());
+    expect(checkPlan(only, pages(), p2, pageBudgets(book, only, HANUKKAH_PROFILE), modern())).toEqual([]);
     expect(p2[3].length).toBeGreaterThan(0);
   });
 
@@ -552,7 +558,7 @@ describe("grandparents only on the modern pages", () => {
             ...Array.from({ length: grands }, (_, i) => person(`g${i}`, "older-adult", { role: i ? "saba" : "savta" })),
             ...Array.from({ length: kids }, (_, i) => person(`k${i}`, "child-6-9", { role: "child" })),
           ];
-          const budgets = pageBudgets(book, people);
+          const budgets = pageBudgets(book, people, HANUKKAH_PROFILE);
           const label = `${parents} parents, ${grands} grandparents, ${kids} kids`;
           const plan = fallbackPlan(people, pages(), budgets, modern());
           expect(checkPlan(people, pages(), plan, budgets, modern()), label).toEqual([]);
@@ -574,9 +580,14 @@ describe("buildOrderBook", () => {
 
   it("returns a new book without mutating the foundation", () => {
     const before = JSON.stringify(book);
-    const out = buildOrderBook(book, pz(), {
-      4: { image: { file: "orders/o1/images/p4.png" }, coloring: { file: "orders/o1/coloring/p4.png" } },
-    });
+    const out = buildOrderBook(
+      book,
+      pz(),
+      {
+        4: { image: { file: "orders/o1/images/p4.png" }, coloring: { file: "orders/o1/coloring/p4.png" } },
+      },
+      HANUKKAH_PROFILE,
+    );
     expect(JSON.stringify(book)).toBe(before);
     expect(out).not.toBe(book);
     expect(out.pages).not.toBe(book.pages);
@@ -589,7 +600,7 @@ describe("buildOrderBook", () => {
   });
 
   it("keeps all story text identical", () => {
-    const out = buildOrderBook(book, pz(), { 4: { image: { file: "orders/o1/images/p4.png" } } });
+    const out = buildOrderBook(book, pz(), { 4: { image: { file: "orders/o1/images/p4.png" } } }, HANUKKAH_PROFILE);
     expect(out.pages.map((p: any) => [p.number, p.title, p.text])).toEqual(
       book.pages.map((p: any) => [p.number, p.title, p.text]),
     );
@@ -599,7 +610,7 @@ describe("buildOrderBook", () => {
   it("does not alias the personalization or replaced objects", () => {
     const personalization = pz();
     const replaced = { 4: { image: { file: "orders/o1/images/p4.png" } } };
-    const out = buildOrderBook(book, personalization, replaced);
+    const out = buildOrderBook(book, personalization, replaced, HANUKKAH_PROFILE);
     personalization.people.length = 0;
     replaced[4].image.file = "changed";
     expect(out.personalization.people).toHaveLength(1);
@@ -609,11 +620,16 @@ describe("buildOrderBook", () => {
   it("adds hiddenMouse { hint } only to a replaced page with a picture and a found mouse", () => {
     const fam = personalizedPages(book).map((p: any) => p.number as number);
     const [a, b, c] = fam;
-    const out = buildOrderBook(book, pz(), {
-      [a]: { image: { file: "orders/o1/images/a.png" }, hiddenMouse: { hint: "  under the   table on the left " } },
-      [b]: { image: { file: "orders/o1/images/b.png" } },
-      [c]: { coloring: { file: "orders/o1/coloring/c.png" }, hiddenMouse: { hint: "on the shelf" } },
-    });
+    const out = buildOrderBook(
+      book,
+      pz(),
+      {
+        [a]: { image: { file: "orders/o1/images/a.png" }, hiddenMouse: { hint: "  under the   table on the left " } },
+        [b]: { image: { file: "orders/o1/images/b.png" } },
+        [c]: { coloring: { file: "orders/o1/coloring/c.png" }, hiddenMouse: { hint: "on the shelf" } },
+      },
+      HANUKKAH_PROFILE,
+    );
     const byNum = (n: number) => out.pages.find((p: any) => p.number === n);
     expect(byNum(a).hiddenMouse).toEqual({ hint: "under the table on the left" });
     expect(byNum(b).hiddenMouse).toBeUndefined(); // drawn, but no mouse found
@@ -627,9 +643,14 @@ describe("buildOrderBook", () => {
     const base = structuredClone(book);
     base.pages[1].hiddenMouse = { hint: "stray" };
     for (const hint of ["", "   ", 7, null, "x".repeat(MOUSE_HINT_MAX + 1)]) {
-      const out = buildOrderBook(base, pz(), {
-        [n]: { image: { file: "orders/o1/images/a.png" }, hiddenMouse: { hint } },
-      });
+      const out = buildOrderBook(
+        base,
+        pz(),
+        {
+          [n]: { image: { file: "orders/o1/images/a.png" }, hiddenMouse: { hint } },
+        },
+        HANUKKAH_PROFILE,
+      );
       expect(
         out.pages.some((p: any) => "hiddenMouse" in p),
         String(hint),
@@ -645,10 +666,10 @@ describe("buildOrderBook", () => {
   });
 
   it("throws on a page that is not personalized, and does not build", () => {
-    expect(() => buildOrderBook(book, pz(), { 1: { image: { file: "x.png" } } })).toThrow(
+    expect(() => buildOrderBook(book, pz(), { 1: { image: { file: "x.png" } } }, HANUKKAH_PROFILE)).toThrow(
       "page 1 is not a personalized page",
     );
-    expect(() => buildOrderBook(book, pz(), { 2: { image: { file: "x.png" } } })).toThrow(
+    expect(() => buildOrderBook(book, pz(), { 2: { image: { file: "x.png" } } }, HANUKKAH_PROFILE)).toThrow(
       /page 2 is not a personalized page/,
     );
   });

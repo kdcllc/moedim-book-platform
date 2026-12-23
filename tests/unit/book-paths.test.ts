@@ -11,15 +11,9 @@ const mod = (await import("../../scripts/book-paths.mjs")) as Record<"DEFAULT_BO
     bookPaths: (root: string, id?: string) => Record<string, string>;
     listBooks: (root: string) => string[];
     parseBookArg: (v: string) => { id: string } | { path: string };
-    builtInCatalogEntry: (root: string) => {
-      version: string;
-      language: string;
-      subtitle?: string;
-      coverImage?: string;
-      [k: string]: unknown;
-    };
+    localBookFile: (root: string, id?: string) => string;
   };
-const { bookPaths, listBooks, checkBookId, parseBookArg, builtInCatalogEntry } = mod;
+const { bookPaths, listBooks, checkBookId, parseBookArg, localBookFile } = mod;
 
 const root = resolve(__dirname, "../..");
 const temps: string[] = [];
@@ -118,38 +112,25 @@ describe("parseBookArg", () => {
   });
 });
 
-describe("builtInCatalogEntry", () => {
-  it("reads this repo's book.json", () => {
-    const e = builtInCatalogEntry(root);
-    expect(e).toMatchObject({
-      id: "hanukkah",
-      title: "The Story of Hanukkah",
-      status: "published",
-      sortOrder: 0,
-      personalizable: true,
-      bundle: { kind: "static", bookUrl: "/book/book.json" },
-      updatedAt: "1970-01-01T00:00:00.000Z",
-    });
-    expect(e.version).toMatch(/^\d+\.\d+\.\d+$/);
-    expect(e.version).not.toBe("0.0.0");
-    expect(e.language).toBe("en");
-    expect(typeof e.subtitle).toBe("string");
-    expect(e.coverImage).toBe("/images/p00.jpg");
+describe("no built-in catalog entry", () => {
+  it("book-paths.mjs no longer builds a Hanukkah entry", () => {
+    expect((mod as Record<string, unknown>).builtInCatalogEntry).toBeUndefined();
   });
-  it("falls back when the file is missing", () => {
-    const e = builtInCatalogEntry(tmp());
-    expect(e).toEqual({
-      id: "hanukkah",
-      title: "The Story of Hanukkah",
-      language: "en",
-      version: "0.0.0",
-      status: "published",
-      sortOrder: 0,
-      personalizable: true,
-      bundle: { kind: "static", bookUrl: "/book/book.json" },
-      updatedAt: "1970-01-01T00:00:00.000Z",
-    });
-    expect("subtitle" in e).toBe(false);
-    expect("coverImage" in e).toBe(false);
+});
+
+describe("localBookFile", () => {
+  it("is the pulled file when it is there", () => {
+    const d = tmp();
+    mkdirSync(join(d, "public", "book"), { recursive: true });
+    writeFileSync(join(d, "public", "book", "book.json"), "{}");
+    expect(localBookFile(d)).toBe(join(d, "public", "book", "book.json"));
+  });
+  it("falls back to the test copy of Hanukkah when nothing is pulled", () => {
+    expect(localBookFile(tmp())).toBe(join(root, "tests", "fixtures", "books", "hanukkah", "book.json"));
+    expect(localBookFile(tmp(), "hanukkah")).toBe(join(root, "tests", "fixtures", "books", "hanukkah", "book.json"));
+  });
+  it("never falls back for another book", () => {
+    const d = tmp();
+    expect(localBookFile(d, "sample")).toBe(join(d, "public", "books", "sample", "book.json"));
   });
 });

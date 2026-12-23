@@ -4,6 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+// @ts-expect-error plain .mjs script, no type declarations
+const { HANUKKAH_PROFILE } = (await import("../../scripts/family/profile.mjs")) as Record<string, any>;
+
 // The Foundry SDK is mocked so no test reaches the network.
 vi.mock("@anthropic-ai/foundry-sdk", () => ({
   default: class {
@@ -28,7 +31,7 @@ const { fallbackPlan, pageBudgets, personalizedPages } = (await import("../../sc
 const PNG_B64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
 const REFUSED = '{"error":{"code":"content_policy_violation","message":"rejected by the safety system"}}';
 const ID = "levi-progress";
-const REAL_BOOK = join(__dirname, "..", "..", "public", "book", "book.json");
+const REAL_BOOK = join(__dirname, "..", "fixtures", "books", "hanukkah", "book.json");
 const FAMILY = {
   consent: true,
   people: [
@@ -85,7 +88,7 @@ const config = () => ({
 });
 
 function makeClient(opts: { refusePhotoOf?: string; refuseScene?: number } = {}) {
-  const plan = fallbackPlan(FAMILY.people, pageNumbers(), pageBudgets(foundation));
+  const plan = fallbackPlan(FAMILY.people, pageNumbers(), pageBudgets(foundation, [], HANUKKAH_PROFILE));
   return {
     apiKey: "claude-key-123456",
     messages: {

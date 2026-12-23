@@ -1,7 +1,10 @@
-// The "Books" catalog section of /admin.html against the Vite dev server. Every /api/admin/** request is answered by
-// page.route; nothing leaves localhost. Synthetic books only.
+// The "Books" section of /admin.html against the Vite dev server: the list of books and drafts, New book, the engine
+// steps (Manuscript, Approve text, the three later steps as notes) and the catalog details. Every /api/admin/**
+// request is answered by page.route (the project routes by tests/e2e/admin-mock.ts); nothing leaves localhost.
+// Synthetic books only.
 import { expect, type Page, type Route, test } from "@playwright/test";
 import type { AdminCatalogInput, CatalogEntryView } from "../../src/create/api-types";
+import { answerProject, type MockProjects, mockPage, mockProject, newProjects } from "./admin-mock";
 
 interface Call {
   method: string;
@@ -14,9 +17,8 @@ interface Mock {
   /** Status the next catalog PUT answers instead of saving. */
   putFails?: { status: number; error: string };
   failList?: boolean;
-  /** How a probed file answers, by path: absent means 404. */
-  files: Record<string, "ok" | "fail">;
   calls: Call[];
+  projects: MockProjects;
 }
 
 const entry = (over: Partial<CatalogEntryView> & { id: string }): CatalogEntryView => ({
@@ -37,24 +39,14 @@ const fresh = (): Mock => ({
     entry({ id: "purim-tale", title: "A Purim Tale", status: "draft", sortOrder: 20 }),
   ],
   source: "database",
-  files: {},
   calls: [],
+  projects: newProjects(),
 });
 
 const json = (route: Route, status: number, body: unknown) =>
   route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
 
-const BOOK_JSON = (id: string) => `/books/${id}/book.json`;
-const COVER = (id: string) => `/books/${id}/images/cover.jpg`;
-
 async function open(page: Page, m: Mock, hash = "#books"): Promise<void> {
-  await page.route("**/books/**", async (route) => {
-    const path = new URL(route.request().url()).pathname;
-    if (!/\/books\/[^/]+\/(book\.json|images\/cover\.jpg)$/.test(path)) return route.fallback();
-    if (m.files[path] === "fail") return route.abort();
-    if (m.files[path] !== "ok") return route.fulfill({ status: 404, body: "not found" });
-    return path.endsWith(".json") ? json(route, 200, { pages: [] }) : route.fulfill({ status: 200, body: "img" });
-  });
   await page.route("**/api/auth/me", (route) => json(route, 200, { email: "owner@example.com" }));
   await page.route("**/api/admin/**", async (route) => {
     const req = route.request();
@@ -66,6 +58,7 @@ async function open(page: Page, m: Mock, hash = "#books"): Promise<void> {
       return json(route, 200, { userCapUsd: 20, orderCapUsd: 20, updatedAt: null, source: "defaults" });
     if (path === "admins") return json(route, 200, { owner: "owner@example.com", admins: [] });
     if (path === "support") return json(route, 200, []);
+    if (await answerProject(route, path, m.projects)) return;
     const hit = /^catalog(?:\/([^/]+))?$/.exec(path);
     if (!hit) return json(route, 404, { error: "not found" });
     m.calls.push({ method, path, body: method === "PUT" ? req.postDataJSON() : null });
@@ -89,153 +82,460 @@ async function open(page: Page, m: Mock, hash = "#books"): Promise<void> {
     return json(route, 405, { error: "method" });
   });
   await page.goto(`/admin.html${hash}`);
-  await expect(page.getByRole("heading", { name: /book|Set up/i, level: 2 }).first()).toBeVisible();
-  if (hash === "#books") {
-    await expect(page.getByRole("heading", { name: "Books", exact: true })).toBeVisible();
-  }
+  await expect(page.getByRole("heading", { level: 2 }).first()).toBeVisible();
 }
 
 const putCalls = (m: Mock) => m.calls.filter((c) => c.method === "PUT");
+const sent = (m: Mock, method: string, path: string) =>
+  m.projects.calls.filter((c) => c.method === method && c.path === path);
 
-test("the list shows every entry with its fields", async ({ page }) => {
+/** A project with a cover and three drafted pages, none approved yet. */
+const drafted = () =>
+  mockProject({
+    id: "sukkot",
+    title: "The Sukkot Story",
+    pages: [mockPage(0), mockPage(1), mockPage(2), mockPage(3)],
+    outline: [0, 1, 2, 3].map((n) => ({ number: n, title: `Item ${n}`, summary: "About it.", references: [] })),
+  });
+
+/** The sidebar link; on a phone the menu opens first. */
+async function goNav(page: Page, name: string): Promise<void> {
+  const link = page.getByRole("navigation", { name: "Admin" }).getByRole("link", { name, exact: true });
+  if (!(await link.isVisible())) await page.getByRole("button", { name: "Menu" }).click();
+  await link.click();
+}
+const runBox = (page: Page) => page.getByRole("region", { name: "Work in progress" });
+/** A project with a brief, an outline and pages: every paid button is on. */
+const withBrief = () => {
+  const p = drafted();
+  p.brief = { topic: "A booth.", passages: "", ages: "4-8", pageCount: 4, keyMessage: "", notes: "" };
+  return p;
+};
+
+const steps = (page: Page) => page.getByRole("navigation", { name: "Steps of this book" });
+
+test("the list shows catalog books and drafts together with status, version and Edit", async ({ page }) => {
   const m = fresh();
+  m.projects.items.push(drafted(), mockProject({ id: "purim-tale", title: "A Purim Tale", pages: [mockPage(0)] }));
   await open(page, m);
-  const table = page.getByRole("table", { name: "Books in the catalog" });
-  const row = table.getByRole("row", { name: /purim-tale/ });
-  await expect(row).toContainText("A Purim Tale");
-  await expect(row).toContainText("Draft");
-  await expect(row).toContainText("20");
-  await expect(row).toContainText("1.0.0");
-  await expect(table.getByRole("row", { name: /hanukkah/ })).toContainText("yes");
+  const table = page.getByRole("table", { name: "Books and drafts" });
+  const catalogRow = table.getByRole("row", { name: /hanukkah/ });
+  await expect(catalogRow).toContainText("Published");
+  await expect(catalogRow).toContainText("1.0.0");
+  await expect(catalogRow).toContainText("nothing");
+  const joined = table.getByRole("row", { name: /purim-tale/ });
+  await expect(joined).toContainText("Draft");
+  await expect(joined).toContainText("not published");
+  await expect(joined).toContainText("Manuscript");
+  const draft = table.getByRole("row", { name: /sukkot/ });
+  await expect(draft).toContainText("The Sukkot Story");
+  await expect(draft).toContainText("Draft");
+  await expect(draft).toContainText("Approve text");
+  await expect(draft.getByRole("button", { name: "Edit sukkot" })).toBeVisible();
+  await expect(draft.getByRole("button", { name: /Catalog details/ })).toHaveCount(0);
 });
 
-test("New book saves a draft at step 1 and moves to the Files step", async ({ page }) => {
+test("New book makes a project and opens the five engine steps; the file checks are gone", async ({ page }) => {
   const m = fresh();
   await open(page, m, "#books/new");
   await page.getByLabel("Book id").fill("sukkot-story");
   await page.getByLabel("Title", { exact: true }).fill("The Sukkot Story");
   await page.getByLabel("Subtitle").fill("A booth in the field");
   await page.getByLabel("Ages").fill("4-8");
-  await page.getByLabel("Sort order").fill("30");
-  await page.getByLabel("Families can make their own version of this book").check();
-  await expect(page.getByLabel("Book file URL")).toHaveValue("/books/sukkot-story/book.json");
-  await expect(page.getByLabel("Book file URL")).toHaveAttribute("readonly", "");
-  await page.getByRole("button", { name: "Save draft" }).click();
-  await expect(page.getByRole("heading", { name: "Files", level: 3 })).toBeVisible();
-  await expect(page.locator("[aria-current=step]")).toContainText("Files");
-  await expect(page.getByRole("status").filter({ hasText: "Step 2 of 4: Files" })).toHaveCount(1);
-  expect(new URL(page.url()).hash).toBe("#books/sukkot-story/setup");
-  const [put] = putCalls(m);
-  expect(put?.path).toBe("catalog/sukkot-story");
-  expect(put?.body).toEqual({
+  await page.getByRole("button", { name: "Start the book" }).click();
+  await expect(page.getByRole("heading", { name: "The Sukkot Story", level: 2 })).toBeVisible();
+  expect(new URL(page.url()).hash).toBe("#books/sukkot-story");
+  await expect(steps(page).getByRole("listitem")).toHaveText([
+    /Manuscript/,
+    /Approve text/,
+    /Characters and scenes/,
+    /Pictures/,
+    /Publish/,
+  ]);
+  await expect(steps(page).locator("[aria-current=step]")).toContainText("Manuscript");
+  await expect(page.getByText("Commands")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Re-check" })).toHaveCount(0);
+  const [post] = sent(m, "POST", "projects");
+  expect(post?.body).toEqual({
+    id: "sukkot-story",
     title: "The Sukkot Story",
     subtitle: "A booth in the field",
     ages: "4-8",
-    language: "en",
-    status: "draft",
-    sortOrder: 30,
-    version: "1.0.0",
-    personalizable: true,
-    bundle: { kind: "static", bookUrl: "/books/sukkot-story/book.json" },
   });
+  expect(m.calls.filter((c) => c.method === "PUT")).toHaveLength(0);
 });
 
-test("New book refuses an id that is already in the catalog and sends nothing", async ({ page }) => {
+test("New book refuses an id that is already used and sends nothing", async ({ page }) => {
   const m = fresh();
+  m.projects.items.push(drafted());
   await open(page, m, "#books/new");
   await page.getByLabel("Book id").fill("purim-tale");
   await page.getByLabel("Title", { exact: true }).fill("Again");
-  await page.getByRole("button", { name: "Save draft" }).click();
+  await page.getByRole("button", { name: "Start the book" }).click();
   await expect(page.getByText("A book with this id already exists")).toBeVisible();
-  await expect(page.getByRole("link", { name: "Edit purim-tale" })).toHaveAttribute("href", "#books/purim-tale/edit");
-  expect(putCalls(m)).toHaveLength(0);
+  await expect(page.getByRole("link", { name: "Open purim-tale" })).toHaveAttribute("href", "#books/purim-tale");
+  await page.getByLabel("Book id").fill("sukkot");
+  await page.getByRole("button", { name: "Start the book" }).click();
+  await expect(page.getByText("A book with this id already exists")).toBeVisible();
+  expect(sent(m, "POST", "projects")).toHaveLength(0);
 });
 
-test("Continue setup from the list opens the Files checklist; ready and missing show", async ({ page }) => {
+test("Edit on a published book with no project makes one from the published version", async ({ page }) => {
   const m = fresh();
-  m.books = m.books.map((b) => (b.id === "purim-tale" ? { ...b, coverImage: COVER("purim-tale") } : b));
-  m.files[BOOK_JSON("purim-tale")] = "ok";
+  m.projects.publishedIds = ["hanukkah"];
   await open(page, m);
-  await page.getByRole("button", { name: "Continue setup of purim-tale" }).click();
-  const list = page.getByRole("list", { name: "Files of this book" });
-  await expect(list.getByRole("listitem").filter({ hasText: "book.json" })).toContainText("Ready");
-  await expect(list.getByRole("listitem").filter({ hasText: "Cover image" })).toContainText("Missing");
-  await expect(page.getByText("npm run art:copies -- --book purim-tale")).toBeVisible();
-  m.files[COVER("purim-tale")] = "ok";
-  await page.getByRole("button", { name: "Re-check" }).click();
-  await expect(list.getByRole("listitem").filter({ hasText: "Cover image" })).toContainText("Ready");
+  await page.getByRole("button", { name: "Edit hanukkah" }).click();
+  await expect(page.getByRole("heading", { name: "hanukkah", level: 2 })).toBeVisible();
+  expect(sent(m, "POST", "projects/hanukkah/from-published")).toHaveLength(1);
+  // Every page came in approved, so the book is at the first step after the text.
+  await expect(steps(page).locator("[aria-current=step]")).toContainText("Characters and scenes");
+  await expect(page.getByText(/still to come/)).toBeVisible();
+  await steps(page)
+    .getByRole("link", { name: /Approve text/ })
+    .click();
+  await expect(page.getByText("All 3 pages are approved.")).toBeVisible();
+  await expect(page.getByText("Live version 1.0.0.")).toBeVisible();
 });
 
-test("an unreachable file shows Unknown and the review warns without blocking", async ({ page }) => {
+test("Edit on a book with a project opens it at its current step and earlier steps can be revisited", async ({
+  page,
+}) => {
   const m = fresh();
-  m.files[BOOK_JSON("purim-tale")] = "fail";
-  await open(page, m, "#books/purim-tale/setup");
+  m.projects.items.push(drafted());
+  await open(page, m);
+  await page.getByRole("button", { name: "Edit sukkot" }).click();
+  await expect(steps(page).locator("[aria-current=step]")).toContainText("Approve text");
+  // A step not reached yet is not a link.
+  await expect(steps(page).getByRole("link", { name: /Pictures/ })).toHaveCount(0);
+  await expect(steps(page).getByRole("link", { name: /Characters and scenes/ })).toHaveCount(0);
+  await steps(page)
+    .getByRole("link", { name: /Manuscript/ })
+    .click();
+  await expect(steps(page).locator("[aria-current=step]")).toContainText("Manuscript");
+  await expect(page.getByRole("heading", { name: "Manuscript", level: 3 })).toBeVisible();
+  await steps(page)
+    .getByRole("link", { name: /Approve text/ })
+    .click();
+  await expect(page.getByRole("heading", { name: "Approve text", level: 3 })).toBeVisible();
+  // A deep link to a step that is not reached yet lands on the current one.
+  await page.goto("/admin.html#books/sukkot/pictures");
+  await expect(steps(page).locator("[aria-current=step]")).toContainText("Approve text");
+});
+
+test("upload: the file goes up as the body with the version it was based on, and the pages show", async ({ page }) => {
+  const m = fresh();
+  m.projects.items.push(mockProject({ id: "sukkot", title: "The Sukkot Story" }));
+  await open(page, m, "#books/sukkot");
+  await page.getByLabel("Manuscript file (.docx or .odt)").setInputFiles({
+    name: "story.docx",
+    mimeType: "application/octet-stream",
+    buffer: Buffer.from("not really a document"),
+  });
+  const upload = page.waitForRequest((r) => r.method() === "PUT" && r.url().includes("/manuscript"));
+  await page.getByRole("button", { name: "Upload the file" }).click();
+  const req = await upload;
+  expect(req.headers()["content-type"]).toBe("application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+  expect(new URL(req.url()).searchParams.get("expectedUpdatedAt")).toBe("2026-12-02T10:00:01.000Z");
+  await expect(page.getByText("The file was read. Check the pages below.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Page 3", level: 5 })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Next: Approve text" })).toBeVisible();
+  // A file of the wrong kind is refused before anything is sent.
+  await page.getByLabel("Manuscript file (.docx or .odt)").setInputFiles({
+    name: "story.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.from("x"),
+  });
+  await page.getByRole("button", { name: "Upload the file" }).click();
+  await expect(page.getByText("Choose a .docx or .odt file.")).toBeVisible();
+  expect(sent(m, "PUT", "projects/sukkot/manuscript")).toHaveLength(1);
+});
+
+test("brief to drafts: the price shows first, progress shows, the outline and the pages come, a page is edited and redrafted with a note", async ({
+  page,
+}) => {
+  test.slow();
+  const m = fresh();
+  m.projects.items.push(mockProject({ id: "sukkot", title: "The Sukkot Story" }));
+  await open(page, m, "#books/sukkot");
+  // No brief yet: the outline cannot start.
+  await expect(page.getByRole("button", { name: /^Make the outline/ })).toBeDisabled();
+  await page.getByLabel("What the book is about").fill("A family builds a booth.");
+  await page.getByLabel("Number of pages").fill("4");
+  await page.getByRole("button", { name: "Save the brief" }).click();
+  await expect(page.getByText("Saved the brief.")).toBeVisible();
+  expect(sent(m, "PUT", "projects/sukkot/brief")[0]?.body).toMatchObject({
+    topic: "A family builds a booth.",
+    pageCount: 4,
+    expectedUpdatedAt: "2026-12-02T10:00:01.000Z",
+  });
+
+  // The estimate and the spend against the limit come before the click, and the button names the price.
+  await expect(page.getByText(/About \$0\.40 for 1 item\. Spent \$0\.00 of the \$20\.00 limit/)).toBeVisible();
+  const outline = page.getByRole("button", { name: "Make the outline (about $0.40)" });
+  await expect(outline).toBeEnabled();
+  await outline.click();
+  await expect(page.getByRole("progressbar", { name: "Work in progress" })).toBeVisible();
+  await expect(runBox(page).getByText("The last run finished. It spent $0.40.")).toBeVisible({ timeout: 30000 });
+  await expect(page.getByLabel("Title of outline item 1", { exact: true })).toHaveValue("The oil");
+  await expect(page.getByText("Spent $0.40 of the $20.00 limit for this book.").first()).toBeVisible();
+  expect(sent(m, "POST", "projects/sukkot/run")[0]?.body).toMatchObject({ stage: "outline" });
+
+  // Outline edits: move, remove, add. Typed words of other items stay.
+  await page.getByLabel("Title of outline item 2").fill("The lamp, retold");
+  await page.getByRole("button", { name: "Move outline item 4 up" }).click();
+  await expect(page.getByLabel("Title of outline item 3")).toHaveValue("The light");
+  await expect(page.getByLabel("Title of outline item 2")).toHaveValue("The lamp, retold");
+  await page.getByRole("button", { name: "Remove outline item 3" }).click();
+  await expect(page.getByLabel("Title of outline item 4")).toHaveCount(0);
+  await page.getByLabel("Title of a new outline item").fill("The song");
+  await page.getByLabel("Summary of a new outline item").fill("They sing.");
+  await page.getByRole("button", { name: "Add to the outline" }).click();
+  await expect(page.getByLabel("Title of outline item 4")).toHaveValue("The song");
+
+  await page.getByRole("button", { name: "Save the outline" }).click();
+  await expect(page.getByText("Saved the outline.")).toBeVisible();
+  const draftPages = page.getByRole("button", { name: /^Draft the pages \(about \$/ });
+  await expect(draftPages).toBeEnabled();
+  await draftPages.click();
+  await expect(page.getByRole("progressbar", { name: "Work in progress" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Page 3", level: 5 })).toBeVisible({ timeout: 30000 });
+  await expect(page.getByRole("button", { name: "Next: Approve text" })).toBeVisible();
+
+  // Edit one page.
+  await page.getByLabel("Words of Page 1", { exact: true }).fill("A new first paragraph.\n\nA second one.");
+  await page.getByRole("button", { name: "Save the words of Page 1" }).click();
+  await expect(page.getByText("Saved Page 1.")).toBeVisible();
+  await expect(page.getByLabel("Words of Page 1", { exact: true })).toHaveValue(
+    "A new first paragraph.\n\nA second one.",
+  );
+  expect(sent(m, "PUT", "projects/sukkot/pages/1")[0]?.body).toMatchObject({
+    text: ["A new first paragraph.", "A second one."],
+  });
+
+  // Redraft with a note: the price is shown first.
+  await page.getByLabel("Note for redrafting Page 2").fill("shorter, please");
+  const redraft = page.getByRole("button", { name: /^Redraft Page 2 \(about \$/ });
+  await expect(redraft).toBeEnabled();
+  await redraft.click();
+  const [run] = sent(m, "POST", "projects/sukkot/run").slice(-1);
+  expect(run?.body).toMatchObject({ stage: "drafts", pages: [2], redo: true, note: "shorter, please" });
+  await expect(page.getByLabel("Words of Page 2", { exact: true })).toHaveValue("Redrafted (shorter, please).", {
+    timeout: 30000,
+  });
+});
+
+test("pages can be added, moved and removed, and a removal asks first", async ({ page }) => {
+  const m = fresh();
+  m.projects.items.push(drafted());
+  await open(page, m, "#books/sukkot/manuscript");
+  await page.getByLabel("Title of the new page").fill("A last page");
+  await page.getByLabel("Words of the new page").fill("The end.");
+  await page.getByRole("button", { name: "Add the page" }).click();
+  await expect(page.getByRole("heading", { name: "Page 4", level: 5 })).toBeVisible();
+  await expect(page.getByLabel("Title of Page 4", { exact: true })).toHaveValue("A last page");
+  await page.getByRole("button", { name: "Move Page 4 up" }).click();
+  await expect(page.getByLabel("Title of Page 3", { exact: true })).toHaveValue("A last page");
+  await page.getByRole("button", { name: "Remove Page 3" }).click();
+  expect(sent(m, "PUT", "projects/sukkot/pages")).toHaveLength(2);
+  await page.getByRole("button", { name: "Keep Page 3" }).click();
+  await page.getByRole("button", { name: "Remove Page 3" }).click();
+  await page.getByRole("button", { name: "Yes, remove Page 3" }).click();
+  await expect(page.getByLabel("Title of Page 4", { exact: true })).toHaveCount(0);
+  await expect(page.getByLabel("Title of Page 3", { exact: true })).toHaveValue("Page 3 title");
+});
+
+test("pages an upload left without a heading, or with only questions, can be moved, removed and saved", async ({
+  page,
+}) => {
+  const m = fresh();
+  const proj = drafted();
+  const [, one, two] = proj.pages;
+  if (!one || !two) throw new Error("no pages");
+  one.title = "";
+  two.text = [];
+  two.questions = ["Who lit the lamp?"];
+  m.projects.items.push(proj);
+  await open(page, m, "#books/sukkot/manuscript");
+  await expect(page.getByLabel("Title of Page 1", { exact: true })).toHaveValue("");
+  // saved as they are: no title is asked for, and the questions stand in for the paragraphs
+  await page.getByRole("button", { name: "Save the words of Page 1" }).click();
+  await expect.poll(() => sent(m, "PUT", "projects/sukkot/pages/1")).toHaveLength(1);
+  expect(sent(m, "PUT", "projects/sukkot/pages/1")[0]?.body).toMatchObject({ title: "", text: ["Words of page 1."] });
+  await page.getByRole("button", { name: "Save the words of Page 2" }).click();
+  await expect.poll(() => sent(m, "PUT", "projects/sukkot/pages/2")).toHaveLength(1);
+  expect(sent(m, "PUT", "projects/sukkot/pages/2")[0]?.body).toMatchObject({
+    text: [],
+    questions: ["Who lit the lamp?"],
+  });
+  await page.getByRole("button", { name: "Move Page 2 up" }).click();
+  await expect.poll(() => sent(m, "PUT", "projects/sukkot/pages")).toHaveLength(1);
+  await page.getByRole("button", { name: "Remove Page 1" }).click();
+  await page.getByRole("button", { name: "Yes, remove Page 1" }).click();
+  await expect.poll(() => sent(m, "PUT", "projects/sukkot/pages")).toHaveLength(2);
+  await expect(page.getByLabel("Title of Page 3", { exact: true })).toHaveCount(0);
+  // a page with neither words nor questions is still refused at the field
+  await page.getByLabel("Words of Page 1", { exact: true }).fill("");
+  await page.getByLabel("Questions of Page 1", { exact: true }).fill("");
+  await page.getByRole("button", { name: "Save the words of Page 1" }).click();
+  await expect(page.getByText("Write at least one paragraph, or a question.")).toBeVisible();
+  expect(sent(m, "PUT", "projects/sukkot/pages/2")).toHaveLength(1);
+});
+
+test("Approve text: pages as readers see them, approve one, approve all, and editing takes the approval back", async ({
+  page,
+}) => {
+  const m = fresh();
+  m.projects.items.push(drafted());
+  await open(page, m, "#books/sukkot");
+  await expect(page.getByText(/only that page loses its approval/)).toBeVisible();
+  await expect(page.getByText("4 of 4 pages still to approve.")).toBeVisible();
+  await expect(page.getByText("Words of page 1.")).toBeVisible();
+  await expect(page.getByText("Characters and scenes open when every page is approved.")).toBeVisible();
+  await page.getByRole("button", { name: "Approve Page 1" }).click();
+  await expect(page.getByText("3 of 4 pages still to approve.")).toBeVisible();
+  expect(sent(m, "PUT", "projects/sukkot/pages/1/approval")[0]?.body).toMatchObject({
+    approved: true,
+    textHash: expect.any(String),
+  });
+  await page.getByRole("button", { name: "Approve all 3 remaining pages" }).click();
+  await expect(page.getByText("All 4 pages are approved.").first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Next: Characters and scenes" })).toBeVisible();
+  await page.getByRole("button", { name: "Take back approval of Page 2" }).click();
+  await expect(page.getByText("1 of 4 pages still to approve.")).toBeVisible();
+  await page.getByRole("button", { name: "Approve Page 2" }).click();
+  await expect(page.getByText("All 4 pages are approved.").first()).toBeVisible();
+
+  // Editing an approved page takes back that page's approval and no other.
+  await page.goto("/admin.html#books/sukkot/manuscript");
+  await page.getByLabel("Words of Page 1", { exact: true }).fill("Changed words.");
+  await page.getByRole("button", { name: "Save the words of Page 1" }).click();
+  await expect(page.getByText("Saved Page 1.")).toBeVisible();
+  await steps(page)
+    .getByRole("link", { name: /Approve text/ })
+    .click();
+  await expect(page.getByText("1 of 4 pages still to approve.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Approve Page 1" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Take back approval of Page 2" })).toBeVisible();
+  await page.getByRole("button", { name: "Approve the last page" }).click();
+  await page.getByRole("button", { name: "Next: Characters and scenes" }).click();
+  await expect(page.getByText(/still to come/)).toBeVisible();
+});
+
+test("a conflict keeps what was typed and offers a reload that shows the saved words next to it", async ({ page }) => {
+  const m = fresh();
+  m.projects.items.push(drafted());
+  await open(page, m, "#books/sukkot/manuscript");
+  const words = page.getByLabel("Words of Page 1", { exact: true });
+  await words.fill("Typed words that must not vanish.");
+  m.projects.conflictNext = true;
+  await page.getByRole("button", { name: "Save the words of Page 1" }).click();
   await expect(
-    page.getByRole("list", { name: "Files of this book" }).getByRole("listitem").filter({ hasText: "book.json" }),
-  ).toContainText("Unknown");
-  await page.getByRole("button", { name: "Next: Review" }).click();
-  await expect(page.getByText(/Warning: .* not ready/)).toBeVisible();
-  await expect(page.getByRole("button", { name: "Next: Publish" })).toBeEnabled();
+    page.getByRole("alert").filter({ hasText: "Someone else changed these words while you were typing" }),
+  ).toBeVisible();
+  await expect(page.getByText("Not saved.")).toBeVisible();
+  await expect(words).toHaveValue("Typed words that must not vanish.");
+  await page.getByRole("button", { name: "Reload the newest version" }).click();
+  await expect(words).toHaveValue("Typed words that must not vanish.");
+  await expect(page.locator(".books-saved")).toContainText("Words of page 1.");
+  await expect(words).toBeFocused();
+  await expect(page.getByText("Someone else changed these words")).toHaveCount(0);
+  // The typed words can now be saved: the reload took the newest version.
+  await page.getByRole("button", { name: "Save the words of Page 1" }).click();
+  await expect(page.getByText("Saved Page 1.")).toBeVisible();
+  await expect(page.locator(".books-saved")).toHaveCount(0);
 });
 
-test("Publish sends status published with expectedUpdatedAt and links to the book", async ({ page }) => {
+test("leaving with typed words asks first; staying keeps them", async ({ page }) => {
   const m = fresh();
-  m.files[BOOK_JSON("purim-tale")] = "ok";
-  await open(page, m, "#books/purim-tale/setup");
-  await page.getByRole("button", { name: "Next: Review" }).click();
-  await page.getByRole("button", { name: "Next: Publish" }).click();
-  await page.getByRole("button", { name: "Publish", exact: true }).click();
-  await expect(page.getByText("Published purim-tale.").first()).toBeVisible();
-  await expect(page.getByRole("link", { name: "Read the book" })).toHaveAttribute("href", "/?book=purim-tale");
-  const [put] = putCalls(m);
-  expect(put?.path).toBe("catalog/purim-tale");
-  expect(put?.body?.status).toBe("published");
-  expect(put?.body?.expectedUpdatedAt).toBe("2026-12-01T10:00:00.000Z");
-  await page.getByRole("button", { name: "Back to Books" }).click();
-  await expect(page.getByRole("table", { name: "Books in the catalog" })).toBeVisible();
+  m.projects.items.push(drafted());
+  await open(page, m, "#books/sukkot/manuscript");
+  await page.getByLabel("Words of Page 1", { exact: true }).fill("Not saved yet.");
+  const messages: string[] = [];
+  page.once("dialog", (d) => {
+    messages.push(d.message());
+    void d.dismiss();
+  });
+  await goNav(page, "People");
+  await expect.poll(() => messages.length).toBe(1);
+  expect(messages[0]).toContain("not saved");
+  await expect.poll(() => new URL(page.url()).hash).toBe("#books/sukkot/manuscript");
+  await expect(page.getByLabel("Words of Page 1", { exact: true })).toHaveValue("Not saved yet.");
+  page.once("dialog", (d) => void d.accept());
+  await goNav(page, "People");
+  await expect(page.getByRole("heading", { name: "People" })).toBeVisible();
+  // With nothing typed, leaving asks nothing.
+  await page.goto("/admin.html#books/sukkot/manuscript");
+  await goNav(page, "People");
+  await expect(page.getByRole("heading", { name: "People" })).toBeVisible();
 });
 
-test("Keep as draft leaves the entry unsent", async ({ page }) => {
+test("a failed run says so in plain words, keeps the book and can be run again; running work survives leaving the page", async ({
+  page,
+}) => {
   const m = fresh();
-  await open(page, m, "#books/purim-tale/setup");
-  await page.getByRole("button", { name: "Next: Review" }).click();
-  await page.getByRole("button", { name: "Next: Publish" }).click();
-  await page.getByRole("button", { name: "Keep as draft" }).click();
-  await expect(page.getByRole("table", { name: "Books in the catalog" })).toBeVisible();
-  expect(putCalls(m)).toHaveLength(0);
+  m.projects.items.push(
+    mockProject({
+      id: "sukkot",
+      title: "The Sukkot Story",
+      brief: { topic: "A booth.", passages: "", ages: "4-8", pageCount: 4, keyMessage: "", notes: "" },
+    }),
+  );
+  m.projects.failRun = true;
+  await open(page, m, "#books/sukkot");
+  await page.getByRole("button", { name: /^Make the outline/ }).click();
+  // Leave and come back while the job runs: the progress is still there.
+  await goNav(page, "Books");
+  await expect(page.getByRole("table", { name: "Books and drafts" })).toBeVisible();
+  await page.getByRole("button", { name: "Edit sukkot" }).click();
+  await expect(page.getByRole("progressbar", { name: "Work in progress" })).toBeVisible();
+  await expect(runBox(page).getByText(/The last run did not finish\. The model did not answer\./)).toBeVisible({
+    timeout: 30000,
+  });
+  await expect(runBox(page).getByText(/Everything made so far is kept/)).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Make the outline/ })).toBeEnabled();
 });
 
-test("a resumed step-1 save sends expectedUpdatedAt", async ({ page }) => {
+test("nothing to do and other refusals show the server's words, not a conflict", async ({ page }) => {
   const m = fresh();
-  await open(page, m, "#books/purim-tale/setup");
-  await page.getByRole("button", { name: "Back" }).click();
-  await expect(page.getByLabel("Book id")).toHaveValue("purim-tale");
-  await page.getByLabel("Title", { exact: true }).fill("A Purim Tale, Retold");
-  await page.getByRole("button", { name: "Save draft" }).click();
-  await expect(page.getByRole("heading", { name: "Files", level: 3 })).toBeVisible();
-  const [put] = putCalls(m);
-  expect(put?.body?.expectedUpdatedAt).toBe("2026-12-01T10:00:00.000Z");
-  expect(put?.body?.status).toBe("draft");
-  expect(put?.body?.title).toBe("A Purim Tale, Retold");
+  m.projects.items.push(
+    mockProject({
+      id: "sukkot",
+      title: "The Sukkot Story",
+      brief: { topic: "A booth.", passages: "", ages: "", pageCount: 4, keyMessage: "", notes: "" },
+      outline: [0, 1, 2, 3].map((n) => ({ number: n, title: `Item ${n}`, summary: "About it.", references: [] })),
+      pages: [mockPage(0), mockPage(1), mockPage(2), mockPage(3)],
+    }),
+  );
+  await open(page, m, "#books/sukkot/manuscript");
+  // Every item is drafted, so the estimate is 0 items and the run is refused.
+  await page.getByRole("button", { name: /^Draft the pages/ }).click();
+  await expect(
+    page.getByText("That did not work. Nothing to do: no item is missing or out of date for this step."),
+  ).toBeVisible();
+  await expect(page.getByText("Someone else changed this book")).toHaveCount(0);
 });
 
-test("editing sends expectedUpdatedAt and can hide a book", async ({ page }) => {
+test("the catalog details save keeps a stored book's bundle and sends expectedUpdatedAt", async ({ page }) => {
   const m = fresh();
+  m.books = m.books.map((b) =>
+    b.id === "purim-tale" ? { ...b, bundle: { kind: "stored", bookUrl: "/api/books/purim-tale/book.json" } } : b,
+  );
   await open(page, m);
-  await page.getByRole("button", { name: "Edit purim-tale" }).click();
+  await page.getByRole("button", { name: "Catalog details of purim-tale" }).click();
   await expect(page.getByLabel("Book id")).toHaveValue("purim-tale");
+  await expect(page.getByLabel("Book file URL")).toHaveValue("/api/books/purim-tale/book.json");
   await page.getByLabel("Status", { exact: true }).selectOption("hidden");
   await page.getByRole("button", { name: "Save changes" }).click();
   await expect(page.getByText("Saved purim-tale.")).toBeVisible();
   const [put] = putCalls(m);
   expect(put?.body?.expectedUpdatedAt).toBe("2026-12-01T10:00:00.000Z");
   expect(put?.body?.status).toBe("hidden");
+  expect(put?.body?.bundle).toEqual({ kind: "stored", bookUrl: "/api/books/purim-tale/book.json" });
 });
 
-test("a conflict shows the reload message, a bad field shows the API message", async ({ page }) => {
+test("a catalog conflict shows the reload message, a bad field shows the API message", async ({ page }) => {
   const m = fresh();
-  await open(page, m);
-  await page.getByRole("button", { name: "Edit purim-tale" }).click();
+  await open(page, m, "#books/purim-tale/edit");
   m.putFails = { status: 409, error: "updatedAt differs" };
   await page.getByRole("button", { name: "Save changes" }).click();
   await expect(page.getByText("Someone else changed this book; reload and try again.")).toBeVisible();
@@ -244,18 +544,30 @@ test("a conflict shows the reload message, a bad field shows the API message", a
   await expect(page.getByText("title is too long")).toBeVisible();
 });
 
-test("Hanukkah has no Delete; another entry needs the in-page confirm", async ({ page }) => {
+test("Hanukkah has no Delete; another book needs the in-page confirm and a draft is deleted with it", async ({
+  page,
+}) => {
   const m = fresh();
+  m.projects.items.push(mockProject({ id: "purim-tale", title: "A Purim Tale" }), drafted());
   await open(page, m);
   await expect(page.getByRole("button", { name: "Edit hanukkah" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Delete hanukkah" })).toHaveCount(0);
   await page.getByRole("button", { name: "Delete purim-tale" }).click();
   expect(m.calls.filter((c) => c.method === "DELETE")).toHaveLength(0);
   await page.getByRole("button", { name: "Keep purim-tale" }).click();
-  await expect(page.getByRole("button", { name: "Delete purim-tale" })).toBeVisible();
   await page.getByRole("button", { name: "Delete purim-tale" }).click();
+  await expect(page.getByText("Delete purim-tale and its draft?")).toBeVisible();
   await page.getByRole("button", { name: "Yes, delete purim-tale" }).click();
+  await expect(page.getByText("Deleted purim-tale.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Edit purim-tale" })).toHaveCount(0);
+  expect(m.calls.filter((c) => c.method === "DELETE")).toHaveLength(1);
+  expect(sent(m, "DELETE", "projects/purim-tale")).toHaveLength(1);
+  // A draft that is not in the catalog is deleted as a project only.
+  await page.getByRole("button", { name: "Delete sukkot" }).click();
+  await page.getByRole("button", { name: "Yes, delete sukkot" }).click();
+  await expect(page.getByText("Deleted sukkot.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Edit sukkot" })).toHaveCount(0);
+  expect(sent(m, "DELETE", "projects/sukkot")).toHaveLength(1);
   expect(m.calls.filter((c) => c.method === "DELETE")).toHaveLength(1);
 });
 
@@ -263,7 +575,7 @@ test("a built-in list shows the seed note", async ({ page }) => {
   const m = fresh();
   m.source = "built-in";
   await open(page, m);
-  await expect(page.getByText(/catalog is empty and the seed has not run/)).toBeVisible();
+  await expect(page.getByText(/No books are published yet\. Readers see an empty library/)).toBeVisible();
 });
 
 test("the page stays usable when the catalog call fails", async ({ page }) => {
@@ -279,7 +591,7 @@ test("the page stays usable when the catalog call fails", async ({ page }) => {
 
 test("the form heading sits above the first field and the fields stack", async ({ page }) => {
   await open(page, fresh(), "#books/new");
-  const heading = await page.getByRole("heading", { name: "Add a book" }).boundingBox();
+  const heading = await page.getByRole("heading", { name: "Start a book" }).boundingBox();
   const first = await page.getByLabel("Book id").boundingBox();
   const second = await page.getByLabel("Title", { exact: true }).boundingBox();
   expect(heading).not.toBeNull();
@@ -289,4 +601,209 @@ test("the form heading sits above the first field and the fields stack", async (
   expect(heading.y + heading.height).toBeLessThanOrEqual(first.y);
   expect(Math.abs(heading.x - first.x)).toBeLessThan(4);
   expect(second.y).toBeGreaterThan(first.y + first.height);
+});
+
+test("leaving by closing the tab asks first when only a redraft note is typed", async ({ page }) => {
+  const m = fresh();
+  m.projects.items.push(withBrief());
+  await open(page, m, "#books/sukkot/manuscript");
+  const kinds: string[] = [];
+  page.on("dialog", (d) => {
+    kinds.push(d.type());
+    void d.dismiss();
+  });
+  await page.getByLabel("Note for redrafting Page 2").click();
+  await page.keyboard.type("keep it short");
+  await page.close({ runBeforeUnload: true });
+  await expect.poll(() => kinds).toEqual(["beforeunload"]);
+  expect(page.isClosed()).toBe(false);
+});
+
+test("browser back with typed words asks, keeps the words and leaves one entry per address", async ({ page }) => {
+  const m = fresh();
+  m.projects.items.push(drafted());
+  await open(page, m);
+  await page.getByRole("button", { name: "Edit sukkot" }).click();
+  await steps(page)
+    .getByRole("link", { name: /Manuscript/ })
+    .click();
+  const words = page.getByLabel("Words of Page 1", { exact: true });
+  await words.fill("Not saved yet.");
+  const length = await page.evaluate(() => history.length);
+  const answers: boolean[] = [false, true];
+  const asked: string[] = [];
+  page.on("dialog", (d) => {
+    asked.push(d.message());
+    const yes = answers.shift() ?? true;
+    void (yes ? d.accept() : d.dismiss());
+  });
+  await page.goBack();
+  await expect.poll(() => asked.length).toBe(1);
+  expect(asked[0]).toContain("not saved");
+  await expect.poll(() => new URL(page.url()).hash).toBe("#books/sukkot/manuscript");
+  await expect(words).toHaveValue("Not saved yet.");
+  expect(await page.evaluate(() => history.length)).toBe(length);
+  // Going back again and agreeing lands on the page before, not on the same address a second time.
+  await page.goBack();
+  await expect.poll(() => new URL(page.url()).hash).toBe("#books/sukkot");
+  await expect(page.getByRole("heading", { name: "Approve text", level: 3 })).toBeVisible();
+});
+
+test("a redraft note typed while a run polls is kept", async ({ page }) => {
+  test.slow();
+  const m = fresh();
+  m.projects.items.push(withBrief());
+  await open(page, m, "#books/sukkot/manuscript");
+  await page.getByRole("button", { name: /^Make the outline again \(about/ }).click();
+  await expect(runBox(page).getByRole("progressbar")).toBeVisible();
+  const note = page.getByLabel("Note for redrafting Page 2");
+  await note.fill("keep it short");
+  await expect(runBox(page).getByText("The last run finished. It spent $0.40.")).toBeVisible({ timeout: 30000 });
+  await expect(note).toHaveValue("keep it short");
+  // The note counts as typed words: the redraft asks to save nothing, sends the note and then uses it up.
+  await page.getByRole("button", { name: /^Redraft Page 2 \(about \$0\.40\)/ }).click();
+  const run = sent(m, "POST", "projects/sukkot/run").slice(-1)[0];
+  expect(run?.body).toMatchObject({ stage: "drafts", pages: [2], redo: true, note: "keep it short" });
+  await expect(page.getByLabel("Note for redrafting Page 2")).toHaveValue("");
+});
+
+test("two quick saves both go through; a run that ends while words are typed is no conflict", async ({ page }) => {
+  test.slow();
+  const m = fresh();
+  m.projects.items.push(withBrief());
+  m.projects.delayMs = 700;
+  await open(page, m, "#books/sukkot/manuscript");
+  await page.getByLabel("Words of Page 1", { exact: true }).fill("First, typed.");
+  await page.getByLabel("Words of Page 2", { exact: true }).fill("Second, typed.");
+  await page.getByRole("button", { name: "Save the words of Page 1" }).click();
+  await page.getByRole("button", { name: "Save the words of Page 2" }).click();
+  await expect(page.getByText("Saved Page 2.")).toBeVisible({ timeout: 15000 });
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  expect(sent(m, "PUT", "projects/sukkot/pages/1")).toHaveLength(1);
+  expect(sent(m, "PUT", "projects/sukkot/pages/2")).toHaveLength(1);
+  await expect(page.getByLabel("Words of Page 1", { exact: true })).toHaveValue("First, typed.");
+  await expect(page.getByLabel("Words of Page 2", { exact: true })).toHaveValue("Second, typed.");
+  m.projects.delayMs = 0;
+
+  // A run ends while words of another page are typed: the newest version is taken, the save is not refused.
+  await page.getByRole("button", { name: /^Make the outline again \(about/ }).click();
+  await page.getByLabel("Words of Page 3", { exact: true }).fill("Third, typed during the run.");
+  await expect(runBox(page).getByText("The last run finished. It spent $0.40.")).toBeVisible({ timeout: 30000 });
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await page.getByRole("button", { name: "Save the words of Page 3" }).click();
+  await expect(page.getByText("Saved Page 3.")).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
+const numbersOf = (c: { body: unknown } | undefined, key: "pages" | "outline"): unknown[] =>
+  ((c ? (c.body as Record<string, Array<{ number: number }>>)[key] : undefined) ?? []).map((x) => x.number);
+
+test("two quick page moves: the second list is built from the first result, not undone", async ({ page }) => {
+  test.slow();
+  const m = fresh();
+  m.projects.items.push(drafted());
+  m.projects.delayMs = 800;
+  await open(page, m, "#books/sukkot/manuscript");
+  await page.getByRole("button", { name: "Move Page 1 down" }).click();
+  await page.getByRole("button", { name: "Move Page 3 up" }).click();
+  await expect.poll(() => sent(m, "PUT", "projects/sukkot/pages")).toHaveLength(2);
+  const puts = sent(m, "PUT", "projects/sukkot/pages");
+  expect(numbersOf(puts[0], "pages")).toEqual([0, 2, 1, 3]);
+  expect(numbersOf(puts[1], "pages")).toEqual([0, 2, 3, 1]);
+});
+
+test("two quick outline moves: the second list is built from the first result, not undone", async ({ page }) => {
+  test.slow();
+  const m = fresh();
+  m.projects.items.push(drafted());
+  m.projects.delayMs = 800;
+  await open(page, m, "#books/sukkot/manuscript");
+  await page.getByRole("button", { name: "Move outline item 2 down" }).click();
+  await page.getByRole("button", { name: "Move outline item 4 up" }).click();
+  await expect.poll(() => sent(m, "PUT", "projects/sukkot/outline")).toHaveLength(2);
+  const puts = sent(m, "PUT", "projects/sukkot/outline");
+  expect(numbersOf(puts[0], "outline")).toEqual([0, 2, 1, 3]);
+  expect(numbersOf(puts[1], "outline")).toEqual([0, 2, 3, 1]);
+});
+
+test("a run that changes the words being typed is a conflict; Reload keeps the typed words and shows the saved ones", async ({
+  page,
+}) => {
+  test.slow();
+  const m = fresh();
+  m.projects.items.push(withBrief());
+  await open(page, m, "#books/sukkot/manuscript");
+  await page.getByRole("button", { name: /^Redraft Page 2 \(about/ }).click();
+  const words = page.getByLabel("Words of Page 2", { exact: true });
+  await words.fill("My own words for page two.");
+  await expect(page.getByRole("alert").filter({ hasText: "Someone else changed these words" })).toBeVisible({
+    timeout: 30000,
+  });
+  await expect(words).toHaveValue("My own words for page two.");
+  await page.getByRole("button", { name: "Reload the newest version" }).click();
+  await expect(words).toHaveValue("My own words for page two.");
+  await expect(page.locator(".books-saved")).toContainText("Drafted words");
+  await expect(words).toBeFocused();
+  await page.getByRole("button", { name: "Save the words of Page 2" }).click();
+  await expect(page.getByText("Saved Page 2.")).toBeVisible();
+});
+
+test("prices are not announced, and focus stays in the step after a move, a removal and a reload", async ({ page }) => {
+  const m = fresh();
+  m.projects.items.push(withBrief());
+  await open(page, m, "#books/sukkot/manuscript");
+  await expect(page.getByRole("button", { name: /^Draft the pages \(about/ })).toBeVisible();
+  // One live region for the page's messages; the price lines are plain text tied to their buttons.
+  await expect(page.locator(".books-spend [aria-live]")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Draft the pages \(about/ })).toHaveAccessibleDescription(/About \$/);
+
+  await page.getByRole("button", { name: "Move Page 1 down" }).click();
+  await expect(page.getByText("Moved Page 1 down.")).toBeVisible();
+  await expect(page.locator('[data-key="move-1-down"]')).toBeFocused();
+
+  await page.getByRole("button", { name: "Remove Page 3" }).click();
+  await page.getByRole("button", { name: "Yes, remove Page 3" }).click();
+  await expect(page.getByText("Removed Page 3.")).toBeVisible();
+  const inStep = await page.evaluate(() => {
+    const a = document.activeElement;
+    return a !== document.body && !!a?.closest(".books-step");
+  });
+  expect(inStep).toBe(true);
+});
+
+test("a queued move after a queued remove says plainly that the item is gone, not an error", async ({ page }) => {
+  test.slow();
+  const m = fresh();
+  m.projects.items.push(drafted());
+  m.projects.delayMs = 800;
+  await open(page, m, "#books/sukkot/manuscript");
+  await page.getByRole("button", { name: "Remove outline item 2" }).click();
+  await page.getByRole("button", { name: "Move outline item 2 down" }).click();
+  await expect(page.getByText("That outline item is no longer in the book, so it was not moved.")).toBeVisible({
+    timeout: 15000,
+  });
+  await expect(page.getByText("That did not work.")).toHaveCount(0);
+  await expect(page.locator(".adm-msg.bad")).toHaveCount(0);
+  expect(sent(m, "PUT", "projects/sukkot/outline")).toHaveLength(1);
+});
+
+test("two quick add-page clicks: the second list is built from the first result", async ({ page }) => {
+  test.slow();
+  const m = fresh();
+  m.projects.items.push(drafted());
+  m.projects.delayMs = 800;
+  await open(page, m, "#books/sukkot/manuscript");
+  await page.getByLabel("Title of the new page").fill("A last page");
+  await page.getByLabel("Words of the new page").fill("The end.");
+  const add = page.getByRole("button", { name: "Add the page" });
+  await add.click();
+  await expect(add).toBeDisabled();
+  await add.evaluate((b: HTMLButtonElement) => {
+    b.disabled = false;
+    b.click();
+  });
+  await expect.poll(() => sent(m, "PUT", "projects/sukkot/pages")).toHaveLength(2);
+  const puts = sent(m, "PUT", "projects/sukkot/pages");
+  expect(numbersOf(puts[0], "pages")).toHaveLength(5);
+  expect(numbersOf(puts[1], "pages")).toHaveLength(6);
 });

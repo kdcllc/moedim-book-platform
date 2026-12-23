@@ -19,8 +19,8 @@ function input(id: string, over: Record<string, unknown> = {}): Record<string, u
   return { ...rest, ...over };
 }
 
-function setup() {
-  const h = makeHarness({ env: ENV });
+function setup(seedBaseBook = true) {
+  const h = makeHarness({ env: ENV, seedBaseBook });
   const put = (id: string, json: unknown, w = OWNER) =>
     h.call("PUT", `/api/admin/catalog/${id}`, { who: w.who, email: w.email, json });
   const list = (w = OWNER) => h.call("GET", "/api/admin/catalog", { who: w.who, email: w.email });
@@ -50,14 +50,14 @@ describe("admin catalog routes", () => {
     expect(await h.stores.catalog.get("sample")).toBeNull();
   });
 
-  it("lists the built-in entry when the store is empty", async () => {
-    const { list } = setup();
+  it("lists no book when the catalog is empty", async () => {
+    const { list } = setup(false);
     const r = await list();
-    expect(r.json.source).toBe("built-in");
-    expect(r.json.books.map((b: { id: string }) => b.id)).toEqual(["hanukkah"]);
+    expect(r.status).toBe(200);
+    expect(r.json.books).toEqual([]);
   });
 
-  it("shows the built-in Hanukkah row beside stored books, unless a stored hanukkah exists", async () => {
+  it("shows the stored Hanukkah row beside other books, and a stored hidden one stays hidden", async () => {
     const { h, list } = setup();
     await seedCatalog(h.stores, "purim", { status: "draft" });
     const r = await list();
@@ -69,10 +69,11 @@ describe("admin catalog routes", () => {
     expect(again.json.books.find((b: { id: string }) => b.id === "hanukkah").status).toBe("hidden");
   });
 
-  it("lets an admin edit the built-in Hanukkah row with its listed updatedAt", async () => {
+  it("lets an admin edit the Hanukkah row with its listed updatedAt", async () => {
     const { h, put, list } = setup();
     await seedCatalog(h.stores, "purim", { status: "draft" });
     const row = (await list()).json.books.find((b: { id: string }) => b.id === "hanukkah");
+    h.clock.t += 1000;
     const r = await put("hanukkah", input("hanukkah", { expectedUpdatedAt: row.updatedAt, status: "hidden" }));
     expect(r.status).toBe(200);
     expect((await put("hanukkah", input("hanukkah", { expectedUpdatedAt: row.updatedAt }))).status).toBe(409);

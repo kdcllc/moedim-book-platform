@@ -219,7 +219,7 @@ describe("GET /api/catalog", () => {
     expect(r.json.books[0].etag).toBeUndefined();
   });
 
-  it("shows Hanukkah beside other books when the store has no hanukkah record", async () => {
+  it("shows the stored Hanukkah beside other books", async () => {
     const draftOnly = makeHarness();
     await seedCatalog(draftOnly.stores, "purim", { status: "draft" });
     const d = await get(draftOnly);
@@ -240,17 +240,15 @@ describe("GET /api/catalog", () => {
     expect(r.json.books.map((b: { id: string }) => b.id)).toEqual(["purim"]);
   });
 
-  it("falls back to the built-in Hanukkah entry when the store has no folder, no entries, or fails", async () => {
+  it("lists no book when the store has no folder, no entries, or fails", async () => {
     const failing = async (): Promise<never[]> => {
       throw new Error("boom");
     };
     const wraps = [(s: Stores) => s, withCatalog(async () => []), withCatalog(failing)];
     for (const wrapStores of wraps) {
-      const r = await get(makeHarness({ wrapStores }));
+      const r = await get(makeHarness({ wrapStores, seedBaseBook: false }));
       expect(r.status).toBe(200);
-      expect(r.json.source).toBe("built-in");
-      expect(r.json.books.map((b: { id: string }) => b.id)).toEqual(["hanukkah"]);
-      expect(r.json.books[0].status).toBe("published");
+      expect(r.json.books).toEqual([]);
     }
   });
 

@@ -40,14 +40,18 @@ describe("orderAssetUrl", () => {
     expect(orderAssetUrl(`/orders/${ID}/coloring/coloring-03.png`, ID, false)).toBe(
       `/orders/${ID}/coloring/coloring-03.png`,
     );
-    expect(orderAssetUrl("images/p01.jpg", ID, false)).toBe("/images/p01.jpg");
   });
 
-  it("the foundation book's paths are never rewritten, hosted or not, with or without an open order", () => {
+  it("pictures the order takes from its base book come from that book's pool, hosted or not, own or default base", () => {
     for (const order of [ID, null]) {
-      expect(orderAssetUrl("images/p01.jpg", order, true)).toBe("/images/p01.jpg");
-      expect(orderAssetUrl("/coloring/c01.png", order, true)).toBe("/coloring/c01.png");
+      for (const hosted of [true, false]) {
+        expect(orderAssetUrl("images/p01.jpg", order, hosted)).toBe("/api/books/hanukkah/images/p01.jpg");
+        expect(orderAssetUrl("/coloring/c01.png", order, hosted)).toBe("/api/books/hanukkah/coloring/c01.png");
+        expect(orderAssetUrl("images/p01.jpg", order, hosted, "lantern")).toBe("/api/books/lantern/images/p01.jpg");
+      }
     }
+    // anything that is not a book picture stays a root path
+    expect(orderAssetUrl("icons/icon-192.png", ID, true)).toBe("/icons/icon-192.png");
   });
 
   it("another order's paths are left alone, including an id that only starts the same", () => {
@@ -62,11 +66,11 @@ describe("orderAssetUrl", () => {
 });
 
 describe("in the unit-test (not hosted production) environment", () => {
-  it("the reader reads orders from the static folder and the foundation from /book/", () => {
+  it("the reader reads orders from the static folder and the foundation from the books API", () => {
     expect(ORDERS_VIA_API).toBe(false);
     expect(bookUrlFor(ID)).toBe(`/orders/${ID}/book.json`);
-    expect(bookUrlFor(null)).toBe("/book/book.json");
-    expect(assetUrl("images/p01.jpg")).toBe("/images/p01.jpg");
+    expect(bookUrlFor(null)).toBe("/api/books/hanukkah/book.json");
+    expect(assetUrl("images/p01.jpg")).toBe("/api/books/hanukkah/images/p01.jpg");
   });
 });
 
@@ -107,8 +111,9 @@ describe("shared books go through the share route in every build", () => {
     expect(shareBookUrl(T)).toBe(`/api/share/${T}/book/book.json`);
     expect(shareAssetUrl(`orders/${ID}/images/p01.png`, T)).toBe(`/api/share/${T}/book/images/p01.png`);
     expect(shareAssetUrl(`/orders/${ID}/coloring/c.png`, T)).toBe(`/api/share/${T}/book/coloring/c.png`);
-    expect(shareAssetUrl("images/p01.jpg", T)).toBe("/images/p01.jpg");
-    expect(shareAssetUrl("/coloring/c.png", T)).toBe("/coloring/c.png");
+    expect(shareAssetUrl("images/p01.jpg", T)).toBe("/api/books/hanukkah/images/p01.jpg");
+    expect(shareAssetUrl("/coloring/c.png", T)).toBe("/api/books/hanukkah/coloring/c.png");
+    expect(shareAssetUrl("images/p01.jpg", T, "lantern")).toBe("/api/books/lantern/images/p01.jpg");
   });
 
   it("loadBook with a token reads the share route even when an order id is also given, and routes its assets", async () => {
@@ -119,7 +124,7 @@ describe("shared books go through the share route in every build", () => {
       `/api/share/${T}/book/book.json`,
       `/api/share/${T}/book/images/p00.jpg`,
       `/api/share/${T}/book/coloring/c00.png`,
-      "/images/p01.jpg",
+      "/api/books/hanukkah/images/p01.jpg",
     ]);
     expect(assetUrl(`orders/${ID}/images/p00.jpg`)).toBe(`/api/share/${T}/book/images/p00.jpg`);
   });

@@ -1,4 +1,4 @@
-/* Books view and the New book stepper. Tokens only (docs/family-book/admin-design.md). */
+/* Books view, New book and the engine steps. Tokens only (docs/family-book/admin-design.md). */
 .books-actions {
   display: flex;
   flex-wrap: wrap;
@@ -53,63 +53,97 @@
 .books-dup a {
   color: var(--accent);
 }
-.books-checklist,
-.books-commands {
-  padding: 0;
-  margin: var(--space-3) 0;
-  display: grid;
-  gap: var(--space-3);
-}
-.books-commands li {
-  list-style: none;
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  align-items: center;
-}
-.books-commands code,
-.books-checklist code {
-  background: var(--neutral-bg);
-  color: var(--neutral-ink);
-  border-radius: var(--radius-sm);
-  padding: 0 var(--space-2);
-  overflow-wrap: anywhere;
-}
-.books-steps {
+.books-stepper {
   margin: var(--space-4) 0;
+  gap: var(--space-3) var(--space-4);
 }
-.books-steps .stepper {
-  margin: 0;
-}
-.books-steps .stepper li {
+.books-stepper li {
   color: var(--ink-soft);
 }
-.books-steps .stepper .done {
-  color: var(--success-ink);
+.books-stepper a {
+  color: inherit;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  gap: var(--space-1);
 }
-.books-steps .step-no {
+.books-stepper [aria-current="step"] a {
+  color: var(--accent);
+  font-weight: 700;
+}
+.books-stepper .step-no {
   display: inline-block;
   min-width: 1.5rem;
   text-align: center;
   border: 2px solid var(--input-border);
   border-radius: var(--radius-lg);
 }
-.books-cover {
-  max-width: 32rem;
-  margin: var(--space-4) 0;
+.books-stepper .locked {
+  opacity: 0.7;
 }
-.books-summary {
-  display: grid;
-  grid-template-columns: max-content 1fr;
-  gap: var(--space-1) var(--space-4);
+.books-run {
   margin: var(--space-3) 0;
 }
-.books-summary dt {
-  color: var(--ink-soft);
+.books-run h3 {
+  margin: 0 0 var(--space-2);
 }
-.books-summary dd {
+.books-block {
+  margin: var(--space-5) 0;
+}
+.books-block h4 {
+  margin: 0 0 var(--space-3);
+}
+.books-block .field {
+  max-width: 40rem;
+  margin: 0 0 var(--space-4);
+}
+.books-block textarea,
+.books-block input[type="text"] {
+  width: 100%;
+}
+.books-cards {
+  list-style: none;
+  padding: 0;
+  margin: var(--space-3) 0;
+  display: grid;
+  gap: var(--space-4);
+}
+.books-card,
+.books-preview {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--space-4);
+  background: var(--surface-raised);
+}
+.books-card h5 {
+  margin: 0 0 var(--space-2);
+}
+.books-preview-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  justify-content: space-between;
+}
+.books-preview-head h4 {
   margin: 0;
-  overflow-wrap: anywhere;
+}
+.books-words {
+  max-width: 40rem;
+  line-height: 1.5;
+}
+.books-count {
+  font-weight: 700;
+}
+.books-spend {
+  margin: var(--space-3) 0;
+}
+.books-spend .hint {
+  margin: 0 0 var(--space-2);
+}
+.books-add,
+.books-redraft {
+  margin-top: var(--space-4);
 }
 .books-warn {
   background: var(--warning-bg);
@@ -117,15 +151,89 @@
   border-radius: var(--radius);
   padding: var(--space-3);
 }
-@media (min-width: 64rem) {
-  .books-steps .stepper {
-    flex-wrap: nowrap;
-    white-space: nowrap;
-  }
-  .books-commands .btn {
-    min-height: 2rem;
-    padding: var(--space-1) var(--space-3);
-    flex: none;
-    width: auto;
-  }
+.books-saved {
+  margin: var(--space-1) 0 0;
+  padding: var(--space-2) var(--space-3);
+  background: var(--neutral-bg);
+  color: var(--neutral-ink);
+  border-radius: var(--radius-sm);
+  white-space: pre-wrap;
+}
+.books-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
+}
+.books-grid > li,
+.books-cards > li {
+  min-width: 0;
+}
+.books-pic {
+  margin: var(--space-2) 0;
+}
+.books-pic img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--radius-sm);
+}
+.books-pic .pic-failed {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+.books-clamp {
+  max-height: 9rem;
+  overflow: auto;
+}
+.books-redo {
+  margin-top: var(--space-2);
+}
+.books-redo .btn,
+.books-actions .btn,
+.books-tick {
+  min-height: 44px;
+}
+.books-tick {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  cursor: pointer;
+}
+.books-tickbox {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  margin: 0;
+}
+.books-fieldset {
+  border: 0;
+  margin: var(--space-3) 0;
+  padding: 0;
+  min-width: 0;
+}
+.books-cap {
+  margin: var(--space-3) 0;
+}
+.books-problems {
+  padding-left: var(--space-4);
+}
+.books-problems li {
+  margin: var(--space-2) 0;
+  overflow-wrap: anywhere;
+}
+.books-details summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  font-weight: 700;
+}
+.books-redo-form .field,
+.books-cap .field {
+  max-width: 100%;
+}
+.books-redo-form input[type="text"],
+.books-cap input {
+  width: 100%;
+  max-width: 24rem;
 }

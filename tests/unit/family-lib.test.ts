@@ -887,7 +887,7 @@ describe("loadPrompt", () => {
 });
 
 describe("buildScenePrompt", () => {
-  const book = JSON.parse(readFileSync(join(__dirname, "..", "..", "public", "book", "book.json"), "utf8"));
+  const book = JSON.parse(readFileSync(join(__dirname, "..", "fixtures", "books", "hanukkah", "book.json"), "utf8"));
   const page = book.pages.find((p: any) => p.number === 14);
 
   it("equals the generate-images.sh format: STYLE, cast lines, SCENE", () => {
@@ -931,7 +931,7 @@ describe("assertSafePrompt", () => {
 
 describe("lampstandProblems and expectsLampstand", () => {
   const { lampstandProblems, expectsLampstand, LAMPSTAND_SCHEMA } = lib as Record<string, any>;
-  const book = JSON.parse(readFileSync(join(__dirname, "..", "..", "public", "book", "book.json"), "utf8"));
+  const book = JSON.parse(readFileSync(join(__dirname, "..", "fixtures", "books", "hanukkah", "book.json"), "utf8"));
   const page = (prompt: string, cast: string[] = []) => ({ number: 1, image: { prompt, cast } });
 
   it("seven branches is no problem, whether or not one is expected", () => {

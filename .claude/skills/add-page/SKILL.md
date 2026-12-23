@@ -5,8 +5,11 @@ description: Write or revise a page of the Maccabees book app — its entry in p
 
 # Add or fix a book page
 
-The whole book is one file. Hanukkah's is `public/book/book.json`; another catalog book `<id>` has its own file,
-`public/books/<id>/book.json` (picture names such as `images/p03.jpg` are relative to that book's folder). Its format is defined in
+The whole book is one file. Books live in storage, so work on a pulled copy: run `npm run book:pull -- <id>` first. It fills
+the git-ignored `public/book/book.json` (Hanukkah) or `public/books/<id>/book.json` (another book; picture names such as
+`images/p03.jpg` are relative to that book's folder). `book:import` moves a book into storage once and refuses changed files under stored names, so
+make later changes in the admin Books view, not by re-importing. A book made in the admin Books view is edited there instead (Manuscript, Approve text; see
+`docs/family-book/book-engine.md`). Its format is defined in
 [src/types.ts](../../../src/types.ts) and described in the [README](../../../README.md).
 Read two existing pages before writing, and match them.
 

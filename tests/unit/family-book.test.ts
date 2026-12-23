@@ -15,6 +15,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+// @ts-expect-error plain .mjs script, no type declarations
+const { HANUKKAH_PROFILE } = (await import("../../scripts/family/profile.mjs")) as Record<string, any>;
+
 // The Foundry SDK and the PDF builder are mocked to count how often they are built or loaded; no test reaches the network.
 const spies = vi.hoisted(() => ({ sdkBuilt: 0, pdfModuleLoaded: 0, pdfBuilt: 0 }));
 vi.mock("@anthropic-ai/foundry-sdk", () => ({
@@ -58,7 +61,7 @@ const KEY_C = "claude-key-123456";
 const KEY_I = "image-key-123456";
 const REFUSED = '{"error":{"code":"content_policy_violation","message":"rejected by the safety system"}}';
 const ID = "levi-test";
-const REAL_BOOK = join(__dirname, "..", "..", "public", "book", "book.json");
+const REAL_BOOK = join(__dirname, "..", "fixtures", "books", "hanukkah", "book.json");
 
 const FAMILY = {
   consent: true,
@@ -126,7 +129,7 @@ const config = (keys: boolean | { claude?: boolean; image?: boolean } = true) =>
 // Claude mock: answers by the system prompt.
 function makeClient(refuseScene?: number) {
   const planNumbers = personalizedPages(foundation).map((p: any) => p.number);
-  const plan = fallbackPlan(FAMILY.people, planNumbers, pageBudgets(foundation));
+  const plan = fallbackPlan(FAMILY.people, planNumbers, pageBudgets(foundation, [], HANUKKAH_PROFILE));
   return {
     apiKey: KEY_C,
     messages: {
@@ -371,7 +374,7 @@ describe("family-book: dry run", () => {
       quality: "medium",
       model: "claude-opus-5-5-fast",
     };
-    const base = mod.estimateRun({ ...args, foundation });
+    const base = mod.estimateRun({ ...args, foundation, baseBook: "hanukkah" });
     const strip = (p: any) => ({
       ...p,
       image: {
@@ -379,7 +382,11 @@ describe("family-book: dry run", () => {
         prompt: String(p.image?.prompt ?? "").replace(/lampstand|menorah|seven-branched/gi, "light"),
       },
     });
-    const none = mod.estimateRun({ ...args, foundation: { ...foundation, pages: foundation.pages.map(strip) } });
+    const none = mod.estimateRun({
+      ...args,
+      foundation: { ...foundation, pages: foundation.pages.map(strip) },
+      baseBook: "hanukkah",
+    });
     expect(none.lines.join("\n")).toContain("G  0 lampstand check(s)");
     expect(base.expected).toBeGreaterThan(none.expected);
     expect(base.worst).toBeGreaterThanOrEqual(none.worst); // the worst case already allows a check on every coloring page

@@ -17,7 +17,7 @@ import {
   type Stores,
   type Workflow,
 } from "../src/ports.js";
-import { cleanTempRoots, enc, foundation, type Harness, makeHarness, seedOrder, tempRoot } from "./helpers.js";
+import { cleanTempRoots, enc, type Harness, makeHarness, seedHanukkah, seedOrder, tempRoot } from "./helpers.js";
 
 afterAll(cleanTempRoots);
 
@@ -332,6 +332,7 @@ describe("PUT /api/admin/people/{userId}/email: the email is never repeated", ()
 /** The core handler with the real session reader, the fs stores and the fake email sender (as in auth-routes.test.ts). */
 function signInSetup(env: Record<string, string>) {
   const root = tempRoot("fblink-");
+  seedHanukkah(root);
   const base = createFsStores(root);
   const audits: AuditEntry[] = [];
   const stores: Stores = {
@@ -347,12 +348,15 @@ function signInSetup(env: Record<string, string>) {
   const now = () => clock.t;
   const fake = createFakeEmailSender();
   const fullEnv = { FAMILY_ORDER_CAP: "20", ...env };
-  const workflow: Workflow = { start: async (id) => ({ instanceId: `${id}-inst` }), status: async () => "running" };
+  const workflow: Workflow = {
+    start: async (id) => ({ instanceId: `${id}-inst` }),
+    startBook: async (id) => ({ instanceId: `${id}-inst` }),
+    status: async () => "running",
+  };
   const errors: unknown[] = [];
   const handler = createCoreHandler({
     stores,
     workflow,
-    foundation,
     env: fullEnv,
     now,
     readPrincipal: selectPrincipalReader(fullEnv, stores, now),

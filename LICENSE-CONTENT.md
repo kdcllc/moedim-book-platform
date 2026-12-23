@@ -25,10 +25,8 @@ offered under the same CC BY-NC-SA 4.0 terms.
 
 | Paths | Licence |
 | --- | --- |
-| `public/book/book.json` (story text, glossary, cast and picture prompts) | CC BY-NC-SA 4.0 |
-| `art/**` | CC BY-NC-SA 4.0 |
-| `public/images/**` | CC BY-NC-SA 4.0 |
-| `public/coloring/**` | CC BY-NC-SA 4.0 |
+| The published books (story text, glossary, cast, picture prompts, pictures and coloring pages). They live in storage, not in git; `npm run book:pull` fills `public/book/`, `public/books/`, `public/images/`, `public/coloring/` and `art/` with them, and those git-ignored folders stay under this licence | CC BY-NC-SA 4.0 |
+| `tests/fixtures/books/hanukkah/**` (the book's text and small placeholder pictures, for tests) | CC BY-NC-SA 4.0 |
 | `.agents/skills/*` folders whose `skills-lock.json` source is `kdcllc/skills` (`agent-kit`, `orchestration-advisor`, `terraform-azure`, `terraform-azure-modules`, `terraform-azure-pipelines`, `terraform-azure-upgrade`) | Their upstream licence; see <https://github.com/kdcllc/skills> |
 | Everything else | MIT ([LICENSE](LICENSE)) |
 

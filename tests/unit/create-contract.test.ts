@@ -36,6 +36,74 @@ describe("book catalog constants match the Node resolver", () => {
   });
 });
 
+describe("book engine constants", () => {
+  it("page limits, upload limits and steps equal the design", () => {
+    expect(types.BOOK_MIN_PAGES).toBe(4);
+    expect(types.BOOK_MAX_PAGES).toBe(40);
+    expect(types.MAX_MANUSCRIPT_BYTES).toBe(5 * 1024 * 1024);
+    expect(types.MAX_MANUSCRIPT_UNPACKED_BYTES).toBe(50 * 1024 * 1024);
+    expect([...types.BOOK_STEPS]).toEqual(["manuscript", "approve", "setup", "pictures", "publish"]);
+    expect([...types.BOOK_STAGES]).toEqual(["outline", "drafts", "setup", "sheets", "pictures", "coloring"]);
+    expect(types.CATALOG_VERSION.test("1.0.0")).toBe(true);
+    expect(types.CATALOG_VERSION.test("1.0")).toBe(false);
+  });
+
+  it("the picture name rule takes hashed and older imported names and nothing else", () => {
+    for (const ok of ["p02-1a2b3c4d.jpg", "p02-1a2b3c4d.png", "p00.jpg", "p01-85499b.jpg"])
+      expect(types.BOOK_PICTURE_NAME.test(ok), ok).toBe(true);
+    for (const bad of [
+      "../p.jpg",
+      "P1.jpg",
+      "a/b.jpg",
+      "p1.gif",
+      "-p1.jpg",
+      "p1.jpg.png",
+      ".jpg",
+      `${"a".repeat(65)}.jpg`,
+    ])
+      expect(types.BOOK_PICTURE_NAME.test(bad), bad).toBe(false);
+  });
+});
+
+describe("book engine route inputs", () => {
+  it("each input type carries the design's fields and an optional expectedUpdatedAt", () => {
+    const words: types.BookPageWords = { title: "t", text: ["a"], references: ["Esther 4"] };
+    const inputs = {
+      brief: {
+        topic: "",
+        passages: "",
+        ages: "",
+        pageCount: 8,
+        keyMessage: "",
+        notes: "",
+        expectedUpdatedAt: "x",
+      } satisfies types.BookBriefInput,
+      outline: { outline: [{ number: 0, title: "t", summary: "s", references: [] }] } satisfies types.BookOutlineInput,
+      words: { ...words, questions: ["q"], expectedUpdatedAt: "x" } satisfies types.BookPageWordsInput,
+      pages: { pages: [{ ...words, number: 0 }, words] } satisfies types.BookPagesInput,
+      setup: {
+        style: { imageStyle: "a", coloringStyle: "b", promptRules: [] },
+        cast: [{ id: "esther", description: "d", main: true }],
+        glossary: [{ term: "t", definition: "d" }],
+      } satisfies types.BookSetupInput,
+      scene: { prompt: "p", alt: "a", cast: ["esther"] } satisfies types.BookSceneInput,
+      castApproval: { approved: true } satisfies types.BookCastApprovalInput,
+      castSheet: { usePrevious: true } satisfies types.BookCastSheetInput,
+      approval: { approved: true, textHash: "h" } satisfies types.BookPageApprovalInput,
+      picture: { target: "image", usePrevious: true } satisfies types.BookPictureInput,
+      run: { stage: "pictures", redo: false } satisfies types.BookRunRequest,
+      publish: { bump: "minor" } satisfies types.BookPublishInput,
+      restore: { version: "1.0.0" } satisfies types.BookRestoreInput,
+    };
+    expect(Object.keys(inputs)).toHaveLength(13);
+  });
+
+  it("the glossary uses book.json's term and definition", () => {
+    const g: types.BookGlossaryItem = { term: "t", definition: "d" };
+    expect(Object.keys(g).sort()).toEqual(["definition", "term"]);
+  });
+});
+
 describe("wizard constants match the pipeline", () => {
   it("ROLES and AGE_GROUPS equal order.mjs", () => {
     expect([...types.ROLES]).toEqual(orderMod.ROLES);

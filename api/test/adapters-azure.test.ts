@@ -64,6 +64,7 @@ vi.mock("@azure/storage-blob", () => {
           };
         },
         async *listBlobsFlat(o: { prefix?: string } = {}) {
+          if (az.fail?.op === "listMissing") throw err(az.fail.code);
           for (const [name, b] of [...c.entries()]) {
             if (name.startsWith(o.prefix ?? ""))
               yield {
@@ -98,6 +99,7 @@ vi.mock("@azure/cosmos", () => {
                 return { resource: saved };
               },
               query(spec: any, options: any) {
+                if (az.fail?.op === "queryMissing") throw err(az.fail.code);
                 az.queries.push({ container: cname, spec, options });
                 const wanted = spec.parameters?.[0]?.value;
                 const text = String(spec.query);
@@ -172,7 +174,7 @@ import {
   type SettingsRecord,
   type SupportThreadRecord,
 } from "../src/ports.js";
-import { dec, enc, PNG, seedOrder } from "./helpers.js";
+import { bookRecord, dec, enc, PNG, seedOrder } from "./helpers.js";
 
 const cred = { getToken: async () => null } as never;
 
@@ -569,6 +571,7 @@ describe("createStores / createAzureStores", () => {
     expect(Object.keys(s).sort()).toEqual([
       "accounts",
       "audit",
+      "books",
       "catalog",
       "codes",
       "costs",
@@ -597,6 +600,90 @@ describe("createStores / createAzureStores", () => {
   it("an unknown STORE is an error naming the setting; fs is the default", () => {
     expect(() => createStores({ STORE: "s3" })).toThrow("bad setting STORE");
     expect(() => createStores({ STORE: "fs", STORE_FS_ROOT: "/nonexistent-never-created/x" })).not.toThrow();
+  });
+});
+
+describe("book stores on the Azure fakes", () => {
+  const stores = () => createCosmosStores("http://127.0.0.1:8081", "familybook", cred);
+  const blob = () => createBlobFileStore("http://127.0.0.1:10000/devstoreaccount1", cred);
+
+  it("cosmos books: container books, create, get, optimistic put, delete, list", async () => {
+    const s = stores();
+    const made = await s.books.create(bookRecord("purim"));
+    expect(made.etag).toMatch(/^e\d+$/);
+    expect([...az.docs.keys()]).toContain("books");
+    expect(az.docs.get("books")?.get("purim")?.etag).toBeUndefined();
+    await expect(s.books.create(bookRecord("purim"))).rejects.toBeInstanceOf(ConflictError);
+    const next = await s.books.put({ ...made, title: "Purim" });
+    expect(next.title).toBe("Purim");
+    await expect(s.books.put({ ...made, title: "Stale" })).rejects.toBeInstanceOf(ConflictError);
+    await expect(s.books.put({ ...next, etag: undefined })).rejects.toBeInstanceOf(ConflictError);
+    await expect(s.books.put({ ...next, id: "esther" })).rejects.toBeInstanceOf(NotFoundError);
+    expect((await s.books.list()).map((b) => b.id)).toEqual(["purim"]);
+    expect(await s.books.get("none")).toBeNull();
+    await s.books.delete("purim");
+    await expect(s.books.delete("purim")).resolves.toBeUndefined();
+    expect(await s.books.get("purim")).toBeNull();
+  });
+
+  it("cosmos books: a missing container lists as empty, reads as none, and a bad id is refused", async () => {
+    const s = stores();
+    az.fail = { op: "queryMissing", code: 404 };
+    expect(await s.books.list()).toEqual([]);
+    az.fail = null;
+    expect(await s.books.get("none")).toBeNull();
+    await expect(s.books.get("../x")).rejects.toThrow("bad id");
+    az.fail = { op: "queryMissing", code: 500 };
+    await expect(s.books.list()).rejects.toThrow("status 500");
+  });
+
+  it("blob: container books, blob names <bookId>/<path>; a missing container lists as empty", async () => {
+    const s = blob();
+    await s.put("books", "purim", "v/1.0.0/book.json", enc("{}"), "application/json");
+    expect([...az.containers.keys()]).toEqual(["books"]);
+    expect([...(az.containers.get("books")?.keys() ?? [])]).toEqual(["purim/v/1.0.0/book.json"]);
+    expect((await s.list("books", "purim", "v/")).map((f) => f.path)).toEqual(["v/1.0.0/book.json"]);
+    az.fail = { op: "listMissing", code: 404 };
+    expect(await s.list("books", "purim")).toEqual([]);
+    az.fail = { op: "listMissing", code: 500 };
+    await expect(s.list("books", "purim")).rejects.toThrow("status 500");
+  });
+
+  it("cosmos costs take a 45-character book- id and refuse a 41-character plain id; blob files refuse 45", async () => {
+    const s = stores();
+    const id = `book-${"a".repeat(40)}`;
+    await s.costs.add({ orderId: id, at: "t", kind: "claude", model: null, latencyMs: null, outcome: "ok", usd: 1 });
+    expect((await s.costs.listByOrder(id)).length).toBe(1);
+    await expect(
+      s.costs.add({
+        orderId: "a".repeat(41),
+        at: "t",
+        kind: "claude",
+        model: null,
+        latencyMs: null,
+        outcome: "ok",
+        usd: 1,
+      }),
+    ).rejects.toThrow("bad path");
+    await expect(s.costs.listByOrder("a".repeat(41))).rejects.toThrow("bad path");
+    await expect(s.costs.sumByOrders(["a".repeat(41)])).rejects.toThrow("bad path");
+    await expect(blob().list("books", id)).rejects.toThrow("bad path");
+  });
+
+  it("blob deleteOrder never touches the books container", async () => {
+    const s = blob();
+    await s.put("books", "fam-aaaaaaaa", "pool/images/p1.jpg", PNG, "image/jpeg");
+    await s.put("work", "fam-aaaaaaaa", "a.json", enc("1"), "application/json");
+    await s.deleteOrder("fam-aaaaaaaa");
+    expect([...(az.containers.get("books")?.keys() ?? [])]).toEqual(["fam-aaaaaaaa/pool/images/p1.jpg"]);
+    expect(az.containers.get("work")?.size).toBe(0);
+  });
+
+  it("a missing container of any other area is an error, not an empty list", async () => {
+    const s = blob();
+    az.fail = { op: "listMissing", code: 404 };
+    await expect(s.list("photos", "fam-aaaaaaaa")).rejects.toThrow("status 404");
+    await expect(s.list("work", "fam-aaaaaaaa")).rejects.toThrow("status 404");
   });
 });
 

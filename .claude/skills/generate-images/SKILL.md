@@ -5,7 +5,7 @@ description: Generate the Maccabees book's watercolor pictures and coloring page
 
 # Generate page images
 
-`scripts/generate-images.sh` (also `npm run images`) reads `public/book/book.json` and, for each page,
+`scripts/generate-images.sh` (also `npm run images`) works on a pulled book (`npm run book:pull -- <id>` fills the git-ignored `public/` and `art/` folders; books live in storage). Pictures for a book made in the admin Books view are made there, not by this script. It reads `public/book/book.json` and, for each page,
 builds the prompt from `imageStyle` or `coloringStyle` + the page's `image.cast` descriptions + the
 page's scene. It saves each page's `image.file` and `coloring.file` as a full-size picture in
 `art/<dir>/<file>` (for example `art/images/pNN.jpg`, or `pNN-<code>.jpg` for pages from `npm run book`),
@@ -87,8 +87,8 @@ npm run validate
 npm run build
 ```
 
-`npm run validate` also fails a used picture over the 400 KB budget (run `npm run art:copies`). Commit `art/`
-and `public/` together.
+`npm run validate` also fails a used picture over the 400 KB budget (run `npm run art:copies`). The folders are
+git-ignored: nothing is committed. `book:import` moves a book into storage once and refuses changed files under stored names, so make later changes in the admin Books view, not by re-importing.
 
 Report the pages done, the images that needed retries or still need the user's eye, and suggest
 `npm run dev` to read the book. A picture saved under a new file name needs nothing more. A picture or coloring page that **replaces** an existing file is cached on readers' devices, so raise the app version (`npm version patch --no-git-tag-version`) before deploying; see README "Version and cache reset".
