@@ -55,22 +55,22 @@
       "sourceType": "github"
     },
     "terraform-azure-modules": {
-      "commit": "9c83939650a50ab3473c270cf1067ebcd161dc7e",
-      "computedHash": "202c3bd9bc46e84f082ff6b425c1f8d98c2609d90d4ad6971a850d2933e0a429",
+      "commit": "bc0c7b6196f969bb6802c5d7f0a8f18de6939aaf",
+      "computedHash": "6c4d6c23841680774f7c15090b523024cf8af29e8907b19c92aa1dfbcc3cd0eb",
       "skillPath": "skills/terraform-azure-modules/SKILL.md",
       "source": "kdcllc/skills",
       "sourceType": "github"
     },
     "terraform-azure-pipelines": {
-      "commit": "9c83939650a50ab3473c270cf1067ebcd161dc7e",
-      "computedHash": "4cfa0cc5399b38c77a510a10ddace142ceaec171f3b64242d5bb96a37db56c85",
+      "commit": "bc0c7b6196f969bb6802c5d7f0a8f18de6939aaf",
+      "computedHash": "4c0d0b567474ae9c72694fcb0b9da2773b7547ae159739c4f0e742b2dca330eb",
       "skillPath": "skills/terraform-azure-pipelines/SKILL.md",
       "source": "kdcllc/skills",
       "sourceType": "github"
     },
     "terraform-azure-upgrade": {
-      "commit": "9c83939650a50ab3473c270cf1067ebcd161dc7e",
-      "computedHash": "758219ad1bb2b9763514853d3a6459ad6a7e3384ae1f6f7cda97ad55df3332c7",
+      "commit": "bc0c7b6196f969bb6802c5d7f0a8f18de6939aaf",
+      "computedHash": "b8f530df28a261ab24ccfba4062fefcc02fd17ccbe64c264c0c25d5f158e900c",
       "skillPath": "skills/terraform-azure-upgrade/SKILL.md",
       "source": "kdcllc/skills",
       "sourceType": "github"
