@@ -91,10 +91,12 @@ describe("area books", () => {
     expect(new TextDecoder().decode(kept?.bytes)).toBe("pic");
   });
 
-  it("accepts the cost ledger id of the longest book id", async () => {
+  it("the fs cost ledger takes a 45-character book- id and refuses a 41-character plain id", async () => {
     const { s } = fresh();
     const id = `book-${"a".repeat(40)}`;
     await s.costs.add({ orderId: id, at: "t", kind: "claude", model: null, latencyMs: null, outcome: "ok", usd: 1 });
     expect(await s.costs.sumByOrders([id])).toBe(1);
+    await expect(s.costs.listByOrder("a".repeat(41))).rejects.toThrow("bad path");
+    await expect(s.files.list("books", id)).rejects.toThrow("bad path");
   });
 });

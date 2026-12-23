@@ -32,7 +32,7 @@ import {
   type SupportThreadRecord,
 } from "../ports.js";
 import { asAccount } from "./accounts.js";
-import { checkArea, checkOrderId, checkPath, checkPrefix, contentTypeFor, ORDER_AREAS } from "./paths.js";
+import { checkArea, checkCostId, checkOrderId, checkPath, checkPrefix, contentTypeFor, ORDER_AREAS } from "./paths.js";
 
 function inside(root: string, p: string): string {
   const rel = path.relative(root, p);
@@ -432,12 +432,12 @@ export function createFsStores(rootDir: string): Stores {
 
   const costs: CostLog = {
     async add(e: CostEntry) {
-      const file = inside(root, path.join(root, "costs", `${checkOrderId(e.orderId)}.jsonl`));
+      const file = inside(root, path.join(root, "costs", `${checkCostId(e.orderId)}.jsonl`));
       await fsp.mkdir(path.dirname(file), { recursive: true });
       await fsp.appendFile(file, JSON.stringify(e) + "\n");
     },
     async listByOrder(orderId) {
-      const file = inside(root, path.join(root, "costs", `${checkOrderId(orderId)}.jsonl`));
+      const file = inside(root, path.join(root, "costs", `${checkCostId(orderId)}.jsonl`));
       try {
         const text = await fsp.readFile(file, "utf8");
         return text

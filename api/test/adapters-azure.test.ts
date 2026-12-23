@@ -649,6 +649,27 @@ describe("book stores on the Azure fakes", () => {
     await expect(s.list("books", "purim")).rejects.toThrow("status 500");
   });
 
+  it("cosmos costs take a 45-character book- id and refuse a 41-character plain id; blob files refuse 45", async () => {
+    const s = stores();
+    const id = `book-${"a".repeat(40)}`;
+    await s.costs.add({ orderId: id, at: "t", kind: "claude", model: null, latencyMs: null, outcome: "ok", usd: 1 });
+    expect((await s.costs.listByOrder(id)).length).toBe(1);
+    await expect(
+      s.costs.add({
+        orderId: "a".repeat(41),
+        at: "t",
+        kind: "claude",
+        model: null,
+        latencyMs: null,
+        outcome: "ok",
+        usd: 1,
+      }),
+    ).rejects.toThrow("bad path");
+    await expect(s.costs.listByOrder("a".repeat(41))).rejects.toThrow("bad path");
+    await expect(s.costs.sumByOrders(["a".repeat(41)])).rejects.toThrow("bad path");
+    await expect(blob().list("books", id)).rejects.toThrow("bad path");
+  });
+
   it("blob deleteOrder never touches the books container", async () => {
     const s = blob();
     await s.put("books", "fam-aaaaaaaa", "pool/images/p1.jpg", PNG, "image/jpeg");
