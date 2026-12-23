@@ -43,7 +43,7 @@ interface CheckOptions {
 
 const DUPLICATE_ID = "A book with this id already exists";
 
-/** Validates the form values and builds the PUT body (default bundle from the id, `expectedUpdatedAt` when saved). */
+/** Validates the form values and builds the PUT body (a saved entry keeps its bundle; a new one gets it from the id). */
 function checkDetails(v: DetailsValues, o: CheckOptions = {}): Checked {
   const bad = (f: DetailsField, message: string): Checked => ({ ok: false, field: f, message });
   const id = v.id.trim();
@@ -62,19 +62,13 @@ function checkDetails(v: DetailsValues, o: CheckOptions = {}): Checked {
     sortOrder: n,
     version: v.version.trim(),
     personalizable: v.personalizable,
-    bundle: { kind: "static", bookUrl: bookUrls(id).bookJson },
+    bundle: o.entry?.bundle ?? { kind: "static", bookUrl: bookUrls(id).bookJson },
   };
   if (v.subtitle.trim()) input.subtitle = v.subtitle.trim();
   if (v.ages.trim()) input.ages = v.ages.trim();
   if (v.cover.trim()) input.coverImage = v.cover.trim();
   if (o.entry) input.expectedUpdatedAt = o.entry.updatedAt;
   return { ok: true, id, input };
-}
-
-/** A PUT body that repeats a saved entry with some changes and its `updatedAt` as `expectedUpdatedAt`. */
-export function inputFromEntry(e: CatalogEntryView, change: Partial<AdminCatalogInput> = {}): AdminCatalogInput {
-  const { id: _id, updatedAt, ...rest } = e;
-  return { ...rest, ...change, expectedUpdatedAt: updatedAt };
 }
 
 /** The message under a failed save; a 409 gets the reload wording. */
@@ -154,6 +148,7 @@ export function detailsForm(cfg: DetailsFormConfig): HTMLFormElement {
   const dup = h("p", { class: "books-dup" });
   dup.hidden = true;
   const syncUrl = (): void => {
+    if (e) return;
     const v = idIn.value.trim();
     bookUrl.value = isBookId(v) ? bookUrls(v).bookJson : "";
   };

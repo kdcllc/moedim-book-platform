@@ -35,6 +35,21 @@ export function hrefOf(view: ViewId, ...params: string[]): string {
   return ["#" + view, ...params.map(encodeURIComponent)].join("/");
 }
 
+let leaveGuard: (() => string | null) | null = null;
+/**
+ * A view that holds words not saved yet sets a guard: it answers the warning to show when the page would be left
+ * (a route change), or null. The router clears it when the view is unmounted.
+ */
+export function setLeaveGuard(guard: (() => string | null) | null): void {
+  leaveGuard = guard;
+}
+
+/** True when the route change may go ahead: no unsaved words, or the person agreed to lose them. */
+export function mayLeave(ask: (message: string) => boolean = (m) => window.confirm(m)): boolean {
+  const message = leaveGuard?.() ?? null;
+  return message === null || ask(message);
+}
+
 export interface RouterOptions {
   root: HTMLElement;
   errHolder: HTMLElement;
@@ -49,6 +64,20 @@ export function startRouter(opts: RouterOptions): void {
   let current: ViewModule | null = null;
   let token = 0;
   let first = true;
+  // Each history entry is stamped with a number, so a refused back or forward can step the other way (no duplicate entry).
+  let at = 0;
+  let last = 0;
+  let restoring = false;
+  const stamp = (): void => {
+    const n = (history.state as { adm?: number } | null)?.adm;
+    if (typeof n === "number") at = n;
+    else {
+      at = ++last;
+      history.replaceState({ adm: at }, "", location.href);
+    }
+    last = Math.max(last, at);
+  };
+  stamp();
   const showError = (err: unknown | null): void => {
     if (!err) {
       errHolder.replaceChildren();
@@ -64,6 +93,7 @@ export function startRouter(opts: RouterOptions): void {
     const route = parseRoute(location.hash);
     current?.unmount?.();
     current = null;
+    leaveGuard = null;
     resetRegions();
     showError(null);
     root.replaceChildren();
@@ -97,6 +127,21 @@ export function startRouter(opts: RouterOptions): void {
       ctx.root.append(h2, p);
     },
   };
-  window.addEventListener("hashchange", () => void render());
+  window.addEventListener("hashchange", () => {
+    if (restoring) {
+      restoring = false;
+      return;
+    }
+    if (!mayLeave()) {
+      // Step back to where the person was: the other way from how they came, so the history keeps its entries.
+      const n = (history.state as { adm?: number } | null)?.adm;
+      restoring = true;
+      if (typeof n === "number" && n < at) history.forward();
+      else history.back();
+      return;
+    }
+    stamp();
+    void render();
+  });
   void render();
 }

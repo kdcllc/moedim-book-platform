@@ -1,6 +1,7 @@
 // Reusable mock of the hosted admin API for the new admin specs: /api/auth/me and /api/admin/** answered from
 // synthetic data, plus a call log. Nothing leaves localhost. Synthetic people only.
 import type { Page, Route } from "@playwright/test";
+import type { BookProjectSummary, BookProjectView, BookRunView } from "../../src/create/api-types";
 
 interface Call {
   method: string;
@@ -8,6 +9,7 @@ interface Call {
 }
 
 export interface MockData {
+  projects: MockProjects;
   people: unknown[];
   orders: unknown[];
   catalog: unknown[];
@@ -82,6 +84,7 @@ const supportSummary = (over: Record<string, unknown> = {}) => ({
 /** Default data: 5 orders (2 in progress, 1 failed, 1 finished, 1 deleted), 2 people, 3 books, 2 open threads (1 unread). */
 function defaultData(): MockData {
   return {
+    projects: newProjects(),
     people: [person(), person({ userId: "u-eli", email: "eli@example.com", spentUsd: 6, capUsd: 30, books: 4 })],
     orders: [
       order({ orderId: "ord-1", runState: "running" }),
@@ -143,7 +146,7 @@ export async function mockAdmin(page: Page, over: Partial<MockData> = {}): Promi
   const data: MockData = { ...defaultData(), ...over };
   const calls: Call[] = [];
   await page.route("**/api/auth/me", (route) => json(route, 200, { email: "owner@example.com" }));
-  await page.route("**/api/admin/**", (route) => {
+  await page.route("**/api/admin/**", async (route) => {
     const req = route.request();
     const path = new URL(req.url()).pathname.replace(/^\/api\/admin\//, "");
     calls.push({ method: req.method(), path });
@@ -156,6 +159,7 @@ export async function mockAdmin(page: Page, over: Partial<MockData> = {}): Promi
     if (path === "admins") return json(route, 200, { owner: "owner@example.com", admins: [] });
     if (path === "catalog") return json(route, 200, { books: data.catalog, source: "database" });
     if (path === "support") return json(route, 200, data.support);
+    if (await answerProject(route, path, data.projects)) return;
     const thread = /^support\/(.+)$/.exec(path);
     if (thread) {
       const s = data.support.find((t) => (t as { id: string }).id === thread[1]);
@@ -183,4 +187,350 @@ export async function mockAdmin(page: Page, over: Partial<MockData> = {}): Promi
     writes: () => calls.filter((c) => c.method !== "GET"),
     count: (method, p) => calls.filter((c) => c.method === method && c.path === p).length,
   };
+}
+
+// --- book projects (the engine's /api/admin/projects routes), kept in memory ---
+
+/** The words of a page as the mock keeps them. */
+interface MockPage {
+  number: number;
+  title: string;
+  text: string[];
+  references: string[];
+  questions?: string[];
+  approvedHash: string | null;
+}
+
+export interface MockProject {
+  id: string;
+  title: string;
+  subtitle?: string;
+  brief: BookProjectView["brief"];
+  outline: BookProjectView["outline"];
+  pages: MockPage[];
+  /** Bumped by every write, so a stale `expectedUpdatedAt` can be told apart. */
+  rev: number;
+  run: BookRunView;
+  /** What a running job does on the GETs that follow: each entry is one poll; the last one ends the job. */
+  plan: Array<(p: MockProject) => void>;
+  published: { version: string; at: string } | null;
+  spentUsd: number;
+}
+
+export interface MockProjects {
+  items: MockProject[];
+  /** Book ids a project can be made from (a published version exists). */
+  publishedIds: string[];
+  /** The next write answers 409 "the book changed ..." once. */
+  conflictNext: boolean;
+  /** The next job ends failed. */
+  failRun: boolean;
+  /** A write is applied at once but answers this many ms later. */
+  delayMs: number;
+  /** Every request to /api/admin/projects, in order, with its JSON body. */
+  calls: Array<{ method: string; path: string; body: unknown }>;
+}
+
+export function newProjects(): MockProjects {
+  return { items: [], publishedIds: [], conflictNext: false, failRun: false, delayMs: 0, calls: [] };
+}
+
+const hashOf = (p: MockPage): string => JSON.stringify([p.title, p.text, p.references, p.questions ?? []]);
+const stamp = (rev: number): string =>
+  `2026-12-02T10:${String(Math.floor(rev / 60)).padStart(2, "0")}:${String(rev % 60).padStart(2, "0")}.000Z`;
+const idleRun = (): BookRunView => ({
+  state: "idle",
+  status: null,
+  startedAt: null,
+  finishedAt: null,
+  spentUsd: 0,
+  error: null,
+});
+
+export function mockProject(over: Partial<MockProject> & { id: string }): MockProject {
+  return {
+    title: over.id,
+    brief: null,
+    outline: null,
+    pages: [],
+    rev: 1,
+    run: idleRun(),
+    plan: [],
+    published: null,
+    spentUsd: 0,
+    ...over,
+  };
+}
+
+/** A page of synthetic words. */
+export const mockPage = (number: number, approved = false): MockPage => {
+  const p: MockPage = {
+    number,
+    title: number === 0 ? "The cover" : `Page ${number} title`,
+    text: [`Words of page ${number}.`],
+    references: [],
+    approvedHash: null,
+  };
+  if (approved) p.approvedHash = hashOf(p);
+  return p;
+};
+
+const locked = (m: MockProject): boolean => m.pages.length > 0 && m.pages.every((p) => p.approvedHash === hashOf(p));
+const stepOf = (m: MockProject): BookProjectView["step"] =>
+  !m.pages.some((p) => p.number !== 0) ? "manuscript" : !locked(m) ? "approve" : "setup";
+
+function viewOf(m: MockProject): BookProjectView {
+  return {
+    id: m.id,
+    title: m.title,
+    ...(m.subtitle ? { subtitle: m.subtitle } : {}),
+    language: "en",
+    step: stepOf(m),
+    brief: m.brief,
+    outline: m.outline,
+    pages: m.pages.map((p) => ({
+      number: p.number,
+      title: p.title,
+      text: p.text,
+      references: p.references,
+      ...(p.questions ? { questions: p.questions } : {}),
+      source: "draft",
+      approved: p.approvedHash === hashOf(p),
+      textHash: hashOf(p),
+      scene: null,
+      image: null,
+      coloring: null,
+    })),
+    glossary: [],
+    style: null,
+    cast: [],
+    locked: locked(m),
+    capUsd: 20,
+    spentUsd: m.spentUsd,
+    run: m.run,
+    published: m.published,
+    versions: [],
+    createdAt: stamp(0),
+    updatedAt: stamp(m.rev),
+  };
+}
+
+const summaryOf = (m: MockProject): BookProjectSummary => ({
+  id: m.id,
+  title: m.title,
+  step: stepOf(m),
+  pages: m.pages.length,
+  publishedVersion: m.published?.version ?? null,
+  spentUsd: m.spentUsd,
+  capUsd: 20,
+  run: m.run,
+  updatedAt: stamp(m.rev),
+});
+
+const OUTLINE_TITLES = ["The oil", "The lamp", "The night", "The light"];
+
+/** Starts a job: the plan is what the next polls show. */
+function startJob(
+  m: MockProject,
+  body: { stage: string; pages?: number[]; redo?: boolean; note?: string },
+  fail: boolean,
+): void {
+  const total =
+    body.stage === "outline" ? 1 : body.stage === "drafts" ? (body.pages?.length ?? (m.outline ?? []).length) : 1;
+  const running = (index: number): BookRunView => ({
+    ...idleRun(),
+    state: "running",
+    startedAt: stamp(m.rev),
+    current: {
+      step: body.stage,
+      index,
+      total,
+      label: body.stage === "outline" ? "the outline" : `Page ${index}`,
+      itemStartedAt: stamp(m.rev),
+      avgItemMs: null,
+    },
+  });
+  m.run = running(1);
+  m.plan = [
+    (p) => {
+      p.run = running(Math.min(2, total));
+    },
+    (p) => {
+      p.rev += 1;
+      if (fail) {
+        p.run = { ...idleRun(), state: "failed", finishedAt: stamp(p.rev), error: "the model did not answer" };
+        return;
+      }
+      if (body.stage === "outline")
+        p.outline = OUTLINE_TITLES.map((title, i) => ({
+          number: i,
+          title,
+          summary: `About ${title}.`,
+          references: [],
+        }));
+      else if (body.stage === "drafts") {
+        for (const o of p.outline ?? []) {
+          const have = p.pages.find((x) => x.number === o.number);
+          if (body.pages && !body.pages.includes(o.number)) continue;
+          if (have && !body.redo) continue;
+          const text = [body.note ? `Redrafted (${body.note}).` : `Drafted words for ${o.title}.`];
+          if (have) {
+            have.text = text;
+            have.approvedHash = null;
+          } else p.pages.push({ number: o.number, title: o.title, text, references: [], approvedHash: null });
+        }
+        p.pages.sort((a, b) => a.number - b.number);
+      }
+      p.spentUsd += 0.4;
+      p.run = { ...idleRun(), state: "done", finishedAt: stamp(p.rev), spentUsd: 0.4 };
+    },
+  ];
+}
+
+const jsonBody = (route: Route): Record<string, unknown> => {
+  try {
+    return (route.request().postDataJSON() ?? {}) as Record<string, unknown>;
+  } catch {
+    return {};
+  }
+};
+
+/** Answers a `projects` or `projects/<id>/...` request below /api/admin/; false when the path is not one. */
+export async function answerProject(route: Route, path: string, m: MockProjects): Promise<boolean> {
+  const hit = /^projects(?:\/([^/]+)(?:\/(.+))?)?$/.exec(path);
+  if (!hit) return false;
+  await handleProject(route, hit, m);
+  return true;
+}
+
+async function handleProject(route: Route, hit: RegExpExecArray, m: MockProjects): Promise<void> {
+  const req = route.request();
+  const method = req.method();
+  const id = hit[1] ? decodeURIComponent(hit[1]) : "";
+  const rest = hit[2] ?? "";
+  const path = hit[0];
+  const url = new URL(req.url());
+  const body = method === "GET" || rest === "manuscript" ? {} : jsonBody(route);
+  m.calls.push({ method, path, body: rest === "manuscript" ? { bytes: req.postDataBuffer()?.length ?? 0 } : body });
+  const send = (status: number, data: unknown) =>
+    route.fulfill({ status, contentType: "application/json", body: data === null ? "" : JSON.stringify(data) });
+  const fail = (status: number, error: string) => send(status, { error });
+  if (!id) {
+    if (method === "GET") return send(200, m.items.map(summaryOf));
+    const b = body as { id: string; title: string; subtitle?: string };
+    if (m.items.some((x) => x.id === b.id)) return fail(409, "a book with this id already exists");
+    const made = mockProject({ id: b.id, title: b.title, ...(b.subtitle ? { subtitle: b.subtitle } : {}) });
+    m.items.push(made);
+    return send(201, viewOf(made));
+  }
+  const rec = m.items.find((x) => x.id === id);
+  if (method === "POST" && rest === "from-published") {
+    if (rec) return fail(409, "this book already has a project");
+    if (!m.publishedIds.includes(id)) return fail(409, "this book has no published version");
+    const made = mockProject({
+      id,
+      pages: [mockPage(0, true), mockPage(1, true), mockPage(2, true)],
+      published: { version: "1.0.0", at: stamp(0) },
+    });
+    m.items.push(made);
+    return send(201, viewOf(made));
+  }
+  if (!rec) return fail(404, "unknown book");
+  if (method === "GET" && !rest) {
+    const step = rec.plan.shift();
+    if (step) step(rec);
+    return send(200, viewOf(rec));
+  }
+  if (method === "GET" && rest === "estimate") {
+    const stage = url.searchParams.get("stage");
+    const asked = url.searchParams.get("pages")?.split(",").map(Number);
+    const redo = url.searchParams.get("redo") === "true";
+    const outline = rec.outline ?? [];
+    const missing = outline.filter((o) => !rec.pages.some((p) => p.number === o.number)).length;
+    const named = outline.filter((o) => asked?.includes(o.number)).length;
+    const items = stage === "outline" ? 1 : stage === "drafts" ? (asked && redo ? named : missing) : 0;
+    return send(200, { usd: Math.round(items * 40) / 100, items });
+  }
+  if (method === "DELETE" && !rest) {
+    m.items = m.items.filter((x) => x.id !== id);
+    return route.fulfill({ status: 204 });
+  }
+  // Every other route is a write: the stale-write check comes first.
+  const expected =
+    rest === "manuscript" ? url.searchParams.get("expectedUpdatedAt") : (body.expectedUpdatedAt as string | undefined);
+  if (m.conflictNext || (expected !== undefined && expected !== null && expected !== stamp(rec.rev))) {
+    m.conflictNext = false;
+    return fail(409, "the book changed since you opened it; reload it and try again");
+  }
+  const words = (b: Record<string, unknown>, number: number, old?: MockPage): MockPage => ({
+    number,
+    title: String(b.title ?? ""),
+    text: (b.text as string[]) ?? [],
+    references: (b.references as string[]) ?? [],
+    ...(Array.isArray(b.questions) && b.questions.length ? { questions: b.questions as string[] } : {}),
+    approvedHash:
+      old && old.approvedHash === hashOf(old) && hashOf(words0(b)) === hashOf(old) ? old.approvedHash : null,
+  });
+  const words0 = (b: Record<string, unknown>): MockPage => ({
+    number: 0,
+    title: String(b.title ?? ""),
+    text: (b.text as string[]) ?? [],
+    references: (b.references as string[]) ?? [],
+    ...(Array.isArray(b.questions) && b.questions.length ? { questions: b.questions as string[] } : {}),
+    approvedHash: null,
+  });
+  const done = async () => {
+    rec.rev += 1;
+    if (m.delayMs) await new Promise((r) => setTimeout(r, m.delayMs));
+    await send(200, viewOf(rec));
+  };
+  if (method === "PUT" && rest === "manuscript") {
+    rec.pages = [mockPage(0), mockPage(1), mockPage(2), mockPage(3)];
+    return done();
+  }
+  if (method === "PUT" && rest === "brief") {
+    rec.brief = body as unknown as MockProject["brief"];
+    return done();
+  }
+  if (method === "PUT" && rest === "outline") {
+    rec.outline = (body as { outline: MockProject["outline"] }).outline;
+    return done();
+  }
+  if (method === "PUT" && rest === "pages") {
+    const list = (body as { pages: Array<Record<string, unknown>> }).pages;
+    let next = 1;
+    const taken = new Set(list.map((x) => x.number).filter((n): n is number => typeof n === "number"));
+    rec.pages = list.map((x) => {
+      if (typeof x.number === "number") {
+        const have = rec.pages.find((p) => p.number === x.number);
+        return words(x, x.number, have);
+      }
+      while (taken.has(next) || rec.pages.some((p) => p.number === next)) next++;
+      taken.add(next);
+      return words(x, next);
+    });
+    return done();
+  }
+  const pageHit = /^pages\/(\d+)(?:\/(approval))?$/.exec(rest);
+  if (method === "PUT" && pageHit) {
+    const page = rec.pages.find((p) => p.number === Number(pageHit[1]));
+    if (!page) return fail(404, "unknown page");
+    if (pageHit[2]) {
+      if (body.textHash !== hashOf(page)) return fail(409, "the words of this page changed; reload the book");
+      page.approvedHash = body.approved ? hashOf(page) : null;
+    } else rec.pages = rec.pages.map((p) => (p === page ? words(body, page.number, page) : p));
+    return done();
+  }
+  if (method === "POST" && rest === "run") {
+    const b = body as { stage: string; pages?: number[]; redo?: boolean; note?: string };
+    if (rec.run.state === "running") return fail(409, "a run is already going");
+    const missing = (rec.outline ?? []).filter((o) => !rec.pages.some((p) => p.number === o.number)).length;
+    if (b.stage === "drafts" && !b.redo && missing === 0)
+      return fail(409, "nothing to do: no item is missing or out of date for this step");
+    startJob(rec, b, m.failRun);
+    m.failRun = false;
+    rec.rev += 1;
+    return send(202, viewOf(rec));
+  }
+  return fail(404, "not found");
 }

@@ -11,6 +11,17 @@ import type {
   AdminSettings,
   AdminSupportThreadSummary,
   AdminSupportThreadView,
+  BookBriefInput,
+  BookEstimateView,
+  BookOutlineInput,
+  BookPageApprovalInput,
+  BookPagesInput,
+  BookPageWordsInput,
+  BookProjectCreate,
+  BookProjectSummary,
+  BookProjectView,
+  BookRunRequest,
+  BookStage,
   CatalogEntryView,
 } from "../create/api-types";
 
@@ -23,13 +34,20 @@ export class AdminApiError extends Error {
   }
 }
 
-async function call<T>(path: string, method = "GET", body?: unknown): Promise<T> {
+/** A file sent as the whole request body (the manuscript). */
+interface RawBody {
+  file: Blob;
+  type: string;
+}
+
+async function call<T>(path: string, method = "GET", body?: unknown, raw?: RawBody): Promise<T> {
   let res: Response;
+  const contentType = raw ? raw.type : body !== undefined ? "application/json" : null;
   try {
     res = await fetch(path, {
       method,
-      headers: { accept: "application/json", ...(body !== undefined ? { "content-type": "application/json" } : {}) },
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      headers: { accept: "application/json", ...(contentType ? { "content-type": contentType } : {}) },
+      body: raw ? raw.file : body !== undefined ? JSON.stringify(body) : undefined,
       cache: "no-store",
     });
   } catch {
@@ -49,6 +67,7 @@ async function call<T>(path: string, method = "GET", body?: unknown): Promise<T>
 }
 
 const enc = encodeURIComponent;
+const project = (id: string, rest = ""): string => `/api/admin/projects/${enc(id)}${rest}`;
 
 export const adminApi = {
   me: () => call<AdminMe>("/api/admin/me"),
@@ -69,6 +88,31 @@ export const adminApi = {
   putCatalog: (id: string, input: AdminCatalogInput) =>
     call<CatalogEntryView>(`/api/admin/catalog/${enc(id)}`, "PUT", input),
   deleteCatalog: (id: string) => call<null>(`/api/admin/catalog/${enc(id)}`, "DELETE"),
+  projects: () => call<BookProjectSummary[]>("/api/admin/projects"),
+  project: (id: string) => call<BookProjectView>(project(id)),
+  createProject: (input: BookProjectCreate) => call<BookProjectView>("/api/admin/projects", "POST", input),
+  deleteProject: (id: string) => call<null>(project(id), "DELETE"),
+  projectFromPublished: (id: string) => call<BookProjectView>(project(id, "/from-published"), "POST"),
+  putManuscript: (id: string, file: Blob, type: string, expectedUpdatedAt: string) =>
+    call<BookProjectView>(project(id, `/manuscript?expectedUpdatedAt=${enc(expectedUpdatedAt)}`), "PUT", undefined, {
+      file,
+      type,
+    }),
+  putBrief: (id: string, input: BookBriefInput) => call<BookProjectView>(project(id, "/brief"), "PUT", input),
+  putOutline: (id: string, input: BookOutlineInput) => call<BookProjectView>(project(id, "/outline"), "PUT", input),
+  putPages: (id: string, input: BookPagesInput) => call<BookProjectView>(project(id, "/pages"), "PUT", input),
+  putPageWords: (id: string, n: number, input: BookPageWordsInput) =>
+    call<BookProjectView>(project(id, `/pages/${n}`), "PUT", input),
+  putPageApproval: (id: string, n: number, input: BookPageApprovalInput) =>
+    call<BookProjectView>(project(id, `/pages/${n}/approval`), "PUT", input),
+  estimate: (id: string, stage: BookStage, scope: { pages?: number[]; cast?: string[]; redo?: boolean } = {}) => {
+    const q = [`stage=${enc(stage)}`];
+    if (scope.pages) q.push(`pages=${scope.pages.join(",")}`);
+    if (scope.cast) q.push(`cast=${scope.cast.map(enc).join(",")}`);
+    if (scope.redo) q.push("redo=true");
+    return call<BookEstimateView>(project(id, `/estimate?${q.join("&")}`));
+  },
+  runStage: (id: string, req: BookRunRequest) => call<BookProjectView>(project(id, "/run"), "POST", req),
   listSupport: (status?: "open" | "closed" | "all") =>
     call<AdminSupportThreadSummary[]>(`/api/admin/support${status ? `?status=${status}` : ""}`),
   getSupport: (tid: string) => call<AdminSupportThreadView>(`/api/admin/support/${enc(tid)}`),
