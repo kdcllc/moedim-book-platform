@@ -1,4 +1,4 @@
-# Tier 3. The data account (photos, work files, orders, PDFs) and the Durable account (Functions host and task
+# Tier 3. The data account (photos, work files, orders, PDFs, published books) and the Durable account (Functions host and task
 # hub), and the roles of the API identity on them.
 module "naming" {
   source = "../../modules/naming"
@@ -16,7 +16,7 @@ module "storage_data" {
   name                = module.naming.storage_data
   location            = var.location
   resource_group_name = data.azurerm_resource_group.this.name
-  containers          = ["photos", "work", "orders", "pdf"]
+  containers          = ["photos", "work", "orders", "pdf", "books"]
   soft_delete_days    = 7
   tags                = var.tags
 

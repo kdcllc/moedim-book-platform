@@ -1,5 +1,5 @@
 // Azure Cosmos DB stores: orders (/id, _etag concurrency), costs (/orderId), audit (/action);
-// codes and sessions (/id, per-item ttl in seconds, so Cosmos removes them).
+// books (/id, _etag concurrency); codes and sessions (/id, per-item ttl in seconds, so Cosmos removes them).
 import { randomUUID } from "node:crypto";
 import { CosmosClient } from "@azure/cosmos";
 import type { TokenCredential } from "@azure/identity";
@@ -8,6 +8,8 @@ import {
   type AccountStore,
   type AuditEntry,
   type AuditLog,
+  type BookProjectRecord,
+  type BookProjectStore,
   type CatalogRecord,
   type CatalogStore,
   type CodeStore,
@@ -84,6 +86,7 @@ export function createCosmosStores(endpoint: string, database: string, credentia
   const settingsC = db.container("settings");
   const supportC = db.container("support");
   const catalogC = db.container("catalog");
+  const booksC = db.container("books");
   const codesC = db.container("codes");
   const sessionsC = db.container("sessions");
 
@@ -393,5 +396,48 @@ export function createCosmosStores(endpoint: string, database: string, credentia
     },
   };
 
-  return { orders, costs, audit, accounts, settings, support, catalog, codes, sessions };
+  // Book projects: partition /id, document id = book id. A missing container lists as empty and reads as "none".
+  const books: BookProjectStore = {
+    async create(b) {
+      checkBookId(b.id);
+      try {
+        const { resource } = await booksC.items.create(withoutEtag(b));
+        return strip<BookProjectRecord>(resource as unknown as Record<string, unknown>);
+      } catch (e) {
+        if (code(e) === 409) throw new ConflictError();
+        throw e;
+      }
+    },
+    async get(id) {
+      return readDoc<BookProjectRecord>(booksC, checkBookId(id));
+    },
+    async put(b) {
+      checkBookId(b.id);
+      if (!b.etag) throw new ConflictError();
+      try {
+        const { resource } = await booksC
+          .item(b.id, b.id)
+          .replace(withoutEtag(b), { accessCondition: { type: "IfMatch", condition: b.etag } });
+        return strip<BookProjectRecord>(resource as unknown as Record<string, unknown>);
+      } catch (e) {
+        if (code(e) === 412) throw new ConflictError();
+        if (code(e) === 404) throw new NotFoundError();
+        throw e;
+      }
+    },
+    async delete(id) {
+      await deleteDoc(booksC, checkBookId(id));
+    },
+    async list() {
+      try {
+        const { resources } = await booksC.items.query({ query: "SELECT * FROM c" }).fetchAll();
+        return resources.map((r) => strip<BookProjectRecord>(r as unknown as Record<string, unknown>));
+      } catch (e) {
+        if (code(e) === 404) return [];
+        throw e;
+      }
+    },
+  };
+
+  return { orders, costs, audit, accounts, settings, support, catalog, books, codes, sessions };
 }

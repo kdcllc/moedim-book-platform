@@ -1,9 +1,9 @@
-// Azure Blob Storage file store: one container per FileArea, blob name <orderId>/<path>.
+// Azure Blob Storage file store: one container per FileArea (`books` included), blob name <orderId>/<path>; for area `books` the first segment is the book id.
 
 import type { TokenCredential } from "@azure/identity";
 import { BlobServiceClient, type ContainerClient } from "@azure/storage-blob";
 import type { FileArea, FileStore, StoredFile } from "../ports.js";
-import { checkArea, checkOrderId, checkPath, checkPrefix, FILE_AREAS } from "./paths.js";
+import { checkArea, checkOrderId, checkPath, checkPrefix, ORDER_AREAS } from "./paths.js";
 
 function isStatus(e: unknown, code: number): boolean {
   return (e as { statusCode?: number })?.statusCode === code;
@@ -56,15 +56,20 @@ export function createBlobFileStore(blobUrl: string, credential: TokenCredential
       const pre = checkPrefix(prefix);
       const base = `${checkOrderId(orderId)}/`;
       const out: StoredFile[] = [];
-      for await (const b of container(area).listBlobsFlat({
-        prefix: base + (pre.length ? pre.join("/") + (prefix?.endsWith("/") ? "/" : "") : ""),
-      })) {
-        out.push({
-          path: b.name.slice(base.length),
-          size: b.properties.contentLength ?? 0,
-          modifiedAt: (b.properties.lastModified ?? new Date()).toISOString(),
-          contentType: b.properties.contentType ?? "application/octet-stream",
-        });
+      try {
+        for await (const b of container(area).listBlobsFlat({
+          prefix: base + (pre.length ? pre.join("/") + (prefix?.endsWith("/") ? "/" : "") : ""),
+        })) {
+          out.push({
+            path: b.name.slice(base.length),
+            size: b.properties.contentLength ?? 0,
+            modifiedAt: (b.properties.lastModified ?? new Date()).toISOString(),
+            contentType: b.properties.contentType ?? "application/octet-stream",
+          });
+        }
+      } catch (e) {
+        // a container that does not exist yet (the books container before its Terraform apply) lists as empty
+        if (area !== "books" || !isStatus(e, 404)) throw e;
       }
       return out;
     },
@@ -77,7 +82,7 @@ export function createBlobFileStore(blobUrl: string, credential: TokenCredential
     },
     async deleteOrder(orderId) {
       const prefix = `${checkOrderId(orderId)}/`;
-      for (const area of FILE_AREAS) {
+      for (const area of ORDER_AREAS) {
         const c = container(area);
         for await (const b of c.listBlobsFlat({ prefix })) {
           try {

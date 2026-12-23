@@ -7,6 +7,7 @@ import { createCoreHandler } from "../src/core/handler.js";
 import type { EmailSender } from "../src/email/ports.js";
 import type {
   AuditEntry,
+  BookProjectRecord,
   CatalogRecord,
   CoreRequest,
   CoreResponse,
@@ -253,4 +254,40 @@ export async function seedCatalog(
   over: Partial<CatalogRecord> = {},
 ): Promise<CatalogRecord> {
   return stores.catalog.put(catalogEntry(id, over));
+}
+
+/** A book project with valid defaults (a new, empty project at the manuscript step). */
+export function bookRecord(id = "purim", over: Partial<BookProjectRecord> = {}): BookProjectRecord {
+  const now = "2026-12-01T12:00:00.000Z";
+  return {
+    id,
+    title: `Book ${id}`,
+    language: "en",
+    createdAt: now,
+    createdBy: "hash-admin",
+    updatedAt: now,
+    step: "manuscript",
+    brief: null,
+    outline: null,
+    pages: [],
+    glossary: [],
+    style: null,
+    cast: [],
+    capUsd: 20,
+    run: {
+      state: "idle",
+      status: null,
+      until: null,
+      startedAt: null,
+      finishedAt: null,
+      redoPages: null,
+      capUsd: null,
+      spentUsd: 0,
+      error: null,
+      instanceId: null,
+    },
+    published: null,
+    versions: [],
+    ...over,
+  };
 }

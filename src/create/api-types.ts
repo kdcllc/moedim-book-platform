@@ -306,8 +306,9 @@ export const CATALOG_SORT_MAX = 9999;
 export const CATALOG_VERSION = /^\d+\.\d+\.\d+$/;
 export const CATALOG_LANGUAGE = /^[a-z]{2}(-[A-Z]{2})?$/;
 
+/** `static`: files of the site (`/book/book.json`, `/books/<id>/book.json`); `stored`: `/api/books/<id>/book.json`. */
 interface CatalogBundle {
-  kind: "static";
+  kind: "static" | "stored";
   bookUrl: string;
 }
 
@@ -339,4 +340,297 @@ export interface AdminCatalogInput extends Omit<CatalogEntryView, "id" | "update
 export interface AdminCatalogListView {
   books: CatalogEntryView[];
   source: "database" | "built-in";
+}
+
+// --- Book engine (design: _memory/work/goals/book-engine/design.md; contract: docs/family-book/book-engine.md) ---
+
+export const BOOK_STEPS = ["manuscript", "approve", "setup", "pictures", "publish"] as const;
+export type BookStep = (typeof BOOK_STEPS)[number];
+export const BOOK_STAGES = ["outline", "drafts", "setup", "sheets", "pictures", "coloring"] as const;
+export type BookStage = (typeof BOOK_STAGES)[number];
+export const BOOK_PAGE_SOURCES = ["upload", "draft", "admin", "import"] as const;
+export type BookPageSource = (typeof BOOK_PAGE_SOURCES)[number];
+export type BookPictureTarget = "image" | "coloring";
+
+export const BOOK_MIN_PAGES = 4;
+export const BOOK_MAX_PAGES = 40;
+export const BOOK_TEXT_PARAGRAPHS_MAX = 20;
+export const BOOK_PARAGRAPH_MAX = 2000;
+export const BOOK_PAGE_TITLE_MAX = 120;
+export const BOOK_REFERENCE_MAX = 80;
+export const BOOK_REFERENCES_MAX = 12;
+export const BOOK_QUESTION_MAX = 300;
+export const BOOK_QUESTIONS_MAX = 6;
+export const BOOK_BRIEF_FIELD_MAX = 1000;
+export const BOOK_SUMMARY_MAX = 600;
+export const BOOK_PROMPT_MAX = 4000;
+export const BOOK_ALT_MAX = 400;
+export const BOOK_CAST_MAX = 12;
+export const BOOK_CAST_ID = /^[a-z][a-z0-9-]{0,23}$/;
+export const BOOK_CAST_DESCRIPTION_MAX = 1000;
+export const BOOK_GLOSSARY_MAX = 60;
+export const BOOK_NOTE_MAX = 500;
+/** An upload: .docx or .odt, at most 5 MB, at most 50 MB unpacked. */
+export const MAX_MANUSCRIPT_BYTES = 5 * 1024 * 1024;
+export const MAX_MANUSCRIPT_UNPACKED_BYTES = 50 * 1024 * 1024;
+export const MANUSCRIPT_TYPES = [
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "application/vnd.oasis.opendocument.text",
+] as const;
+/** The only accepted picture name on every route and in every tool (older imported names included). */
+export const BOOK_PICTURE_NAME = /^[a-z0-9][a-z0-9-]{0,63}\.(jpg|png)$/;
+/** A published version: `x.y.z`. */
+export const BOOK_VERSION = CATALOG_VERSION;
+
+export interface BookRunView {
+  state: RunState;
+  /** E.g. "stopped: spend cap". */
+  status: string | null;
+  startedAt: string | null;
+  finishedAt: string | null;
+  spentUsd: number;
+  error: string | null;
+  current?: RunCurrent | null;
+}
+
+export interface BookProjectSummary {
+  id: string;
+  title: string;
+  step: BookStep;
+  pages: number;
+  /** Version now live for readers; null when never published. */
+  publishedVersion: string | null;
+  spentUsd: number;
+  capUsd: number;
+  run: BookRunView;
+  updatedAt: string;
+}
+
+export interface BookBriefView {
+  topic: string;
+  passages: string;
+  ages: string;
+  pageCount: number;
+  keyMessage: string;
+  notes: string;
+}
+
+export interface BookOutlineItem {
+  number: number;
+  title: string;
+  summary: string;
+  references: string[];
+}
+
+export interface BookSceneView {
+  prompt: string;
+  alt: string;
+  cast: string[];
+  forText: string;
+}
+
+export interface BookImageView {
+  file: string;
+  url: string;
+  accepted: boolean;
+  previous: string | null;
+  /** The picture was made for words that have since changed. */
+  stale: boolean;
+}
+
+export interface BookColoringView {
+  file: string;
+  url: string;
+  previous: string | null;
+  /** The coloring page was made for a picture that has since changed. */
+  stale: boolean;
+}
+
+export interface BookPageView {
+  number: number;
+  title: string;
+  text: string[];
+  references: string[];
+  questions?: string[];
+  source: BookPageSource;
+  approved: boolean;
+  /** The hash of the page's words now; send it back with an approval. */
+  textHash: string;
+  scene: BookSceneView | null;
+  image: BookImageView | null;
+  coloring: BookColoringView | null;
+}
+
+export interface BookCastMemberView {
+  id: string;
+  description: string;
+  main: boolean;
+  sheetUrl: string | null;
+  sheetApproved: boolean;
+  previousSheet: string | null;
+}
+
+export interface BookStyleView {
+  imageStyle: string;
+  coloringStyle: string;
+  promptRules: string[];
+}
+
+export interface BookGlossaryItem {
+  term: string;
+  definition: string;
+}
+
+export interface BookVersionView {
+  version: string;
+  at: string;
+  by: string;
+}
+
+export interface BookProjectView {
+  id: string;
+  title: string;
+  subtitle?: string;
+  ages?: string;
+  language: string;
+  step: BookStep;
+  brief: BookBriefView | null;
+  outline: BookOutlineItem[] | null;
+  pages: BookPageView[];
+  glossary: BookGlossaryItem[];
+  style: BookStyleView | null;
+  cast: BookCastMemberView[];
+  /** Every page approved for its current words. */
+  locked: boolean;
+  capUsd: number;
+  spentUsd: number;
+  run: BookRunView;
+  published: { version: string; at: string } | null;
+  versions: BookVersionView[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface BookProjectCreate {
+  id: string;
+  title: string;
+  subtitle?: string;
+  ages?: string;
+}
+
+export interface BookProjectUpdate {
+  title?: string;
+  subtitle?: string;
+  ages?: string;
+  /** Above 0 and at most the admin cap limit. */
+  capUsd?: number;
+  expectedUpdatedAt?: string;
+}
+
+/** `PUT /{id}/brief`. */
+export interface BookBriefInput extends BookBriefView {
+  expectedUpdatedAt?: string;
+}
+
+/** `PUT /{id}/outline`. */
+export interface BookOutlineInput {
+  outline: BookOutlineItem[];
+  expectedUpdatedAt?: string;
+}
+
+/** What an admin edits on a page: its words. Saving clears that page's approval only. */
+export interface BookPageWords {
+  title: string;
+  text: string[];
+  references: string[];
+  questions?: string[];
+}
+
+/** `PUT /{id}/pages/{n}`. */
+export interface BookPageWordsInput extends BookPageWords {
+  expectedUpdatedAt?: string;
+}
+
+/** `PUT /{id}/pages`: the whole list (add, remove, reorder). A page with `number` is an existing one; one without takes a free number. */
+export interface BookPagesInput {
+  pages: Array<BookPageWords & { number?: number }>;
+  expectedUpdatedAt?: string;
+}
+
+/** `PUT /{id}/setup`: style, cast and glossary. */
+export interface BookSetupInput {
+  style: BookStyleView;
+  cast: Array<{ id: string; description: string; main: boolean }>;
+  glossary: BookGlossaryItem[];
+  expectedUpdatedAt?: string;
+}
+
+/** `PUT /{id}/pages/{n}/scene`. */
+export interface BookSceneInput {
+  prompt: string;
+  alt: string;
+  cast: string[];
+  expectedUpdatedAt?: string;
+}
+
+/** `PUT /{id}/cast/{castId}/approval`. */
+export interface BookCastApprovalInput {
+  approved: boolean;
+  expectedUpdatedAt?: string;
+}
+
+/** `PUT /{id}/cast/{castId}/sheet`: swaps the sheet with the previous one, without spending. */
+export interface BookCastSheetInput {
+  usePrevious: true;
+  expectedUpdatedAt?: string;
+}
+
+export interface BookPageApprovalInput {
+  approved: boolean;
+  /** The page's `textHash`; a stale one is 409. */
+  textHash: string;
+  expectedUpdatedAt?: string;
+}
+
+export interface BookPictureInput {
+  target: BookPictureTarget;
+  accepted?: boolean;
+  usePrevious?: boolean;
+  expectedUpdatedAt?: string;
+}
+
+export interface BookRunRequest {
+  stage: BookStage;
+  /** Absent = every item that is missing or stale, never every item. */
+  pages?: number[];
+  cast?: string[];
+  /** Default false. */
+  redo?: boolean;
+  note?: string;
+  expectedUpdatedAt?: string;
+}
+
+export interface BookEstimateView {
+  usd: number;
+  items: number;
+}
+
+export interface BookCheckView {
+  ok: boolean;
+  problems: string[];
+}
+
+export interface BookPublishInput {
+  /** Default "patch". */
+  bump?: "patch" | "minor";
+  expectedUpdatedAt?: string;
+}
+
+export interface BookPublishView {
+  version: string;
+}
+
+export interface BookRestoreInput {
+  version: string;
+  expectedUpdatedAt?: string;
 }

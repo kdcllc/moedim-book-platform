@@ -26,6 +26,7 @@ module "cosmosdb_account" {
     settings = { partition_key_path = "/id" }
     support  = { partition_key_path = "/id" }
     catalog  = { partition_key_path = "/id" }
+    books    = { partition_key_path = "/id" }
     codes    = { partition_key_path = "/id", default_ttl = -1 }
     sessions = { partition_key_path = "/id", default_ttl = -1 }
   }

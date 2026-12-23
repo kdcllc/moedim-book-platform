@@ -12,7 +12,17 @@ export type {
   WizardStep,
 } from "../../src/create/api-types.js";
 
-import type { CatalogEntryView, RunCurrent, RunRequest, SupportStatus } from "../../src/create/api-types.js";
+import type {
+  BookGlossaryItem,
+  BookOutlineItem,
+  BookPageSource,
+  BookRunRequest,
+  BookStep,
+  CatalogEntryView,
+  RunCurrent,
+  RunRequest,
+  SupportStatus,
+} from "../../src/create/api-types.js";
 
 export type { CodeStore, LoginCodeRecord, RateRecord, SessionRecord, SessionStore } from "./auth/ports.js";
 export type { EmailSender } from "./email/ports.js";
@@ -80,6 +90,8 @@ export interface OrderRecord {
   share?: { token: string; createdAt: string } | null;
   /** The catalog book this order personalizes; absent = "hanukkah". */
   baseBook?: string;
+  /** The version of `baseBook` pinned at creation; absent on older orders (see the book-engine design, rule 9). */
+  baseBookVersion?: string;
   etag?: string;
 }
 
@@ -95,7 +107,8 @@ export interface OrderStore {
   findByShareToken(token: string): Promise<OrderRecord | null>;
 }
 
-export type FileArea = "photos" | "work" | "orders" | "pdf";
+/** `books` holds book projects, pools and versions; its first path segment is the book id, and `deleteOrder` never touches it. */
+export type FileArea = "photos" | "work" | "orders" | "pdf" | "books";
 
 export interface StoredFile {
   path: string;
@@ -246,6 +259,63 @@ export interface CatalogStore {
   delete(id: string): Promise<void>;
 }
 
+export interface BookPageDraft {
+  number: number;
+  title: string;
+  text: string[];
+  references: string[];
+  questions?: string[];
+  source: BookPageSource;
+  approved: boolean;
+  approvedHash: string | null;
+  scene: { prompt: string; alt: string; cast: string[]; forText: string } | null;
+  image: { file: string; accepted: boolean; previous: string | null; forText: string } | null;
+  coloring: { file: string; previous: string | null; forImage: string } | null;
+}
+
+/** The private draft of one book. Filesystem: `books/<id>.json`; Cosmos: container `books`, partition `/id`. */
+export interface BookProjectRecord {
+  id: string;
+  title: string;
+  subtitle?: string;
+  ages?: string;
+  language: "en";
+  createdAt: string;
+  /** User hash of the creating admin. */
+  createdBy: string;
+  updatedAt: string;
+  step: BookStep;
+  brief: { topic: string; passages: string; ages: string; pageCount: number; keyMessage: string; notes: string } | null;
+  outline: BookOutlineItem[] | null;
+  pages: BookPageDraft[];
+  glossary: BookGlossaryItem[];
+  style: { imageStyle: string; coloringStyle: string; promptRules: string[] } | null;
+  cast: Array<{
+    id: string;
+    description: string;
+    main: boolean;
+    sheet: string | null;
+    sheetApproved: boolean;
+    previousSheet: string | null;
+  }>;
+  capUsd: number;
+  run: RunRecord;
+  published: { version: string; at: string } | null;
+  versions: Array<{ version: string; at: string; by: string }>;
+  etag?: string;
+}
+
+export interface BookProjectStore {
+  /** A project with that id already there is a ConflictError. */
+  create(b: BookProjectRecord): Promise<BookProjectRecord>;
+  get(id: string): Promise<BookProjectRecord | null>;
+  /** Optimistic: ConflictError on a stale or missing etag, NotFoundError when the project is gone. */
+  put(b: BookProjectRecord): Promise<BookProjectRecord>;
+  delete(id: string): Promise<void>;
+  /** Every project; empty when the folder or container is missing. */
+  list(): Promise<BookProjectRecord[]>;
+}
+
 export interface Stores {
   orders: OrderStore;
   files: FileStore;
@@ -255,6 +325,7 @@ export interface Stores {
   settings: SettingsStore;
   support: SupportStore;
   catalog: CatalogStore;
+  books: BookProjectStore;
   /** Login codes and rate windows; absent = /api/auth/* answers 503. */
   codes?: CodeStore;
   /** Sign-in sessions; absent = /api/auth/* answers 503 and nobody is signed in. */
@@ -263,6 +334,8 @@ export interface Stores {
 
 export interface Workflow {
   start(orderId: string, req: RunRequest): Promise<{ instanceId: string }>;
+  /** Starts a book project's run; optional until the engine's workflow lands. */
+  startBook?(bookId: string, req: BookRunRequest): Promise<{ instanceId: string }>;
   status(instanceId: string): Promise<"running" | "done" | "failed" | "unknown">;
 }
 

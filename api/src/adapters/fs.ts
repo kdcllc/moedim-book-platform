@@ -7,6 +7,8 @@ import {
   type AccountStore,
   type AuditEntry,
   type AuditLog,
+  type BookProjectRecord,
+  type BookProjectStore,
   type CatalogRecord,
   type CatalogStore,
   type CodeStore,
@@ -30,7 +32,7 @@ import {
   type SupportThreadRecord,
 } from "../ports.js";
 import { asAccount } from "./accounts.js";
-import { checkArea, checkOrderId, checkPath, checkPrefix, contentTypeFor, FILE_AREAS } from "./paths.js";
+import { checkArea, checkOrderId, checkPath, checkPrefix, contentTypeFor, ORDER_AREAS } from "./paths.js";
 
 function inside(root: string, p: string): string {
   const rel = path.relative(root, p);
@@ -424,7 +426,7 @@ export function createFsStores(rootDir: string): Stores {
       await fsp.rm(sidecar(full), { force: true });
     },
     async deleteOrder(orderId) {
-      for (const area of FILE_AREAS) await fsp.rm(areaDir(area, orderId), { recursive: true, force: true });
+      for (const area of ORDER_AREAS) await fsp.rm(areaDir(area, orderId), { recursive: true, force: true });
     },
   };
 
@@ -562,5 +564,57 @@ export function createFsStores(rootDir: string): Stores {
     },
   };
 
-  return { orders, files, costs, audit, accounts, settings, support, catalog, codes, sessions };
+  // Book projects: one JSON file per book (books/<id>.json); a missing folder lists as empty.
+  const bookFile = (id: string) => {
+    if (typeof id !== "string" || !BOOK_ID.test(id)) throw new Error("bad id");
+    return inside(root, path.join(root, "books", `${id}.json`));
+  };
+  const books: BookProjectStore = {
+    async create(b) {
+      const file = bookFile(b.id);
+      return withLock(file, async () => {
+        if (await readRecord<BookProjectRecord>(file)) throw new ConflictError();
+        const saved: BookProjectRecord = { ...b, etag: randomUUID() };
+        await atomicWrite(file, JSON.stringify(saved));
+        return saved;
+      });
+    },
+    async get(id) {
+      return readRecord<BookProjectRecord>(bookFile(id));
+    },
+    async put(b) {
+      const file = bookFile(b.id);
+      return withLock(file, async () => {
+        const cur = await readRecord<BookProjectRecord>(file);
+        if (!cur) throw new NotFoundError();
+        if (!b.etag || b.etag !== cur.etag) throw new ConflictError();
+        const saved: BookProjectRecord = { ...b, etag: randomUUID() };
+        await atomicWrite(file, JSON.stringify(saved));
+        return saved;
+      });
+    },
+    async delete(id) {
+      const file = bookFile(id);
+      await withLock(file, () => fsp.rm(file, { force: true }));
+    },
+    async list() {
+      const dir = inside(root, path.join(root, "books"));
+      let names: string[];
+      try {
+        names = await fsp.readdir(dir);
+      } catch (e) {
+        if (isMissing(e)) return [];
+        throw e;
+      }
+      const out: BookProjectRecord[] = [];
+      for (const n of names) {
+        if (!n.endsWith(".json") || !BOOK_ID.test(n.slice(0, -5))) continue;
+        const r = await readRecord<BookProjectRecord>(path.join(dir, n));
+        if (r) out.push(r);
+      }
+      return out;
+    },
+  };
+
+  return { orders, files, costs, audit, accounts, settings, support, catalog, books, codes, sessions };
 }
