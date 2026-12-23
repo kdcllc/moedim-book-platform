@@ -1,0 +1,179 @@
+// Book engine, setup stage: the picture plan of an approved book (style, cast, glossary, rules) and the
+// picture scene of each page. Plain Node, no Azure. Same context and result shape as text.mjs:
+//   ctx = { client, model, ledger, onProgress?, log? }  ->  { status, items, error, spentUsd }
+// Uploaded and typed text is sent wrapped and labelled as data (design rule 10).
+
+import { RISKY_WORDS, textHash } from "../book-utils.mjs";
+import { asData, askChecked, loadEnginePrompt, runItems } from "./text.mjs";
+
+/** The general safety rules every book follows (carried over from the Hanukkah promptRules). */
+export const SAFETY_RULES = [
+  "Keep it gentle for children. Never show anyone hurt, wounds, executions, fire burning books or people, or animals being sacrificed. Show danger through worried faces, soldiers in the distance, or what was left behind. Never use the words kill, blood, dead, attack, stab or torture.",
+  "Never show God; show His presence only as light.",
+  "Never show Yeshua's face: show him from behind or far away, with a soft warm glow.",
+  "No words, letters, numbers or readable writing anywhere in the picture (scrolls and decrees show no readable writing).",
+  "At most four people with clearly visible faces in the front of the picture.",
+];
+
+const ID = /^[a-z][a-z0-9-]{1,30}$/;
+const STYLE_WORDS = /\b(STYLE:|watercolor)\b/i;
+
+const riskyIn = (text) => RISKY_WORDS.filter((r) => r.test(text)).map((r) => r.source.replace(/\\b/g, ""));
+const bullets = (list) => list.map((r) => `- ${r}`).join("\n");
+
+const pagesText = (pages) =>
+  pages
+    .map((p) => `[Page ${p.number}] ${p.title ?? ""}: ${[...(p.text ?? []), ...(p.questions ?? [])].join(" ")}`)
+    .join("\n");
+
+/**
+ * The picture plan for an approved book. `brief` and `pages` are the project's; `title` its title.
+ * Returns { status, items: [{ imageStyle, coloringStyle, promptRules, cast, glossary }] } with one item when done
+ * (none when it failed). promptRules always start with SAFETY_RULES; cast ids are unique and at least one is main.
+ */
+export async function proposeSetup({ title = "", brief = null, pages }, ctx) {
+  const schema = {
+    type: "object",
+    required: ["imageStyle", "coloringStyle", "promptRules", "cast", "glossary"],
+    properties: {
+      imageStyle: { type: "string", minLength: 40, maxLength: 1500 },
+      coloringStyle: { type: "string", minLength: 40, maxLength: 1000 },
+      promptRules: { type: "array", items: { type: "string", minLength: 5, maxLength: 800 } },
+      cast: {
+        type: "array",
+        minItems: 1,
+        maxItems: 12,
+        items: {
+          type: "object",
+          required: ["id", "description", "main"],
+          properties: {
+            id: { type: "string", minLength: 2, maxLength: 31 },
+            description: { type: "string", minLength: 10, maxLength: 900 },
+            main: { type: "boolean" },
+          },
+        },
+      },
+      glossary: {
+        type: "array",
+        items: {
+          type: "object",
+          required: ["term", "definition"],
+          properties: {
+            term: { type: "string", minLength: 1, maxLength: 60 },
+            definition: { type: "string", minLength: 5, maxLength: 400 },
+          },
+        },
+      },
+    },
+  };
+  const system = loadEnginePrompt("setup", { safetyRules: bullets(SAFETY_RULES) }).trim();
+  const content =
+    `${asData("book title", title)}\n\n` +
+    (brief ? `${asData("brief written by the author", JSON.stringify(brief, null, 1))}\n\n` : "") +
+    `${asData("the approved page words", pagesText(pages))}\n\nPrepare the picture plan.`;
+  const run = await runItems(
+    ctx,
+    "setup",
+    [1],
+    async () => {
+      const ans = await askChecked(ctx, { system, content, schema, script: "engine-setup", step: "setup" }, (a) => {
+        const out = [];
+        const ids = a.cast.map((c) => c.id);
+        for (const id of ids)
+          if (!ID.test(id)) out.push(`cast id "${id}" must be lowercase letters, digits and hyphens`);
+        if (new Set(ids).size !== ids.length) out.push("cast ids must be unique");
+        if (!a.cast.some((c) => c.main)) out.push("at least one cast member must be main");
+        // The rules are read by the scene writer, not the image model, so they may name the words to avoid.
+        const risky = riskyIn([a.imageStyle, a.coloringStyle, ...a.cast.map((c) => c.description)].join(" "));
+        if (risky.length) out.push(`do not use the words: ${risky.join(", ")}`);
+        return out;
+      });
+      const own = ans.promptRules.map((r) => r.trim()).filter((r) => r && !SAFETY_RULES.includes(r));
+      return {
+        imageStyle: ans.imageStyle.trim(),
+        coloringStyle: ans.coloringStyle.trim(),
+        promptRules: [...SAFETY_RULES, ...own],
+        cast: ans.cast.map((c) => ({ id: c.id, description: c.description.trim(), main: c.main })),
+        glossary: ans.glossary.map((g) => ({ term: g.term.trim(), definition: g.definition.trim() })),
+      };
+    },
+    () => "setup",
+  );
+  return run;
+}
+
+function sceneProblems(a, castIds) {
+  const out = [];
+  const unknown = (a.cast ?? []).filter((id) => !castIds.includes(id));
+  if (unknown.length) out.push(`unknown cast ids: ${unknown.join(", ")}`);
+  if (!a.alt.trim() || a.alt.length > 200) out.push("alt must be one short sentence");
+  if (a.prompt.trim().length < 150) out.push("the scene is too short; describe it in 60 to 140 words");
+  if (a.prompt.length > 1600) out.push("the scene is too long; use at most 140 words");
+  const risky = riskyIn(`${a.prompt} ${a.alt}`);
+  if (risky.length) out.push(`do not use the words: ${risky.join(", ")}`);
+  if (STYLE_WORDS.test(a.prompt)) out.push("do not describe the art style; it is added automatically");
+  return out;
+}
+
+/**
+ * Picture scenes. `pages` is every page of the book (cover included), each with its words and, if written, a
+ * `scene` { prompt, alt, cast, forText }; `style` is { promptRules }; `cast` is [{ id, description }].
+ * A page needs a scene when it has none, or when its words changed since (scene.forText !== textHash), or when
+ * named in `only` together with `redo`. Finished pages are skipped, so a run can be resumed.
+ * Returns { status, items: [{ number, title (the page's own, kept), scene: { prompt, alt, cast, forText } }] }.
+ */
+export async function writeBookScenes({ title = "", pages, style, cast, only = null, redo = false }, ctx) {
+  const castIds = cast.map((c) => c.id);
+  const wanted = pages.filter((p) => {
+    if (only && !only.includes(p.number)) return false;
+    const hash = textHash(p);
+    return (redo && only) || !p.scene?.prompt?.trim() || p.scene.forText !== hash;
+  });
+  const system = loadEnginePrompt("scenes", {
+    rules: asData("rules of this book", bullets(style?.promptRules ?? SAFETY_RULES)),
+  }).trim();
+  const castText = cast.map((c) => `- ${c.id}: ${c.description}`).join("\n");
+  const story = pagesText(pages.filter((p) => p.number !== 0));
+  const done = new Map(pages.filter((p) => p.scene?.prompt).map((p) => [p.number, p.scene.prompt]));
+
+  return runItems(
+    ctx,
+    "scenes",
+    wanted,
+    async (p) => {
+      const schema = {
+        type: "object",
+        required: ["alt", "cast", "prompt"],
+        properties: {
+          alt: { type: "string", minLength: 1, maxLength: 200 },
+          cast: { type: "array", items: castIds.length ? { type: "string", enum: castIds } : { type: "string" } },
+          prompt: { type: "string", minLength: 100, maxLength: 1600 },
+        },
+      };
+      const near = pages
+        .filter((q) => q.number !== p.number && Math.abs(q.number - p.number) <= 2 && done.has(q.number))
+        .map((q) => `[Page ${q.number}] ${q.title}: ${done.get(q.number)}`)
+        .join("\n");
+      const content =
+        `${asData("book title", title)}\n\n${asData("the whole story", story)}\n\n` +
+        `${asData("recurring characters and places (cast ids you may use)", castText)}\n\n` +
+        `${asData("scenes on nearby pages", near || "(none yet)")}\n\n` +
+        `${asData(`words of page ${p.number}`, `${p.title ?? ""}\n${[...(p.text ?? []), ...(p.questions ?? [])].join("\n")}`)}\n\n` +
+        `Write the scene for page ${p.number}.`;
+      const ans = await askChecked(
+        ctx,
+        { system, content, schema, script: "engine-setup", step: `scene-${p.number}` },
+        (a) => sceneProblems(a, castIds),
+      );
+      const scene = {
+        prompt: ans.prompt.trim(),
+        alt: ans.alt.trim(),
+        cast: [...new Set(ans.cast)],
+        forText: textHash(p),
+      };
+      done.set(p.number, scene.prompt);
+      return { number: p.number, title: p.title ?? "", scene };
+    },
+    (p) => p.number,
+  );
+}
