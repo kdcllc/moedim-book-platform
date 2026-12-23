@@ -9,6 +9,10 @@ are used. Everything is written to a git-ignored folder (`family-test/`).
 (`book.mjs`, `book-people.mjs`, `book-pages.mjs`, `reader-copies.mjs`) also import it. It exports `redactKeys` and `configKeys`, the shared
 key redaction (a key of 8 or more characters is replaced by `[redacted]` in the text it is given).
 
+The family scripts read the base book from the local folders (Hanukkah's `public/book/book.json`, another book's
+`public/books/<id>/`), which are git-ignored and filled by `npm run book:pull -- <id>`. A fresh clone has no book
+until you pull one; the hosted API reads the same files from storage.
+
 ## Run order
 
 ```
@@ -363,4 +367,4 @@ into the order book. Hanukkah order books carry no name and the reader says "Mac
 
 - The synthetic family is made up; the children are illustrated, never photoreal.
 - A refused image request is recorded and never re-sent, reworded or retried.
-- Nothing here edits `public/book/book.json`.
+- Nothing here edits a book's `book.json`.

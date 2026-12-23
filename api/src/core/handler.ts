@@ -67,7 +67,7 @@ export interface CoreDeps {
   email?: EmailSender;
 }
 
-/** Same pattern as SHARE_TOKEN in src/create/api-types.ts (the API build cannot import runtime values from src/create). */
+/** Same pattern as SHARE_TOKEN in src/data.ts (the API build cannot import runtime values from src/create). */
 export const SHARE_TOKEN = /^[A-Za-z0-9_-]{32,64}$/;
 
 const MAX_JSON_BYTES = 1024 * 1024;

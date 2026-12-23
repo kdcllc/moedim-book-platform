@@ -37,7 +37,7 @@ FAMILY_UX_FAKE=1 FAMILY_UX_ROOT=<temp dir> npm run dev
 `FAMILY_UX_FAKE=1` swaps in `fake-runner.mjs`. It draws the character sheets and the pages one by one (a short
 delay before each), so the live progress can be watched (it writes and clears the same `orders-work/<id>/progress.json` as the real pipeline, so `run.current` and the "Now" line show in fake mode too); while `orders-work/<id>/fake-hold-pages` exists it waits
 after each page (tests hold a run there, check the progress screen, then delete the file). Under fake mode only, `POST /api/support/threads/{tid}/__fake-reply` adds a support reply so tests can see the unread badge. `FAMILY_UX_ROOT` (only with fake mode) moves `family-test/`,
-`orders-work/` and `public/orders/` into that folder, which needs `public/book/book.json` copied into it.
+`orders-work/` and `public/orders/` into that folder, which needs the book copied into it (`public/book/book.json`; the Playwright config copies the test fixture `tests/fixtures/books/hanukkah/book.json`).
 Use a temp folder for every test or QA run.
 
 ## Where the data goes
@@ -113,6 +113,7 @@ the full suites run once at cycle end (see the `test-ladder` skill).
 which run `create.spec.ts`, `crop.create.spec.ts`, `admin.create.spec.ts`, `admin-shell`, `admin-overview`, `admin-orders`, `admin-support-poll` (each `.create.spec.ts`), `share.create.spec.ts` and `support.create.spec.ts` (all match `testMatch: /create\.spec\.ts/`) against a **fake dev server on port 5174** (`FAMILY_UX_FAKE=1`, `FAMILY_UX_ROOT`
 set to a temp folder that is deleted on exit). The reader projects `phone` and `tablet-landscape` skip
 both (`testIgnore: /create\.spec\.ts/`) and stay on `vite preview` at port **4173**.
+Set `E2E_PREVIEW_PORT` and `E2E_DEV_PORT` to use other ports (defaults 4173 and 5174), for example to run beside another server.
 
 Every Playwright run needs both web servers (preview on 4173 and the fake dev server on 5174, both `--strictPort`,
 the 5174 one never reused), so a developer's own vite on port 5174 makes all e2e runs fail. Stop it first.

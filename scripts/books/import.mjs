@@ -20,6 +20,9 @@ the import before anything is written.
   --dry-run                list what would be uploaded; write nothing
   --verify                 read everything back and compare SHA-256 values and counts
   --no-catalog             stop before the catalog entry
+  --publish                write the catalog entry as published (a new record, or an existing draft); without it a new
+                           record is a draft and an existing status is kept. Not with --no-catalog or --restore-catalog;
+                           with --dry-run it only says what it would do
   --catalog-only           verify the stored version again, save the old record, switch a static record to stored
   --backup <file>          where the old record goes (default orders-work/catalog-backup-<id>.json)
   --restore-catalog <file> put the old catalog record back
@@ -44,6 +47,7 @@ function parseArgs(argv) {
     verify: false,
     noCatalog: false,
     catalogOnly: false,
+    publish: false,
     backup: undefined,
     restore: undefined,
     help: false,
@@ -59,6 +63,7 @@ function parseArgs(argv) {
     else if (a === "--dry-run") out.dryRun = true;
     else if (a === "--verify") out.verify = true;
     else if (a === "--no-catalog") out.noCatalog = true;
+    else if (a === "--publish") out.publish = true;
     else if (a === "--catalog-only") out.catalogOnly = true;
     else if (a === "--book") out.book = value(++i, a);
     else if (a === "--from") out.from = value(++i, a);
@@ -75,6 +80,8 @@ function parseArgs(argv) {
   }
   if ([out.noCatalog, out.catalogOnly, out.restore !== undefined].filter(Boolean).length > 1)
     throw new Usage("use only one of --no-catalog, --catalog-only and --restore-catalog");
+  if (out.publish && (out.noCatalog || out.restore !== undefined))
+    throw new Usage("--publish writes the catalog entry; it cannot go with --no-catalog or --restore-catalog");
   if (out.backup !== undefined && (out.noCatalog || out.restore !== undefined))
     throw new Usage("--backup goes with --catalog-only or a plain import");
   return out;
@@ -141,7 +148,7 @@ function usedFiles(book) {
 const clip = (v, max) => (typeof v === "string" ? v.trim().slice(0, max).trim() || undefined : undefined);
 
 /** The catalog record of a stored book: an existing one keeps title, order, status and personalizable. */
-function catalogRecord(id, book, existing, now) {
+function catalogRecord(id, book, existing, now, publish = false) {
   const cover = book.pages?.[0]?.image?.file;
   const base = existing ?? {
     id,
@@ -153,7 +160,13 @@ function catalogRecord(id, book, existing, now) {
     sortOrder: 0,
     personalizable: false,
   };
-  const rec = { ...base, version: book.version, bundle: { kind: "stored", bookUrl: bookUrl(id) }, updatedAt: now };
+  const rec = {
+    ...base,
+    ...(publish && base.status === "draft" ? { status: "published" } : {}),
+    version: book.version,
+    bundle: { kind: "stored", bookUrl: bookUrl(id) },
+    updatedAt: now,
+  };
   if (typeof cover === "string" && cover) rec.coverImage = `/api/books/${id}/${cover}`;
   return rec;
 }
@@ -231,14 +244,14 @@ export async function run(argv, env = process.env, log = console.log, stores = {
     const catalog = stores.catalog ?? (await openCatalogStore(env));
     const old = await catalog.get(id);
     if (!old) throw new Problem(`there is no catalog record for "${id}" to switch`);
-    if (old.bundle?.kind === "stored") {
+    if (old.bundle?.kind === "stored" && !(args.publish && old.status === "draft")) {
       log(`${id} is already stored; nothing to switch.`);
       return 0;
     }
     const backup = args.backup ?? join("orders-work", `catalog-backup-${id}.json`);
-    const next = catalogRecord(id, book, old, now);
+    const next = catalogRecord(id, book, old, now, args.publish);
     if (args.dryRun) {
-      log(`would save the old record to ${backup} and switch ${id} to stored`);
+      log(`would save the old record to ${backup} and switch ${id} to stored${args.publish ? " and published" : ""}`);
       return 0;
     }
     await writeBackup(backup, old);
@@ -264,6 +277,7 @@ export async function run(argv, env = process.env, log = console.log, stores = {
   );
   if (args.dryRun) {
     for (const e of toWrite) log(`  would upload ${e.key}`);
+    if (args.publish) log(`would write the catalog entry of ${id} as published`);
     return 0;
   }
   // Pool pictures and the record first, then the version file.
@@ -291,8 +305,8 @@ export async function run(argv, env = process.env, log = console.log, stores = {
     await writeBackup(backup, old);
     log(`Saved the old record to ${backup}.`);
   }
-  await catalog.put(catalogRecord(id, book, old, now));
-  log(`Catalog entry of ${id}: ${old ? "updated" : "created"} (stored).`);
+  await catalog.put(catalogRecord(id, book, old, now, args.publish));
+  log(`Catalog entry of ${id}: ${old ? "updated" : "created"} (stored${args.publish ? ", published" : ""}).`);
   return 0;
 }
 

@@ -11,8 +11,12 @@ re-checked, so check them in the Azure pricing calculator before a decision rest
    This repository holds the code, Terraform and workflows. The book as one of several (a catalog and a
    library page) shipped in version 1.4.0, without breaking existing share links, `/?order=` and `/?share=`
    routes or the installed PWA's offline caches.
-2. **Purim book.** A second foundation book with its own story, a shared style bible and optional framing
-   characters. Whether the family-book personalization extends to Purim is an open question.
+   The book engine is done: books live in storage, and an admin writes, illustrates, publishes and versions a book in
+   the Books view of `/admin.html` (contract: [docs/family-book/book-engine.md](docs/family-book/book-engine.md)).
+   Family books work for any book that has a family profile and is ticked personalizable.
+2. **Purim book (next).** A second book, now made with the engine in the admin Books view, with its own story, a
+   shared style bible and optional framing characters. Whether the family-book personalization extends to Purim is
+   an open question (the engine lets the admin decide: a family profile and the personalizable tick).
 3. **Cost-slim and authors.** Cut idle cost (estimate: about $15 a month today, about $1 to $6 slimmed; the
    Log Analytics daily cap is already set in Terraform at 0.15 GB a day), and let authors work: git as the CMS (branch = draft, PR = review with an automated
    rubric report, merge = publish), with an authoring web UI only if non-technical authors join.
@@ -44,7 +48,8 @@ The brief was checked against the code on 2026-12-08. Seven things differ from, 
 6. **`book.json` is hard-wired.** The reader, the validator, the service worker cache names, the PDF build and
    the family pipeline all assume `public/book/book.json`. Multi-book work touches all of them, and a family
    book must name which base book it personalizes. Resolved in 1.4.0: path resolvers (`scripts/book-paths.mjs`,
-   `src/books.ts`) give each book its files, and an order names its `baseBook`.
+   `src/books.ts`) give each book its files, and an order names its `baseBook`. Since the book engine, the books
+   are in storage, not in the repo, and an order also pins the book version.
 7. **Log Analytics daily cap.** Log Analytics is pay-per-GB. The cap is set in Terraform at 0.15 GB a day
    (`resources/observability/envs/dev.tfvars`); applied on 2026-12-13.
 
@@ -52,10 +57,10 @@ The brief was checked against the code on 2026-12-08. Seven things differ from, 
 
 For the owner to decide:
 
-1. Who authors: only the owner (git as the CMS, cheapest), or non-technical authors soon (needs the authoring web UI earlier)?
+1. Who authors: the admin Books view exists now; should non-admin authors get it, or does the owner stay the only author?
 2. Auth and hosting cost: keep SWA Standard with the custom sign-in (about $9 a month, no rework), or move to SWA Free with MSAL and a cross-origin API?
 3. Compute: keep Durable Functions (and test the scale-to-zero backend caveat), or reopen the decision for a Container Apps Job?
-4. New-book generation: locally or in GitHub Actions for now, or in the hosted wizard?
+4. New-book generation: done in the hosted admin Books view; is the per-book cap (default 20 USD) the right limit?
 5. Purim personalization: should the family-book feature work on Purim too, or is Purim a foundation book only at first?
 6. Print: is print-on-demand within the next 6 months? It decides whether to generate art larger now.
 7. Languages: is a Hebrew, Russian or Spanish edition planned, and who translates and signs off?

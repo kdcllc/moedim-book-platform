@@ -31,7 +31,7 @@ inside one repo that is a modular monolith of the UI, the API and the pipeline.
   (types and a few constants). Runtime values the API needs are duplicated and pinned equal by
   `tests/unit/create-contract.test.ts`.
 - `api/src/pipeline.ts` is the single bridge from the API to the pipeline scripts
-  (`scripts/family/*.mjs`, `scripts/create-api/server.mjs`, `scripts/book-paths.mjs`), typed by `api/src/pipeline-modules.d.ts`.
+  (`scripts/family/*.mjs`, `scripts/engine/*.mjs`, `scripts/create-api/server.mjs`, `scripts/book-paths.mjs`, `scripts/book-utils.mjs`, `scripts/validate-book.mjs`), typed by `api/src/pipeline-modules.d.ts`.
 
 Rejected: microservices (no team or scaling evidence); a full 4-layer split of the Vite UI (it is a
 view layer over a static `book.json` and the API; layering it would add folders, not safety).
@@ -46,7 +46,7 @@ its own.
 | Wizard and admin UI | Collects one family's order, shows progress, admin settings | `create.html`, `admin.html`; talks to the API only over HTTP |
 | Contract | Request and response shapes shared by UI and API | `src/create/api-types.ts` |
 | Hosted API | Accounts, orders, owner isolation, caps, sharing, support | HTTP routes (`docs/family-book/ux-api.md`) |
-| Pipeline | Builds the foundation and family books, pictures and PDFs | `scripts/family/book.mjs`, `scripts/book-paths.mjs` and friends, through `api/src/pipeline.ts` |
+| Pipeline | Builds family books, pictures and PDFs, and runs the book engine's text and picture steps | `scripts/family/book.mjs`, `scripts/engine/run.mjs`, `scripts/book-paths.mjs` and friends, through `api/src/pipeline.ts` |
 
 ## Allowed dependencies
 

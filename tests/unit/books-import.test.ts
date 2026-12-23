@@ -181,6 +181,58 @@ describe("book:import", () => {
   });
 });
 
+describe("book:import --publish", () => {
+  it("a new record is published; without the flag it is a draft", async () => {
+    await imp();
+    expect(catalog().status).toBe("draft");
+    rmSync(catalogFile());
+    expect(await imp("--publish")).toBe(0);
+    expect(catalog()).toMatchObject({ status: "published", bundle: { kind: "stored" } });
+  });
+
+  it("an existing draft becomes published; an existing published record stays, and no flag keeps the status", async () => {
+    await imp();
+    expect(await imp()).toBe(0);
+    expect(catalog().status).toBe("draft");
+    expect(await imp("--publish")).toBe(0);
+    expect(catalog().status).toBe("published");
+    expect(await imp()).toBe(0);
+    expect(catalog().status).toBe("published");
+    put(catalogFile(), JSON.stringify({ ...catalog(), status: "hidden" }));
+    expect(await imp()).toBe(0);
+    expect(catalog().status).toBe("hidden");
+  });
+
+  it("a hidden entry stays hidden with --publish, on a plain import and with --catalog-only", async () => {
+    await imp();
+    put(catalogFile(), JSON.stringify({ ...catalog(), status: "hidden" }));
+    expect(await imp("--publish")).toBe(0);
+    expect(catalog().status).toBe("hidden");
+    put(
+      catalogFile(),
+      JSON.stringify({ ...catalog(), status: "hidden", bundle: { kind: "static", bookUrl: "/book/book.json" } }),
+    );
+    expect(await imp("--catalog-only", "--publish", "--backup", join(target, "h.json"))).toBe(0);
+    expect(catalog()).toMatchObject({ status: "hidden", bundle: { kind: "stored" } });
+  });
+
+  it("--dry-run says what it would do and writes nothing; --catalog-only publishes a stored draft", async () => {
+    expect(await imp("--dry-run", "--publish")).toBe(0);
+    expect(lines.join("\n")).toMatch(/would write the catalog entry of demo as published/);
+    expect(existsSync(catalogFile())).toBe(false);
+    await imp();
+    expect(await imp("--catalog-only", "--publish", "--backup", join(target, "b.json"))).toBe(0);
+    expect(catalog().status).toBe("published");
+  });
+
+  it("refuses --no-catalog and --restore-catalog with it", async () => {
+    expect((await rejects(imp("--publish", "--no-catalog")))?.message).toMatch(/--publish/);
+    expect((await rejects(imp("--publish", "--restore-catalog", join(target, "x.json"))))?.message).toMatch(
+      /--publish/,
+    );
+  });
+});
+
 describe("book:import --verify read-back", () => {
   // A store whose reads can be tampered with after the upload, to reach the read-back itself.
   type Files = { put: (...a: unknown[]) => Promise<void>; get: (id: string, p: string) => Promise<Buffer | null> };

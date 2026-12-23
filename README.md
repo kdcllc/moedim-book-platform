@@ -17,31 +17,36 @@ hosted reader and a print PDF. The first release is a free friends-and-family MV
 A swipeable, installable picture book (PWA) built with **Vite + TypeScript**. One story for all ages,
 one picture and one coloring page per page.
 
-Everything about the book lives in one file: `public/book/book.json`.
+Everything about a book lives in one file, its `book.json`, plus its pictures. The books live in storage (blob
+area `books`, Cosmos containers `books` and `catalog`), not in git. The reader, the API and the family books load
+them from there.
 
-The platform holds more than one book. Hanukkah keeps its paths (`public/book/book.json`, `public/images/`,
-`public/coloring/`, `art/`, `story/`, `pdf/foundation.pdf`). Another book `<id>` lives in
-`public/books/<id>/` (`book.json`, `images/`, `coloring/`), `art/books/<id>/` (`images/`, `coloring/`,
-`reader-copies.json`), `story/books/<id>/` and `pdf/<id>.pdf`. Picture names in its `book.json` are relative to
-its own folder (`images/...`). The book scripts take `--book <id>` (default `hanukkah`): `validate-book`
-(without the flag it checks every book), `build-book`, `write-prompts`, `sync-book-version` (without the flag it
-updates every book), `art-copies`, `check-lampstand` and `book-pdf` (not together with `--order`);
-`generate-images.sh` takes `--book <id>` or `BOOK_ID`. The code that finds a book's files is
-`scripts/book-paths.mjs` (scripts) and `src/books.ts` (reader).
+**Local layout.** The local picture and PDF tools work on files in folders that exist only after you pull a book,
+and that git ignores: `npm run book:pull -- <id>` fills them. Hanukkah's are `public/book/book.json`,
+`public/images/`, `public/coloring/` and `art/`; another book `<id>` has `public/books/<id>/` (`book.json`,
+`images/`, `coloring/`) and `art/books/<id>/` (`images/`, `coloring/`, `reader-copies.json`). Your own story
+document goes in `story/` (also git-ignored) and its PDF is `pdf/<id>.pdf`. Picture names in a `book.json` are
+relative to the book's folder (`images/...`). The book scripts take `--book <id>` (default `hanukkah`):
+`validate-book` (without the flag it checks every book present), `build-book`, `write-prompts`, `art-copies`,
+`check-lampstand` and `book-pdf` (not together with `--order`); `generate-images.sh` takes `--book <id>` or
+`BOOK_ID`. The code that finds a book's files is `scripts/book-paths.mjs` (scripts) and `src/books.ts` (reader).
+Tests and CI use a small copy of Hanukkah in `tests/fixtures/books/hanukkah/` (text and tiny placeholder
+pictures), so they need no pulled book.
 
 ## Quick start
 
 ```bash
 npm install
 cp .env.example .env                # then fill in your key and model names; .env stays out of git
-npm run book                        # story document -> book.json, with picture scenes written by Claude
+npm run book:pull -- hanukkah       # needs a stored book: set STORE=azure, STORAGE_BLOB_URL, COSMOS_ENDPOINT (after api:install and az login)
+npm run book                        # story document -> book.json, with picture scenes written by Claude (needs your document in story/)
 npm run images                      # makes every picture and coloring page (about 5 minutes)
 npm run dev                         # http://localhost:5173
 npm run validate                    # check the book
 npm run build                       # type-check the app and the tests, then build to dist/
 npm run preview                     # serve dist/ (service worker active here, not in dev)
 npm test                            # unit tests (Vitest)
-npm run test:e2e                    # browser tests (Playwright); also the wizard tests on port 5174 (stop your own vite there first)
+npm run test:e2e                    # browser tests (Playwright); preview on port 4173, wizard on 5174 (stop your own vite there first, or set E2E_PREVIEW_PORT and E2E_DEV_PORT)
 npm run test:all                    # validate + build + all tests, including the hosted API's
 npm run api:install                 # once on a fresh clone: installs api/ (needed by api:build, api:test, api:dev, api:azurite and test:all)
 npm run api:build                   # type-check and build the hosted API (api/)
@@ -51,8 +56,42 @@ npm run api:mock-foundry            # local stand-in for Foundry (no keys, no sp
 npm run api:azurite                 # local Azure storage emulator
 ```
 
+## Make a book in the admin page
+
+This is the way for an admin (the owner, or a person on the admin list) who is not a programmer. Open `/admin.html`
+on the site, sign in, and choose **Books**. Nothing here needs a computer setup. Each book has its own spend cap
+(20 USD unless an admin sets another); every picture and every drafted text counts against it, and a run that would
+pass the cap does not start. The cost shows before you start.
+
+1. **Start the book.** Press **New book**, give it an id (small letters, digits and dashes), a title, and if you like
+   a subtitle and ages. Press **Start the book**.
+2. **Manuscript.** Upload your story as a `.docx` or `.odt` file (at most 5 MB), or write from a short brief (topic,
+   passages, ages, number of pages) and let Claude suggest an outline and drafts in its own words. Then read and edit
+   every page.
+3. **Approve text.** Read each page as a reader will and approve it. Pictures cannot start until every page is
+   approved. If you change a page later, only that page needs approving again, and its picture is marked as old.
+4. **Characters and scenes.** Set the art style, the characters and the glossary, and let Claude write a scene for
+   each page. Mark the main characters. For a book families may personalize, also fill in the family profile.
+5. **Pictures.** Make a picture of each main character and approve it, then make the page pictures, accept the good
+   ones and redo the others. Then make the coloring pages. Anything the image service refuses is listed as "could
+   not be drawn".
+6. **Publish.** The page lists what is still missing and links to where to fix it. When nothing is missing, press
+   **Publish**. Readers get the new version at once. The first version is 1.0.0; later ones raise the last number, or
+   the middle one when you ask. You can **Restore** an earlier version, and you can edit a published book and publish
+   again. To let families make their own copy, tick "personalizable" (it needs a family profile and a page that shows
+   the family).
+
+The rules behind these steps are in [docs/family-book/book-engine.md](docs/family-book/book-engine.md).
+
+**Moving files (owner, from a computer).** `npm run book:import -- --book <id> --from <folder>` moves a book from
+local folders into storage; `--dry-run` shows what would go, `--verify` reads it back, `--publish` writes the catalog entry as published (without it a new entry is a draft that readers cannot see). It moves a book in once and refuses changed files under stored names; make later changes in the admin Books view. `npm run book:pull -- <id>`
+does the reverse and fills the local folders (`--version x.y.z` for an older version, `--to <folder>`, `--force` to
+overwrite changed files). Both use the local file store by default (`STORE=fs`) or Azure (`STORE=azure`, with
+`STORAGE_BLOB_URL` and `COSMOS_ENDPOINT`). `-- --help` lists every flag.
+
 ## From a new story document to a finished book
 
+This is the local way, for a book you have pulled with `npm run book:pull` (the admin page above is the other way).
 Use these steps whenever the story document changes, whether it is a few edited words or a whole new
 `.docx`. Only pages whose words changed get new scenes and new pictures; everything else is kept.
 
@@ -91,9 +130,9 @@ Use these steps whenever the story document changes, whether it is a few edited 
    time `npm run art:copies` runs.
 9. **Check and build.** `npm run validate`, then `npm run test:all`. Delete the picture files
    the report listed as no longer used if you like (it names both the `public/` copy and the `art/`
-   full-size file of each), then commit `story/`, `public/book/book.json`, `art/`, `public/images/` and
-   `public/coloring/`, and push to `main`. This does not publish the Hanukkah site, which is frozen
-   (see [docs/hanukkah-site.md](docs/hanukkah-site.md)).
+   full-size file of each). The local folders are git-ignored, so nothing here is committed. To publish the result,
+   `npm run book:import` moves a book into storage once (`--publish` makes it visible to readers); it refuses changed
+   files under stored names, so make later changes in the admin Books view. This does not touch the Hanukkah site, which is frozen (see [docs/hanukkah-site.md](docs/hanukkah-site.md)).
 
 **Raise the version only when a file name stayed the same.** New pictures under new file names show up
 on their own. If you used `--force` to redraw a picture under its old name, or changed `imageStyle` and
@@ -211,7 +250,7 @@ it builds the prompt from three parts of `book.json`:
 Each page's files are named in `book.json` (`image.file` and `coloring.file`): for example
 `public/images/p07.jpg` and `public/coloring/p07.png`, or `p07-3fa2c1.jpg` for pages that `npm run book`
 or `npm run prompts` gave a new scene.
-The script writes each new full-size picture to `art/images/` or `art/coloring/` (tracked, never deployed),
+The script writes each new full-size picture to `art/images/` or `art/coloring/` (git-ignored, never deployed),
 then runs `npm run art:copies` (before the first picture, and after a batch that made one), which makes the
 reader copy of 400 KB or less in `public/images/` or `public/coloring/`. `art/reader-copies.json` records
 the copies. `npm run art:copies` (`npm run art:copies -- --dry-run` writes nothing; `-- --root <dir>` works on another folder) moves a full-size picture found
@@ -402,7 +441,7 @@ embedded. Pictures are enlarged to 300 ppi with `sharp`, and Chromium (from `@pl
 the PDF. The check tests the page size, the page count, the fonts and the picture resolution (299 ppi or
 more); it exits 0 when all is well, 1 on a problem, 2 when a poppler tool is missing. Page pictures are
 JPEG (quality 85) and coloring pages 16-colour grayscale PNG, so the PDFs are about 24 to 26 MB. The
-foundation book prints from the full-size pictures in `art/`. If the cover does not fit, its picture shrinks
+foundation book prints from the full-size pictures in `art/` (pull the book first). If the cover does not fit, its picture shrinks
 in 0.25 in steps down to 3.5 in; if it still overflows, the build stops with an error. After a build,
 unused files in `<print-dir>/pictures` that are named like the builder's own cache files are removed. The test runs are in [docs/family-book/phase-1b-report.md](docs/family-book/phase-1b-report.md).
 
@@ -434,10 +473,9 @@ unused files in `<print-dir>/pictures` that are named like the builder's own cac
 - **Offline:** "Save the whole book for offline reading" is at the bottom of the contents drawer (not for order or share books).
 - **Other books:** `/?book=<id>` opens a book from the catalog; an unknown id shows a not-found page. Each
   book remembers its own page. On the dev site (`VITE_CREATE=1` build) and in `npm run dev` the contents drawer
-  has a link to the library, `/library.html`: the published books, no sign-in. Admins add and edit entries in the
-  Books view of `/admin.html`; the New book stepper saves a draft entry first (details, files check, review), then publishes it. `npm run catalog:seed` (`--dry-run` first, `--book <id>`) creates the entries
-  of the books present; it keeps admin edits and is safe to repeat (`STORE=fs` by default, `STORE=azure`
-  with Entra sign-in).
+  has a link to the library, `/library.html`: the published books, no sign-in. Admins make books and edit catalog
+  entries in the Books view of `/admin.html` (see "Make a book in the admin page"). The catalog starts empty: there is no seed; an
+  existing book is moved in with `npm run book:import`.
 - **Keyboard:** the first Tab stop is a "Skip to the story" link.
 - **Version and publisher:** the cover says "Published by moedim.dev"; the foot of the contents drawer
   shows the version ("Version 1.2.0 · Published by moedim.dev"). When a new version is published, a
@@ -445,12 +483,12 @@ unused files in `<print-dir>/pictures` that are named like the builder's own cac
 
 ## Version and cache reset
 
-The book has one version: `"version"` in `package.json`. `npm version` copies it into
-`public/book/book.json` (`scripts/sync-book-version.mjs`), and `npm run validate` fails when the two
-differ. Readers see it at the foot of the contents drawer ("Version 1.2.0 · Published by moedim.dev").
-The build also writes it into the service worker, where it names the offline caches
-(`maccabees-shell-<version>` and `maccabees-content-<version>`). Another book keeps its own content cache,
-`book-<id>-content-<version>`.
+There are two versions. A book's own version is `"version"` in its `book.json`; Publish sets it (first `1.0.0`, then the
+patch number, or the minor when asked), each published version is kept unchanged, and readers see it at the foot of
+the contents drawer ("Version 1.2.0 · Published by moedim.dev"). Never edit it by hand. The app's version is
+`"version"` in `package.json`. The build writes it into the service worker, where it names the offline caches
+(`maccabees-shell-<version>` and `maccabees-content-<version>`); a saved book is refreshed when the book's own version
+changes. Another book keeps its own content cache, `book-<id>-content-<version>`.
 
 **Every pull request gets a new version number.** The workflow's "Create the new version" job checks
 whether the pull request already raised the version above `main`. If not, it runs
@@ -459,11 +497,11 @@ the build then uses that commit. `main` no longer publishes the Hanukkah site, b
 version there by hand. To choose a bigger step yourself, run it before you open the pull request:
 
 ```bash
-npm version minor --no-git-tag-version   # 1.2.0 -> 1.3.0 (package.json, package-lock.json and book.json)
+npm version minor --no-git-tag-version   # 1.2.0 -> 1.3.0 (package.json and package-lock.json)
 git commit -am "Version 1.3.0" && git push
 ```
 
-**What a device does with a new version.** The new service worker takes over at once and deletes the
+**What a device does with a new app version.** The new service worker takes over at once and deletes the
 caches of every older version, so replaced pictures, coloring pages, `index.html` and the icons are
 fetched again. An open book checks for a new version when it opens, when it comes back into view and
 every 30 minutes; when one has taken over it shows "This book was updated to version x.y.z." with a
@@ -498,21 +536,19 @@ src/types.ts                  the book.json format
 src/books.ts                  finds a book's files and cache by id (/?book=<id>)
 src/library/                  the library page (library.html)
 src/create/                   the family book wizard (steps, API types, hosted wording)
-src/admin/                    the admin page (main.ts, shell.ts, router.ts, ui.ts, views/, catalog.ts, book-checklist.ts, api.ts, admin.css; dev site build)
-public/book/book.json         the whole book: story, prompts, prompt rules, glossary
-public/books/<id>/            another book: book.json, images/, coloring/ (art/books/<id>/ and story/books/<id>/ beside them)
-art/                          full-size foundation pictures (images/, coloring/, reader-copies.json; tracked)
-public/images/, coloring/     reader copies (400 KB or less) of those pictures
-story/                        the story document (.odt or .docx) that npm run book reads
-scripts/build-book.mjs        story document -> public/book/book.json (then runs write-prompts)
+src/admin/                    the admin page (main.ts, shell.ts, router.ts, ui.ts, views/ with the book steps, catalog.ts, book-checklist.ts, api.ts, admin.css; dev site build)
+tests/fixtures/books/hanukkah/ the small test copy of Hanukkah (book.json and tiny placeholder pictures) used by tests and CI
+public/book/, public/books/<id>/, public/images/, public/coloring/, art/   a book's local files; git-ignored, filled by npm run book:pull
+story/                        your story document (.odt or .docx) that npm run book reads (git-ignored)
+scripts/build-book.mjs        story document -> book.json (then runs write-prompts)
 scripts/write-prompts.mjs     picture scenes written by Claude on Foundry
 scripts/book-utils.mjs        shared helpers for the book scripts
-scripts/book-paths.mjs        where each book's files live (the --book flag)
-scripts/catalog/              catalog:seed, fills the catalog
-scripts/sync-book-version.mjs package.json version -> book.json (run by npm version)
+scripts/book-paths.mjs        where each book's local files live (the --book flag)
+scripts/books/                book:import and book:pull (move a book between local folders and storage)
+scripts/engine/               the book engine's text and picture steps (run by the hosted API for the admin Books view)
 scripts/version-is-newer.mjs  compares two versions (used by CI)
-scripts/generate-images.sh    pictures and coloring pages from your Azure model (saves to art/)
-scripts/art-copies.mjs        makes the reader copies in public/ from art/ (npm run art:copies)
+scripts/generate-images.sh    pictures and coloring pages from your Azure model (saves to art/ of a pulled book)
+scripts/art-copies.mjs        makes the reader copies in public/ from art/ (npm run art:copies; a pulled book)
 scripts/validate-book.mjs     book checker
 scripts/check-lampstand.mjs   checks the menorah (lampstand) in book pictures and coloring pages (npm run art:lampstand)
 scripts/family/               family book scripts (the Phase 0 feasibility scripts and the Phase 1a/1b family-book command, with step H) and their README
@@ -520,8 +556,8 @@ scripts/create-api/           the wizard's local API (Vite dev server plugin, ru
 api/                          the hosted API (Azure Functions v4, Phase 2a): src/core (handler, auth, admin, support, limits), src/auth (sign-in routes, login codes and limits, sessions), src/email (sign-in code and support notice emails through Azure Communication Services), mock-foundry/, test/, Dockerfile
 scripts/pdf/                  print PDF: book-pdf.mjs (the command), layout.mjs, render.mjs, check-pdf.mjs
 scripts/repo/                 public-repo guards and cutover: check-identifiers.mjs (allowlist identifier-allowlist.json), check-workflows.mjs, cutover.sh, variable-scopes.json
-prompts/family/               versioned prompts for those scripts
-docs/family-book/             the Phase 0, 1a and 1b reports (phase-0-report.md, phase-1a-report.md, phase-1b-report.md) and the wizard's API contract (ux-api.md), the hosted back end (backend.md) and the wizard design review (wizard-design-review.md)
+prompts/family/, prompts/engine/ versioned prompts for the family scripts and for the book engine
+docs/family-book/             the book engine contract (book-engine.md), the Phase 0, 1a and 1b reports (phase-0-report.md, phase-1a-report.md, phase-1b-report.md) and the wizard's API contract (ux-api.md), the hosted back end (backend.md) and the wizard design review (wizard-design-review.md)
 docs/public-repo/             the public-repo cutover runbook (cutover.md) and the GitHub variable and secret names by scope (tf-variables.md)
 family-test/                  run output of the Phase 0 scripts and the wizard's orders (git-ignored, never committed)
 public/orders/                a family's finished order book (book.json and the reader copies in images/, coloring/; git-ignored)
@@ -543,8 +579,8 @@ The Hanukkah site (hanukkah.moedim.dev) is frozen. Nothing on `main` publishes i
 [docs/hanukkah-site.md](docs/hanukkah-site.md) to publish a fix. A new copy of this project that wants
 publish-on-push or pull request previews must add its own deploy job to its workflow.
 
-Free plan: 100 GB of bandwidth a month, 250 MB of storage per environment.
-Commit the generated images before you push: 17 pictures plus 16 coloring pages come to roughly 10–15 MB.
+Free plan: 100 GB of bandwidth a month, 250 MB of storage per environment. The site holds no book: the pictures
+and `book.json` are in storage and come through the API.
 
 The infrastructure is in [infra/main.bicep](infra/main.bicep) (parameters in `infra/main.bicepparam`:
 name, region, `Free`/`Standard`, optional custom domain). One command creates the resource group and the
@@ -570,7 +606,12 @@ gh secret set AZURE_STATIC_WEB_APPS_API_TOKEN --body "$TOKEN"
 The family-book dev environment is separate: it is described in Terraform in `modules/` and `resources/`. The runbook
 `resources/README.md` covers the one-time OIDC setup, the sign-in email setup and switching to the site's own sign-in; after that GitHub Actions runs the state storage bootstrap, all
 stacks and `deploy-dev`. Pull requests run offline Terraform checks only. Apply and destroy run only behind the protected
-`dev` environment. The dev site is live and shared with family and friends.
+`dev` environment. The dev site is live and shared with family and friends. The books need three more things, all
+in Terraform: the blob container `books` (stack `storage`) and the Cosmos containers `books` and `catalog` (stack
+`databases`). Apply them before `deploy-dev`, then import Hanukkah once with `npm run book:import -- --book hanukkah --publish` (steps in
+`resources/README.md`). `deploy-dev` has a check before the site goes out: it asks the API for the Hanukkah book and
+its cover picture, retries for up to 5 minutes while a sleeping API wakes, and stops (the old site stays up) when
+either is missing. A plan run skips the check.
 The foundation site above stays on Bicep.
 
 On `main`, the workflow installs, checks the book, type-checks, builds and runs the tests. It publishes nothing and
