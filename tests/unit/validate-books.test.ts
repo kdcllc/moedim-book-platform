@@ -200,7 +200,8 @@ describe("validate-book --order against a base book", () => {
   });
 
   it("an order without baseBook is checked against Hanukkah", () => {
-    writeOrder(undefined, PKG.version);
+    // Hanukkah has its own version, apart from the app's.
+    writeOrder(undefined, JSON.parse(readFileSync(join(repo, "public", "book", "book.json"), "utf8")).version);
     const r = run("public", "--order", "o1");
     expect(r.code).toBe(1);
     expect(r.out).toContain("differs from the foundation");
