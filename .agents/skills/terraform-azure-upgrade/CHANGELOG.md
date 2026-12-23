@@ -6,6 +6,24 @@ Before re-adding with a new tag, read the target version's entry, especially its
 
 ## [Unreleased]
 
+## [1.1.2] - 2026-12-17
+
+### Fixed
+
+- The README's Use it walkthroughs no longer cite internal SKILL.md step names.
+
+## [1.1.1] - 2026-12-17
+
+### Fixed
+
+- The README now has usage walkthroughs under `## Use it`: azurerm 5.x upgrade, provider registration, naming adoption.
+
+## [1.1.0] - 2026-12-16
+
+### Added
+
+- Step 2b, naming adoption, runs only when you ask for it. It converts a module that builds its own name to take a validated `name` input and updates the stacks that call it. It needs the live convention captured by `terraform-azure` menu 0 and requires a no-change plan per stack.
+
 ## [1.0.1] - 2026-11-13
 
 ### Fixed

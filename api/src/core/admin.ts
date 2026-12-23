@@ -28,6 +28,8 @@ import { handleAdminSupport, type SupportContext } from "./support.js";
 export const MAX_ADMIN_CAP_USD = 500;
 const MAX_ADMINS = 50;
 const MAX_ADMIN_ENTRY = 200;
+/** Orders read at the same time by GET /api/admin/orders. */
+const ORDERS_AT_ONCE = 8;
 const ORDER_ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
 
 export interface AdminContext {
@@ -202,8 +204,7 @@ export async function handleAdmin(
     for (let attempt = 0; ; attempt++) {
       const a = await stores.accounts.get(rest[1]);
       if (!a) throw new HttpError(404, "unknown person");
-      if (a.email !== null && a.email.includes("@"))
-        throw new HttpError(409, "this person already has a sign-in email");
+      if (a.email?.includes("@")) throw new HttpError(409, "this person already has a sign-in email");
       // absent findByEmail = code sign-in is not set up: nothing to compare with
       if (stores.accounts.findByEmail) {
         const other = await stores.accounts.findByEmail(email);
@@ -243,20 +244,24 @@ export async function handleAdmin(
 
   // GET /api/admin/orders: every order of every person, each id once (first account wins)
   if (key === "orders" && rest.length === 1 && method === "GET") {
-    const seen = new Set<string>();
-    const out: AdminOrder[] = [];
+    const owners = new Map<string, AccountRecord>();
     for (const a of await stores.accounts.list()) {
-      for (const id of a.orderIds) {
-        if (seen.has(id)) continue;
-        seen.add(id);
+      for (const id of a.orderIds) if (!owners.has(id)) owners.set(id, a);
+    }
+    const ids = [...owners];
+    const out: AdminOrder[] = [];
+    // Each order takes several store reads, so they run a few orders at a time.
+    for (let i = 0; i < ids.length; i += ORDERS_AT_ONCE) {
+      const rows = ids.slice(i, i + ORDERS_AT_ONCE).map(async ([id, a]): Promise<AdminOrder> => {
         const { book, baseBook } = await bookOf(id);
-        out.push({
+        return {
           ...book,
           ownerId: a.id,
           ownerEmail: a.email ?? null,
           baseBook: book.deleted ? "" : (baseBook ?? "hanukkah"),
-        });
-      }
+        };
+      });
+      out.push(...(await Promise.all(rows)));
     }
     const byId = (x: AdminOrder, y: AdminOrder) => (x.orderId < y.orderId ? -1 : x.orderId > y.orderId ? 1 : 0);
     out.sort(

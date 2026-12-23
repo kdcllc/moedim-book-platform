@@ -6,6 +6,18 @@ Before re-adding with a new tag, read the target version's entry, especially its
 
 ## [Unreleased]
 
+## [1.0.3] - 2026-12-17
+
+### Fixed
+
+- The README's Use it walkthroughs no longer cite internal SKILL.md step names.
+
+## [1.0.2] - 2026-12-17
+
+### Fixed
+
+- The README now has usage walkthroughs under `## Use it`: GitHub Actions plan, Azure DevOps, destroy option.
+
 ## [1.0.1] - 2026-11-13
 
 ### Fixed

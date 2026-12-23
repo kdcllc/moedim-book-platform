@@ -109,6 +109,25 @@ describe("GET /api/admin/orders", () => {
     expect(r.json[0].ownerEmail).toBeNull();
   });
 
+  it("reads several orders at a time, never more than 8, and loses none", async () => {
+    const h = makeHarness({ env: ENV });
+    const ids = Array.from({ length: 20 }, (_, i) => `fam-many${String(i).padStart(4, "0")}`);
+    for (const id of ids) await seedOrder(h.stores, { id });
+    await addAccount(h, "u-dana", "dana@example.com", ids);
+    const read = h.stores.orders.get.bind(h.stores.orders);
+    let open = 0;
+    let most = 0;
+    h.stores.orders.get = async (id) => {
+      most = Math.max(most, ++open);
+      await new Promise((r) => setTimeout(r, 5));
+      open--;
+      return read(id);
+    };
+    const r = await get(h, OWNER);
+    expect(r.json.map((o: { orderId: string }) => o.orderId).sort()).toEqual(ids);
+    expect(most).toBe(8);
+  });
+
   it("is admin-only: 404 for a signed-in non-admin, 401 signed out", async () => {
     const h = makeHarness({ env: ENV });
     await seed(h);
