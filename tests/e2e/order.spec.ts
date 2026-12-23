@@ -3,7 +3,10 @@ import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
 import { DEDICATION, foundation, ORDER_ID, routeOrder, TITLE_LINE } from "./fixtures/order-book";
 
-const { version } = JSON.parse(readFileSync(join(process.cwd(), "package.json"), "utf8")) as { version: string };
+// The book's own version: a saved copy follows the book, not the app.
+const { version } = JSON.parse(
+  readFileSync(join(process.cwd(), "tests/fixtures/books/hanukkah/book.json"), "utf8"),
+) as { version: string };
 const LAST_FOUNDATION = foundation.pages.length - 1;
 // highest story page number (the dedication is unnumbered)
 const LAST_NUMBER = Math.max(...foundation.pages.map((p) => p.number));
