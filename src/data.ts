@@ -11,7 +11,7 @@ export function orderIdFrom(search: string): string | null {
   return v !== null && ORDER_ID.test(v) ? v : null;
 }
 
-// Same pattern as SHARE_TOKEN in src/create/api-types.ts, duplicated so the reader bundle never pulls in wizard code.
+// The share token pattern, kept here so the reader bundle never pulls in wizard code.
 const SHARE_TOKEN = /^[A-Za-z0-9_-]{32,64}$/;
 
 /** The `share` value of "?share=<token>", or null when it is missing or not a valid share token. */

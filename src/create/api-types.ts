@@ -15,8 +15,6 @@ export const MAX_DEDICATION = 300;
 export const MAX_SHEET_REDOS = 3;
 export const MAX_PAGE_REDOS = 2;
 export const PERSON_ID = /^[a-z][a-z0-9-]{0,23}$/;
-/** A share token: base64url, 32 characters (192 bits) from a CSPRNG, up to 64 allowed. */
-export const SHARE_TOKEN = /^[A-Za-z0-9_-]{32,64}$/;
 
 export const WIZARD_STEPS = [
   "start",
@@ -32,7 +30,7 @@ export const WIZARD_STEPS = [
 ] as const;
 export type WizardStep = (typeof WIZARD_STEPS)[number];
 
-export type PersonMode = "reference" | "described";
+type PersonMode = "reference" | "described";
 
 export interface PersonInput {
   id: string;
@@ -44,20 +42,20 @@ export interface PersonInput {
 
 export type PhotoSlot = 1 | 2 | 3;
 
-export interface PhotoView {
+interface PhotoView {
   n: PhotoSlot;
   url: string;
   bytes: number;
 }
 
-export interface PhotoCheckView {
+interface PhotoCheckView {
   n: PhotoSlot;
   usable: boolean;
   problems: string[];
 }
 
-export type RunState = "idle" | "running" | "stopped" | "done" | "failed";
-export type RunUntil = "descriptions" | "sheets" | "book";
+type RunState = "idle" | "running" | "stopped" | "done" | "failed";
+type RunUntil = "descriptions" | "sheets" | "book";
 
 /** The item a running pipeline step is working on right now. */
 export interface RunCurrent {
@@ -236,7 +234,7 @@ export const SUPPORT_SUBJECT_MAX = 120;
 export const SUPPORT_BODY_MAX = 4000;
 export const SUPPORT_THREAD_ID = /^[a-z0-9]{20,40}$/;
 
-export interface SupportMessageView {
+interface SupportMessageView {
   id: string;
   at: string;
   from: "customer" | "support";

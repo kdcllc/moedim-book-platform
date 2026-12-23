@@ -92,7 +92,7 @@ const TYPES: Record<string, string> = {
   ".html": "text/html",
 };
 
-export function contentTypeOf(file: string): string {
+function contentTypeOf(file: string): string {
   return TYPES[path.extname(file).toLowerCase()] ?? "application/octet-stream";
 }
 
