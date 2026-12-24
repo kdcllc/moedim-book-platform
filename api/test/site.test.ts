@@ -332,7 +332,14 @@ describe("shortDescription", () => {
 describe("private answers", () => {
   it("carry x-robots-tag noindex (orders, admin, auth, support, even a 401); the public routes do not", async () => {
     const { h } = await setup();
-    for (const p of ["/api/orders/x", "/api/admin/orders", "/api/auth/session", "/api/support", "/api/share/nothing", "/api/share/x/book/book.json"]) {
+    for (const p of [
+      "/api/orders/x",
+      "/api/admin/orders",
+      "/api/auth/session",
+      "/api/support",
+      "/api/share/nothing",
+      "/api/share/x/book/book.json",
+    ]) {
       const r = await h.call("GET", p, { who: null });
       expect(r.headers["x-robots-tag"], p).toBe("noindex");
     }

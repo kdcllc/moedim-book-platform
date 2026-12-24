@@ -36,9 +36,7 @@ test("a ?share= page has the tag before the book has even been asked for (nothin
   release();
 });
 
-test("a catalog book describes itself from its first story page", async ({
-  page,
-}) => {
+test("a catalog book describes itself from its first story page", async ({ page }) => {
   await page.route("**/api/books/sample/**", (route) => {
     const path = new URL(route.request().url()).pathname.replace("/api/books/sample/", "");
     return path === "book.json"
