@@ -187,7 +187,7 @@ declare module "*/scripts/engine/run.mjs" {
   export interface BookStageArgs {
     project: Record<string, any>;
     dir: string;
-    stage: "outline" | "drafts" | "setup" | "sheets" | "pictures" | "coloring";
+    stage: "outline" | "drafts" | "setup" | "sheets" | "pictures" | "coloring" | "questions";
     pages?: number[];
     cast?: string[];
     redo?: boolean;
@@ -214,7 +214,12 @@ declare module "*/scripts/engine/run.mjs" {
     changes: Record<string, any>;
     spentUsd: number;
     /** Items the stage could not make: a page or a character, with a plain reason. */
-    refused?: Array<{ stage: "sheets" | "pictures" | "coloring"; page?: number; castId?: string; reason: string }>;
+    refused?: Array<{
+      stage: "sheets" | "pictures" | "coloring" | "questions";
+      page?: number;
+      castId?: string;
+      reason: string;
+    }>;
   }>;
 }
 

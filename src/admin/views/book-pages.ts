@@ -17,6 +17,10 @@ import { textArea, textInput, typedField, wordsOf } from "./book-fields";
 /** The page open in the editor, for each book; kept while the step is redrawn after a save. */
 const openPage = new Map<string, number>();
 
+const hasQuestions = (p: BookPageView): boolean => (p.questions?.length ?? 0) > 0;
+/** A page the reader can be asked about: not the cover, and it has words. */
+const isStory = (p: BookPageView): boolean => p.number !== 0 && p.text.length > 0;
+
 /** The next time the pages part opens for this book, it opens on page `n`. */
 export const showPage = (bookId: string, n: number): void => void openPage.set(bookId, n);
 
@@ -249,11 +253,32 @@ export function renderPages(s: ProjectSession): HTMLElement {
           }),
         ])
       : false;
+    const asked = hasQuestions(p);
+    const suggest = isStory(p)
+      ? h("div", { role: "group", "aria-label": `Suggestions for ${label}` }, [
+          s.spend({
+            label: asked ? "Suggest again" : "Suggest questions",
+            stage: "questions",
+            scope: { pages: [p.number], ...(asked ? { redo: true } : {}) },
+            key: `suggest-${p.number}`,
+            request: () => {
+              if (s.isDirty(keyOf(p.number, "")))
+                throw new Error(
+                  asked
+                    ? "save the words you typed first; new questions replace the ones on this page"
+                    : "save the words you typed first; the questions are written from the saved words",
+                );
+              return { stage: "questions", pages: [p.number], redo: asked };
+            },
+          }),
+        ])
+      : false;
     return h("div", { class: "books-editor" }, [
       title.root,
       text.root,
       refs.root,
       questions.root,
+      suggest,
       actions,
       h("div", { class: "books-actions" }, [prev, next]),
       redraft,
@@ -300,8 +325,48 @@ export function renderPages(s: ProjectSession): HTMLElement {
 
   return h("div", {}, [
     h("p", { class: "hint" }, "Changing the words of an approved page takes back its approval; nothing else changes."),
+    refusedQuestions(s, labelOf),
+    suggestAll(s),
     list,
     addPageForm(s),
+  ]);
+}
+
+/** The pages the last run could not write questions for, each with its reason and what to do. */
+function refusedQuestions(s: ProjectSession, labelOf: (n: number) => string): HTMLElement | false {
+  const items = s.view.run.refused.filter((r) => r.stage === "questions");
+  if (items.length === 0) return false;
+  return h("section", { class: "books-warn books-refused", "aria-label": "No questions" }, [
+    h("h4", {}, `${items.length} ${items.length === 1 ? "page" : "pages"} got no questions`),
+    h(
+      "ul",
+      { class: "books-problems" },
+      items.map((r) => {
+        const label = r.page === undefined ? "A page" : labelOf(r.page);
+        const page = s.view.pages.find((p) => p.number === r.page);
+        const action = page && hasQuestions(page) ? "Suggest again" : "Suggest questions";
+        return h("li", {}, `${label}: ${r.reason} Use ${action} on ${label} to try again.`);
+      }),
+    ),
+  ]);
+}
+
+/** One paid run for every story page without questions; nothing when each one has some. */
+function suggestAll(s: ProjectSession): HTMLElement | false {
+  const count = s.view.pages.filter((p) => isStory(p) && !hasQuestions(p)).length;
+  if (count === 0) return false;
+  return h("section", { class: "books-block", "aria-label": "Suggested questions" }, [
+    h("p", {}, `${count} ${count === 1 ? "page has" : "pages have"} no questions for the reader yet.`),
+    s.spend({
+      label: "Suggest questions",
+      stage: "questions",
+      key: "suggest-all",
+      request: () => {
+        if (s.isDirty("page:"))
+          throw new Error("save the words you typed first; the questions are written from the saved words");
+        return { stage: "questions" };
+      },
+    }),
   ]);
 }
 

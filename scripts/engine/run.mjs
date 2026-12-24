@@ -11,7 +11,7 @@ import { textHash } from "../book-utils.mjs";
 import { createClaude, createLedger, createPacer, loadConfig, SpendCapError } from "../family/lib.mjs";
 import { drawColoring, drawPictures, drawSheets } from "./pictures.mjs";
 import { proposeSetup, writeBookScenes } from "./setup.mjs";
-import { writeDrafts, writeOutline } from "./text.mjs";
+import { suggestQuestions, writeDrafts, writeOutline } from "./text.mjs";
 
 /** The book whose family details are built in: it never gets a profile. */
 const BUILTIN_BOOK = "hanukkah";
@@ -61,6 +61,13 @@ function plainReason({ outcome, message }) {
     return "The picture service refused this picture. Change the description or add a note, then draw it again.";
   if (outcome === "failed") return "The picture service did not answer. Try again later.";
   return "The picture service had an error. Try again later.";
+}
+
+/** The same for a page's questions. */
+function questionsReason({ outcome }) {
+  return outcome === "refused"
+    ? "Claude declined to suggest questions for this page."
+    : "Claude could not suggest questions for this page.";
 }
 
 export async function runBookStage(args, deps = {}) {
@@ -137,7 +144,7 @@ export async function runBookStage(args, deps = {}) {
         stage,
         ...(x.page !== undefined ? { page: x.page } : {}),
         ...(x.castId !== undefined ? { castId: x.castId } : {}),
-        reason: plainReason(x),
+        reason: stage === "questions" ? questionsReason(x) : plainReason(x),
       })),
     };
   };
@@ -211,6 +218,33 @@ export async function runBookStage(args, deps = {}) {
         if (r.status !== "done") return await finish(r.status);
       }
       return await finish("done");
+    }
+
+    if (stage === "questions") {
+      const list = named(args.pages, "page");
+      if (redo && args.pages?.length && list.length === 0) return await finish("done");
+      // A change that could not be saved ends the run as in the other stages, not as a "failed" item.
+      let saveError = null;
+      const r = await suggestQuestions(
+        {
+          brief: project.brief,
+          pages: project.pages,
+          only: list,
+          redo,
+          note,
+          onItem: async (item) => {
+            try {
+              await emit({ pages: [item] });
+            } catch (e) {
+              saveError = e;
+              throw e;
+            }
+          },
+        },
+        ctx,
+      );
+      if (saveError) throw saveError;
+      return await finish(r.status, r.refused);
     }
 
     if (stage === "setup") {

@@ -269,6 +269,7 @@ const STAGE_WORDS: Record<string, string> = {
   sheets: "Drawing the characters",
   pictures: "Drawing the pictures",
   coloring: "Making the coloring pages",
+  questions: "Suggesting questions",
 };
 
 export interface RunProgress {

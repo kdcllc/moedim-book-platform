@@ -1,5 +1,5 @@
-import { bookUrls, fetchRetrying, isBookId, LoadGaveUp, type WaitState } from "./books";
-import { DEFAULT_BOOK_ID } from "./create/api-types";
+import { bookUrls, fetchRetrying, isBookId, LoadGaveUp, readBookParam, type WaitState } from "./books";
+import { BOOK_PREVIEW_PARAM, bookPreviewBase, DEFAULT_BOOK_ID } from "./create/api-types";
 import { parseReadSettings, type ReadAloudSettings } from "./readAloud";
 import type { Book, GlossaryEntry, Page } from "./types";
 
@@ -18,6 +18,64 @@ const SHARE_TOKEN = /^[A-Za-z0-9_-]{32,64}$/;
 export function shareTokenFrom(search: string): string | null {
   const v = new URLSearchParams(search).get("share");
   return v !== null && SHARE_TOKEN.test(v) ? v : null;
+}
+
+/** The book of a draft preview ("/?preview=<id>", admins only), or null when it is missing or not a valid book id. */
+export function previewIdFrom(search: string): string | null {
+  const v = new URLSearchParams(search).get(BOOK_PREVIEW_PARAM);
+  return isBookId(v) ? v : null;
+}
+
+/** A draft preview's picture: `images/<name>` or `coloring/<name>` through the admin file route; "" (nothing to fetch) for anything else. */
+export function previewAssetUrl(file: string, id: string): string {
+  const m = /^\/?(images|coloring)\/([A-Za-z0-9][A-Za-z0-9._-]*)$/.exec(file);
+  return m ? `/api/admin/projects/${id}/files/${m[1]}/${m[2]}` : "";
+}
+
+/**
+ * What the address asks the reader to open, and how that book is treated. A preview wins over "share", "order" and
+ * "book"; "share" wins over "order"; "book" is ignored when "share" or "order" is present. A preview, a shared and a
+ * family book are private: not indexed, never saved offline, no search tags.
+ */
+export function readerPlan(search: string) {
+  const previewId = previewIdFrom(search);
+  const params = new URLSearchParams(search);
+  const shareToken = previewId ? null : shareTokenFrom(search);
+  const orderId = previewId || shareToken ? null : orderIdFrom(search);
+  const hasSource = !previewId && (params.has("share") || params.has("order"));
+  /** null: the "book" id is not valid. */
+  const bookId: string | null = previewId || hasSource ? DEFAULT_BOOK_ID : readBookParam(search);
+  const isPrivate = Boolean(previewId || shareToken || orderId);
+  return {
+    previewId,
+    shareToken,
+    orderId,
+    hasSource,
+    bookId,
+    isPrivate,
+    /** A "?share=" value that is not a valid token is still a share attempt. */
+    badShare: !previewId && !shareToken && params.has("share"),
+    noindex: hasSource || previewId !== null,
+    /** The reading-position key part (see `pageKey`); the share token itself is never used as a storage key. */
+    positionKey: previewId
+      ? `preview-${previewId}`
+      : shareToken
+        ? `share-${shareToken.slice(0, 12)}`
+        : (orderId ?? catalogKey(bookId ?? DEFAULT_BOOK_ID)),
+    offline: !isPrivate,
+    searchTags: !isPrivate && bookId !== null,
+    makeLink: !isPrivate,
+  };
+}
+
+/** A draft that has no pages yet: there is nothing to show in the reader. */
+export function emptyDraft(previewId: string | null, pages: readonly unknown[]): boolean {
+  return previewId !== null && pages.length === 0;
+}
+
+/** The preview book refused the visitor: not signed in (401), or not an admin (404). */
+export function previewRefused(previewId: string | null, status: number): boolean {
+  return previewId !== null && (status === 401 || status === 404);
 }
 
 /** True in builds that include the family-book wizard (dev server, or VITE_CREATE=1). */
@@ -67,6 +125,8 @@ export function orderAssetUrl(
 let openOrder: string | null = null;
 /** The share token opened by `loadBook`, if any. */
 let openShare: string | null = null;
+/** The draft preview opened by `loadBook`, if any. */
+let openPreview: string | null = null;
 /** URL prefix of the stored book opened by `loadBook` (`/api/books/<id>/`). */
 let openBase = bookUrls(DEFAULT_BOOK_ID).base;
 /** The book whose pictures an open order or share book takes (its `personalization.baseBook`, else Hanukkah). */
@@ -101,36 +161,51 @@ export function bookAssetUrl(file: string, base: string): string {
 }
 
 export const assetUrl = (file: string): string =>
-  openShare
-    ? shareAssetUrl(file, openShare, openBaseBook)
-    : openOrder
-      ? orderAssetUrl(file, openOrder, ORDERS_VIA_API, openBaseBook)
-      : bookAssetUrl(file, openBase);
+  openPreview
+    ? previewAssetUrl(file, openPreview)
+    : openShare
+      ? shareAssetUrl(file, openShare, openBaseBook)
+      : openOrder
+        ? orderAssetUrl(file, openOrder, ORDERS_VIA_API, openBaseBook)
+        : bookAssetUrl(file, openBase);
 
 /** The address of every picture and coloring page of `book`, for the book that is open. */
 export function pictureUrls(book: Book): string[] {
   const urls = new Set<string>();
   for (const p of book.pages) {
-    urls.add(assetUrl(p.image.file));
+    // A draft page may have no picture yet (`image.file` "").
+    if (p.image.file) urls.add(assetUrl(p.image.file));
     if (p.coloring) urls.add(assetUrl(p.coloring.file));
   }
   return [...urls];
 }
 
-/** Loads a stored book (`bookId`, used only without order and share; Hanukkah by default), a family order's book, or (when `shareToken` is given, which wins) a shared book. A slow or failing API is waited for (`onState`). */
+/** Loads a stored book (`bookId`, used only without order and share; Hanukkah by default), a family order's book, or (when `shareToken` is given, which wins) a shared book; `previewId` (a draft) wins over all of them. A slow or failing API is waited for (`onState`). */
 export async function loadBook(
   orderId: string | null = null,
   shareToken: string | null = null,
   bookId: string = DEFAULT_BOOK_ID,
   onState?: (s: WaitState) => void,
+  previewId: string | null = null,
 ): Promise<LoadedBook> {
+  openPreview = previewId;
+  if (previewId) {
+    shareToken = null;
+    orderId = null;
+  }
   openShare = shareToken;
   openOrder = shareToken ? null : orderId;
   if (shareToken) orderId = null;
   const stored = !shareToken && !orderId ? bookUrls(bookId) : null;
   openBase = stored ? stored.base : bookUrls(DEFAULT_BOOK_ID).base;
   openBaseBook = stored ? bookId : DEFAULT_BOOK_ID;
-  const url = shareToken ? shareBookUrl(shareToken) : stored ? stored.bookJson : bookUrlFor(orderId);
+  const url = previewId
+    ? `${bookPreviewBase(previewId)}book.json`
+    : shareToken
+      ? shareBookUrl(shareToken)
+      : stored
+        ? stored.bookJson
+        : bookUrlFor(orderId);
   // The token is never put into an error message.
   const failure = (status: number): BookLoadError =>
     new BookLoadError(
@@ -144,7 +219,7 @@ export async function loadBook(
   let res: Response;
   try {
     // A stored book is read with the default cache mode: the service worker opens a saved copy at once. Family books are private and always fresh.
-    res = await fetchRetrying(url, stored ? undefined : { cache: "no-cache" }, onState);
+    res = await fetchRetrying(url, stored && !previewId ? undefined : { cache: "no-cache" }, onState);
   } catch (err) {
     throw err instanceof LoadGaveUp ? failure(err.status) : err;
   }
@@ -153,12 +228,14 @@ export async function loadBook(
   try {
     book = (await res.json()) as Book;
   } catch (err) {
+    // A preview that answers with something else than a book is not a refusal (only a real 401 or 404 is).
+    if (previewId) throw new Error(`${url} is not valid JSON`, { cause: err });
     if (shareToken) throw new Error("shared book: book.json is not valid JSON");
     if (stored) throw new BookLoadError(`${url} is not valid JSON`, 404);
     throw new Error(`family book ${orderId}: ${url} is not valid JSON`, { cause: err });
   }
   if (stored && !(book && typeof book === "object" && Array.isArray(book.pages)))
-    throw new BookLoadError(`${url} is not a book`, 404);
+    throw previewId ? new Error(`${url} is not a book`) : new BookLoadError(`${url} is not a book`, 404);
   const pages = [...book.pages].sort((a, b) => a.number - b.number);
   if (!stored) {
     const base = book.personalization?.baseBook;

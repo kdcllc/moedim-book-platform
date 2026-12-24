@@ -223,6 +223,7 @@ export function renderPublish(s: ProjectSession): HTMLElement {
         : "The book is not published yet. When nothing is missing, publish it to version 1.0.0.",
     ),
     status,
+    h("p", { class: "hint" }, "To read the whole book as readers will, use Preview the book."),
     previewBlock(v),
     h("div", { class: "books-block" }, [h("h4", {}, live ? "Publish a new version" : "Publish"), publishBox]),
     personal,

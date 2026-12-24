@@ -59,6 +59,16 @@ const wordsOf = (p: BookPageDraft) => ({ text: p.text, questions: p.questions })
 /** The hash of a page's words now. */
 export const hashOf = (p: BookPageDraft): string => textHash(wordsOf(p));
 
+/**
+ * Rule 13: after a change to a page's questions alone, a scene and picture that were current for `oldHash` stay
+ * current for the new words. Coloring follows the picture file, so it needs nothing.
+ */
+export function carryPictureHash(p: BookPageDraft, oldHash: string): void {
+  const hash = hashOf(p);
+  if (p.scene?.forText === oldHash) p.scene.forText = hash;
+  if (p.image?.forText === oldHash) p.image.forText = hash;
+}
+
 /** Rule 1: every page is approved for its current words. */
 export const isLocked = (rec: BookProjectRecord): boolean =>
   rec.pages.length > 0 && rec.pages.every((p) => p.approved && p.approvedHash === hashOf(p));
@@ -169,6 +179,7 @@ const CALLS = {
   draft: { inputTokens: 4000, outputTokens: 1500 },
   setup: { inputTokens: 5000, outputTokens: 3000 },
   scene: { inputTokens: 4000, outputTokens: 700 },
+  questions: { inputTokens: 1500, outputTokens: 300 },
 };
 const inList = (list: Array<number | string> | undefined, key: number | string): boolean =>
   !Array.isArray(list) || list.includes(key);
@@ -176,6 +187,17 @@ const named = (list: Array<number | string> | undefined, key: number | string): 
   Array.isArray(list) && list.includes(key);
 const wordsPresent = (p: BookPageDraft | undefined): boolean =>
   Boolean(p) && [...(p?.text ?? []), ...(p?.questions ?? [])].join("").trim() !== "";
+
+const hasLine = (list: string[] | undefined): boolean => (list ?? []).some((t) => t.trim() !== "");
+/** A story page with words (the cover, page 0, never gets questions). */
+const worded = (p: BookPageDraft): boolean => p.number !== 0 && hasLine(p.text);
+/** The pages a questions run writes for, by the engine's rule (scripts/engine/text.mjs, suggestQuestions). */
+const questionTargets = (rec: BookProjectRecord, sel: StageSelection): BookPageDraft[] =>
+  rec.pages.filter((p) => {
+    if (!worded(p)) return false;
+    const asked = hasLine(p.questions);
+    return sel.pages?.length ? sel.pages.includes(p.number) && (sel.redo === true || !asked) : !asked;
+  });
 
 export interface StageSelection {
   stage: BookStage;
@@ -226,6 +248,9 @@ export function estimateStage(
           image(p.scene.cast.filter((id) => rec.cast.some((c) => c.id === id && c.sheet)).length);
       }
       break;
+    case "questions":
+      for (const _ of questionTargets(rec, sel)) claude(CALLS.questions);
+      break;
     default:
       for (const p of rec.pages) {
         if (!inList(sel.pages, p.number) || p.number === cover || !p.image?.accepted) continue;
@@ -258,6 +283,13 @@ function checkStage(rec: BookProjectRecord, req: BookRunRequest): void {
   if (stage === "outline" && !rec.brief) throw new HttpError(409, "save the brief first");
   if (stage === "drafts" && !rec.outline?.length) throw new HttpError(409, "write the outline first");
   if (NEEDS_LOCK.has(stage)) requireLock(rec);
+  if (stage === "questions") {
+    // A wrong page number is a 400 even when the book has nothing to ask about.
+    checkNamed(rec, req);
+    if (!rec.pages.some(worded)) throw new HttpError(409, "no story page has words yet");
+    if (!req.pages?.length && questionTargets(rec, req).length === 0)
+      throw new HttpError(409, "every page already has questions");
+  }
   if (stage === "sheets" && (!rec.style || rec.cast.length === 0)) throw new HttpError(409, "set up the book first");
   if (stage === "pictures") {
     if (!rec.style) throw new HttpError(409, "set up the book first");
@@ -274,6 +306,7 @@ export function checkNamed(rec: BookProjectRecord, req: BookRunRequest): void {
       if (!rec.cast.some((c) => c.id === id)) throw new HttpError(400, `"${id}" is not a character of this book`);
   } else if (stage !== "outline") {
     const known = new Set((stage === "drafts" ? (rec.outline ?? []) : rec.pages).map((p) => p.number));
+    if (stage === "questions" && req.pages?.includes(0)) throw new HttpError(400, "the cover gets no questions");
     for (const n of req.pages ?? []) if (!known.has(n)) throw new HttpError(400, `page ${n} is not in this book`);
   }
 }

@@ -85,7 +85,7 @@ export function renderApprove(s: ProjectSession): HTMLElement {
               p.questions.map((q) => h("li", {}, q)),
             ),
           ])
-        : false,
+        : p.number !== 0 && h("p", { class: "hint" }, "No questions for the reader"),
       h("div", { class: "books-actions" }, [
         toggle,
         h(

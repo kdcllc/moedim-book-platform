@@ -75,7 +75,12 @@ export interface RunRecord {
   /** The item the run is working on now; absent or null = none. */
   current?: RunCurrent | null;
   /** Book projects: items the newest run could not make, each with a plain reason; absent = none. */
-  refused?: Array<{ stage: "sheets" | "pictures" | "coloring"; page?: number; castId?: string; reason: string }>;
+  refused?: Array<{
+    stage: "sheets" | "pictures" | "coloring" | "questions";
+    page?: number;
+    castId?: string;
+    reason: string;
+  }>;
 }
 
 export interface OrderRecord {

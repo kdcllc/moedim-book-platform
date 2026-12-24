@@ -67,19 +67,27 @@ pass the cap does not start. The cost shows before you start.
    a subtitle and ages. Press **Start the book**.
 2. **Manuscript.** Upload your story as a `.docx` or `.odt` file (at most 5 MB), or write from a short brief (topic,
    passages, ages, number of pages) and let Claude suggest an outline and drafts in its own words. Then read and edit
-   every page.
+   every page. **Suggest questions** asks Claude for one or two questions for the reader on each story page, either on
+   every page that has none or on one page. A page with new questions needs approving again; its picture is not marked
+   as old.
 3. **Approve text.** Read each page as a reader will and approve it. Pictures cannot start until every page is
    approved. If you change a page later, only that page needs approving again, and its picture is marked as old.
-4. **Characters and scenes.** Set the art style, the characters and the glossary, and let Claude write a scene for
-   each page. Mark the main characters. For a book families may personalize, also fill in the family profile.
-5. **Pictures.** Make a picture of each main character and approve it, then make the page pictures, accept the good
-   ones and redo the others. Then make the coloring pages. Anything the image service refuses is listed as "could
-   not be drawn".
+4. **Characters and scenes.** Let Claude propose the art style, the characters, the glossary and a scene for each
+   page, then change the style, the characters and the scenes as you like. Mark the main characters. Draw a picture of
+   each main character and approve it. For a book families may personalize, also fill in the family profile. The step
+   has three parts: style, characters and scenes. Scenes show one at a time, with a page list and **Previous** and
+   **Next**; moving to another page saves what you typed.
+5. **Pictures.** Make the page pictures (they need every main character's picture approved), accept the good ones and
+   redo the others. Then make the coloring pages. Anything the image service refuses is listed as "could not be
+   drawn". Pictures show one at a time, with the same page list.
 6. **Publish.** The page lists what is still missing and links to where to fix it. When nothing is missing, press
    **Publish**. Readers get the new version at once. The first version is 1.0.0; later ones raise the last number, or
    the middle one when you ask. You can **Restore** an earlier version, and you can edit a published book and publish
    again. To let families make their own copy, tick "personalizable" (it needs a family profile and a page that shows
    the family).
+
+Every step has **Preview the book**, which opens the draft in the reader in a new tab (`/?preview=<id>`, admins only).
+A page with no picture yet says "Picture not drawn yet".
 
 The rules behind these steps are in [docs/family-book/book-engine.md](docs/family-book/book-engine.md).
 
