@@ -66,7 +66,7 @@ Admin (401 signed out, 404 non-admin, every write audited with `bookId`, no text
 - `PUT /{id}/cast/{castId}/approval` · `PUT /{id}/pages/{n}/picture` `{ accepted?, usePrevious?, target: "image"|"coloring" }` · `PUT /{id}/cast/{castId}/sheet` `{ usePrevious: true }`
 - `POST /{id}/run` `{ stage: "outline"|"drafts"|"setup"|"sheets"|"pictures"|"coloring", pages?: number[], cast?: string[], redo?: boolean, note?: string }` → 202; `redo` defaults to false; absent `pages`/`cast` means every item that is missing or stale, never every item
 - `GET /{id}/estimate?stage=&pages=1,2&cast=a,b&redo=true` → `{ usd, items }`. `pages`, `cast` and `redo` are optional and mean what they mean in `POST /{id}/run` (same checks, same defaults: only `stage` = every item that is missing or stale); the price is that of the run with the same input
-- `GET /{id}/files/{path}` draft pictures and sheets (`private, no-store`)
+- `GET /{id}/files/{path}` draft pictures and sheets (`private, no-store`); a picture not in `draft/` (a page from from-published) comes from `pool/`
 - `GET /{id}/check` publish problems · `POST /{id}/publish` `{ bump?: "patch"|"minor" }` (default `patch`) · `POST /{id}/restore` `{ version }`
 Writes take `expectedUpdatedAt`; a stale one is 409.
 

@@ -152,6 +152,12 @@ a {
   border-right: 1px solid var(--border);
   padding: var(--space-4);
 }
+.shell-logo {
+  display: block;
+  height: 2.75rem;
+  width: auto;
+  margin: 0 0 var(--space-2);
+}
 .shell-brand h1 {
   font-family: var(--serif);
   font-size: var(--text-lg);

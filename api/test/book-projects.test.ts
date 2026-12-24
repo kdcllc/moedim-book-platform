@@ -1085,6 +1085,19 @@ describe("draft files", () => {
     }
     expect((await t.call("GET", "nobody/files/images/p01-aa.jpg")).status).toBe(404);
   });
+
+  it("serves a picture that is only in the pool, as after from-published", async () => {
+    const t = setup();
+    await t.stores.books.create(bookRecord("purim"));
+    await t.stores.files.put("books", "purim", "pool/images/p12.jpg", PNG, "image/jpeg");
+    await t.stores.files.put("books", "purim", "pool/coloring/p12.png", PNG, "image/png");
+    await t.stores.files.put("books", "purim", "pool/art/images/p12.png", PNG, "image/png");
+    const img = await t.call("GET", "purim/files/images/p12.jpg");
+    expect(img.status).toBe(200);
+    expect(img.headers["content-type"]).toBe("image/jpeg");
+    expect((await t.call("GET", "purim/files/coloring/p12.png")).status).toBe(200);
+    expect((await t.call("GET", "purim/files/images/p12.png")).status).toBe(404);
+  });
 });
 
 describe("saves", () => {

@@ -106,8 +106,8 @@ Keep token use lean in feature work:
 - Do not file follow-ups for anything that can be fixed in the current cycle. Fix the evaluator's notes in that cycle, in the same fix pass and with the same re-evaluation. Only work that belongs to a later task or phase becomes a follow-up.
 - Launch independent agents in parallel whenever possible. This covers implementers or fix cycles on disjoint files, an evaluator next to the next task's implementer when the files are disjoint, and searches.
 - One evaluation per task, with no extra re-check spawns for optional or wording fixes. Fold small doc fixes into the next planned step.
-- Evaluators of `light` tasks run on Sonnet (`claude-sonnet-5-5`) at medium effort: pass `model: sonnet` and
-  `effort: medium` on the spawn and log `--model-requested claude-sonnet-5-5`. Goal evaluation (Phase 3),
+- Evaluators of `light` tasks run on Sonnet (`claude-sonnet-5-6`) at medium effort: pass `model: sonnet` and
+  `effort: medium` on the spawn and log `--model-requested claude-sonnet-5-6`. Goal evaluation (Phase 3),
   `full` tasks, the final audit (Phase 5), arbitration and `qa-evaluator` keep the pinned Opus model.
 - Context packages point at files instead of restating them, and progress updates stay short.
 - Never use Fable models (`fable`, `claude-fable-*`) for subagents or workflow agents: no `model: fable` override on Agent or `agent()` calls, and no Fable pin in agent frontmatter. Use the agents' pinned models (Opus, Sonnet or Haiku).

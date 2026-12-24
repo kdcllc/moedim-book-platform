@@ -43,9 +43,16 @@ function card(book: CatalogEntryView): HTMLElement {
 
 /** Always shown, so every state of the page has a way back to the story. */
 function homeLink(): HTMLElement {
+  const head = make("header", "lib-head");
+  const logo = make("img", "lib-logo");
+  logo.src = "/brand/logo.svg";
+  logo.alt = "moedim.dev books";
+  logo.width = 228;
+  logo.height = 64;
   const home = make("a", "lib-link", "Back to the story");
   home.href = "/";
-  return home;
+  head.append(logo, home);
+  return head;
 }
 
 function showError(): void {
