@@ -28,11 +28,13 @@ import {
   spendLine,
   stepItems,
 } from "../book-checklist";
+import { rememberStart, startOf } from "../book-start";
 import { hrefOf, setLeaveGuard } from "../router";
 import { button, emptyState, h, loadingState, msgRegion, pageHeader, setMsg, type ViewContext } from "../ui";
 import { renderApprove } from "./book-approve";
-import { frameStep } from "./book-frame";
+import { frameStep, syncPrimary } from "./book-frame";
 import { renderManuscript } from "./book-manuscript";
+import { showPage } from "./book-pages";
 import { renderPictures } from "./book-pictures";
 import { renderPublish } from "./book-publish";
 import { renderSetup } from "./book-setup";
@@ -58,6 +60,8 @@ interface Live {
   shown: BookStep;
   /** The part of the Manuscript step on screen. */
   part: ManuscriptPart;
+  /** Typed words are being saved and work is being started in one click: no second start in between. */
+  starting: boolean;
   /** The stage of the work started or seen running last (what a finished run leads on from). */
   runStage: string | null;
   timer: number | null;
@@ -183,9 +187,13 @@ function drawBody(l: Live, carry: Map<string, string>): void {
     step: l.shown,
     reached: l.view.step,
     part: l.part,
+    hasOutline: canOpenPart(l.view, "outline"),
+    hasPages: canOpenPart(l.view, "pages"),
     go: (to) => l.ctx.navigate(hrefOf("books", l.id, to)),
+    goPart: (part) => l.ctx.navigate(hrefOf("books", l.id, "manuscript", part)),
   });
   l.body.replaceChildren(step);
+  syncPrimary(l.body);
   for (const c of drafts(l.body)) {
     const kept = carry.get(c.dataset.draft ?? "");
     if (kept !== undefined) c.value = kept;
@@ -340,7 +348,10 @@ function sessionOf(l: Live): ProjectSession {
     get part() {
       return l.part;
     },
-    goPart: (part) => l.ctx.navigate(hrefOf("books", l.id, "manuscript", part)),
+    goPart: (part, note) => {
+      carried = note ?? null;
+      l.ctx.navigate(hrefOf("books", l.id, "manuscript", part));
+    },
     save(opts, send) {
       const buttons = opts.buttons ?? [];
       noteFocus(l);
@@ -379,8 +390,15 @@ function sessionOf(l: Live): ProjectSession {
         (price) => {
           if (live !== l || !line.isConnected) return;
           line.textContent = estimateLine(price.usd, price.items, l.view.spentUsd, l.view.capUsd);
+          if (opts.nothingLeft && price.items === 0) {
+            go.replaceWith(h("p", { class: "books-done" }, opts.nothingLeft));
+            line.remove();
+            return;
+          }
           go.textContent = `${opts.label} (about ${dollars(price.usd)})`;
-          go.disabled = false;
+          go.dataset.priced = "";
+          go.disabled = l.starting;
+          syncPrimary(l.body);
         },
         (e) => {
           if (live !== l || !line.isConnected) return;
@@ -393,6 +411,8 @@ function sessionOf(l: Live): ProjectSession {
 }
 
 let spendSeq = 0;
+/** A line to show on the next part that opens (said by the part that was left). */
+let carried: string | null = null;
 
 function enqueue<T>(l: Live, fn: () => Promise<T>): Promise<T> {
   const next = l.queue.then(fn, fn);
@@ -424,6 +444,18 @@ function noteFocus(l: Live): void {
 async function start(l: Live, opts: SpendOptions, go: HTMLButtonElement): Promise<void> {
   noteFocus(l);
   go.disabled = true;
+  l.starting = true;
+  try {
+    await startWork(l, opts, go);
+  } finally {
+    l.starting = false;
+    // The buttons drawn after the save were held back while the start was pending; a refused start frees them.
+    for (const b of l.body.querySelectorAll<HTMLButtonElement>("button[data-priced]"))
+      b.disabled = l.view.run.state === "running";
+  }
+}
+
+async function startWork(l: Live, opts: SpendOptions, go: HTMLButtonElement): Promise<void> {
   // Words typed for this work are saved in the same click; the work does not start when that fails.
   if (opts.before && !(await opts.before())) {
     go.disabled = false;
@@ -467,7 +499,7 @@ const GONE = /\b(no longer in the book|is already gone|cannot move further)\b/;
 // --- mounting ---
 
 export async function mountProject(ctx: ViewContext, params: string[]): Promise<void> {
-  const [id = "", seg, partSeg] = params;
+  const [id = "", seg, partSeg, pageSeg] = params;
   ctx.root.append(loadingState());
   let view: BookProjectView;
   try {
@@ -487,7 +519,10 @@ export async function mountProject(ctx: ViewContext, params: string[]): Promise<
   const asked = parseStep(seg);
   const shown = asked && canOpen(view.step, asked) ? asked : view.step;
   const asPart = parsePart(partSeg);
-  const part = asPart && canOpenPart(view, asPart) ? asPart : nextPart(view);
+  const part = asPart && canOpenPart(view, asPart) ? asPart : nextPart(view, startOf(id));
+  if (part === "describe" || part === "upload") rememberStart(id, part);
+  const pageNo = Number(pageSeg);
+  if (part === "pages" && pageSeg !== undefined && view.pages.some((p) => p.number === pageNo)) showPage(id, pageNo);
   const l: Live = {
     ctx,
     id,
@@ -495,6 +530,7 @@ export async function mountProject(ctx: ViewContext, params: string[]): Promise<
     shown,
     part,
     runStage: null,
+    starting: false,
     timer: null,
     head: h("div", {}),
     banner: h("div", {}),
@@ -519,6 +555,7 @@ export async function mountProject(ctx: ViewContext, params: string[]): Promise<
   };
   live = l;
   ctx.root.replaceChildren(l.head, l.banner, l.msg, l.runLive, l.runBox, l.body);
+  l.body.addEventListener("input", () => syncPrimary(l.body));
   document.addEventListener("visibilitychange", l.onVisible);
   window.addEventListener("beforeunload", l.onUnload);
   setLeaveGuard(() => (live && dirtyIn(live.body) ? LEAVE_TEXT : null));
@@ -527,6 +564,8 @@ export async function mountProject(ctx: ViewContext, params: string[]): Promise<
   else if (shown === "manuscript" && asPart !== part)
     // The part that is next to do replaces the address, so Back does not come back to the same redirect.
     history.replaceState(history.state, "", hrefOf("books", id, "manuscript", part));
+  if (carried) setMsg(l.msg, carried);
+  carried = null;
   headingOf(l)?.focus({ preventScroll: true });
 }
 

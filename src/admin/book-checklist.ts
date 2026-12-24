@@ -85,7 +85,7 @@ export function canOpenPart(v: PartView, p: ManuscriptPart): boolean {
 }
 
 /** The part that is next to do: where a run is working, or the furthest part the book has reached. */
-export function nextPart(v: PartView): ManuscriptPart {
+export function nextPart(v: PartView, start: "describe" | "upload" = "describe"): ManuscriptPart {
   if (v.run.state === "running") {
     const at = v.run.current?.step;
     if (at === "outline") return "describe";
@@ -93,7 +93,7 @@ export function nextPart(v: PartView): ManuscriptPart {
   }
   if (v.pages.length > 0) return "pages";
   if ((v.outline?.length ?? 0) > 0) return "outline";
-  return "describe";
+  return start;
 }
 
 /** The part a finished run leads on to, and the part the person must still be on to be moved there by itself. */
@@ -104,8 +104,21 @@ export function partAfterRun(stage: string | null): { from: ManuscriptPart; to: 
 }
 
 /** A book id made from a title: lowercase letters, digits and single hyphens, at most 40; "" when nothing is left. */
+const LETTERS = new Map([
+  ["\u00df", "ss"],
+  ["\u00e6", "ae"],
+  ["\u00f8", "o"],
+  ["\u0153", "oe"],
+  ["\u0142", "l"],
+  ["\u0111", "d"],
+  ["\u00f0", "d"],
+  ["\u00fe", "th"],
+]);
+
 export function idFromTitle(title: string): string {
   return title
+    .toLowerCase()
+    .replace(/[\u00df\u00e6\u00f8\u0153\u0142\u0111\u00f0\u00fe]/g, (c) => LETTERS.get(c) ?? c)
     .normalize("NFKD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
@@ -394,7 +407,7 @@ export interface ProjectSession {
   /** The part of the Manuscript step on screen. */
   readonly part: ManuscriptPart;
   /** Opens another part of the Manuscript step. */
-  goPart(part: ManuscriptPart): void;
+  goPart(part: ManuscriptPart, note?: string): void;
 }
 
 interface SaveOptions {
@@ -419,6 +432,8 @@ export interface SpendOptions {
   started?: () => void;
   /** An element key so a redraw can put focus back. */
   key?: string;
+  /** Said instead of the button when the estimate finds nothing to do (no items, $0.00). */
+  nothingLeft?: string;
   /** Runs first, in the same click (it saves typed words); the work starts only when it answers true. */
   before?: () => Promise<boolean>;
 }

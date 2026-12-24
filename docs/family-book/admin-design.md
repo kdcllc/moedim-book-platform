@@ -174,6 +174,13 @@ and `book-pages.ts`, `book-approve.ts`, `book-setup.ts`, `book-pictures.ts`, `bo
   the items (open one to edit; Up, Down, Remove, Add) and "Write the pages" saves edits first. Part 3 lists the pages;
   one editor is open at a time, and going to another page saves typed words first and stays when that fails. When a run
   ends, the person is moved on to the next part only if nothing was typed and they are still on the part that ran it.
+  Only one button on a screen is filled: the Save button while words are unsaved, else the footer's Next once the
+  part's work is done, else the work still to do. The footer goes part by part (Back and Next of the parts). When nothing
+  is left to write the page says "All pages are written." instead of a $0.00 button. Pages that have words are not
+  rewritten by "Write the pages": "Write these pages again" is a separate confirmed choice that says what is replaced,
+  that approvals are taken back (the text unlocks), and that pages beyond the outline stay. An upload over existing
+  pages asks first. The open page is in the address (`manuscript/pages/<n>`), and the first part a book opens on
+  (Describe or Upload) is remembered in this browser.
 - **Approve text**: the pages as readers see them, approved one by one; changing words clears that page's approval only.
 - **Characters and scenes**: art style, cast (main characters), glossary, the family profile (not for Hanukkah), and a
   scene for each page.

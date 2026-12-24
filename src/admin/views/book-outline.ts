@@ -5,11 +5,21 @@ import {
   BOOK_REFERENCE_MAX,
   BOOK_SUMMARY_MAX,
   type BookOutlineItem,
+  type BookPageView,
 } from "../../create/api-types";
 import { adminApi } from "../api";
-import { canOpenPart, freeNumber, moveItem, type ProjectSession, toList } from "../book-checklist";
+import { freeNumber, moveItem, type ProjectSession, toList } from "../book-checklist";
 import { button, field, h } from "../ui";
-import { type Draft, textArea, textInput, typedField } from "./book-fields";
+import {
+  type Draft,
+  LOCK_NOTE,
+  pagesWords,
+  REWRITE_NOTE,
+  textArea,
+  textInput,
+  typedField,
+  wordPages,
+} from "./book-fields";
 
 /** Items left open, kept while the step is redrawn after a save: `<book id>:<item number>`. */
 const opened = new Set<string>();
@@ -66,11 +76,11 @@ export function renderOutline(s: ProjectSession): HTMLElement {
       textInput(keyOf(o.number, "refs"), o.references.join(", "), BOOK_REFERENCE_MAX * 4),
       "Separate with commas.",
     );
-    const up = button("Up", () => void send(shift(o.number, -1), "Moving…", "Moved.", [up], ""), {
+    const up = button("Move up", () => void send(shift(o.number, -1), "Moving…", "Moved.", [up], ""), {
       ariaLabel: `Move outline item ${pos} up`,
       disabled: i === 0,
     });
-    const down = button("Down", () => void send(shift(o.number, 1), "Moving…", "Moved.", [down], ""), {
+    const down = button("Move down", () => void send(shift(o.number, 1), "Moving…", "Moved.", [down], ""), {
       ariaLabel: `Move outline item ${pos} down`,
       disabled: i === items.length - 1,
     });
@@ -154,26 +164,86 @@ export function renderOutline(s: ProjectSession): HTMLElement {
       s.isDirty("outline:")
         ? await send(() => typed(), "Saving the outline…", "Saved the outline.", [save], "outline:")
         : true,
+    nothingLeft: "All pages are written.",
     request: () => ({ stage: "drafts" }),
   });
+
+  // Pages that already have words are not written again by "Write the pages". Writing them again from the outline is
+  // its own choice, with its consequences said first.
+  const outlined = new Set(items.map((o) => o.number));
+  const rewrite = wordPages(v).filter((p) => outlined.has(p.number));
+  const beyond = wordPages(v).filter((p) => !outlined.has(p.number));
+  const again = rewrite.length ? rewriteOffer(s, rewrite, beyond.length, () => typed()) : false;
 
   return h("div", {}, [
     h("p", { class: "hint" }, "Each item becomes one page. Open an item to change it, or move, remove or add items."),
     h("ol", { class: "books-cards books-outline", "aria-label": "Outline" }, rows),
     addBox,
     pages,
-    h("div", { class: "books-actions" }, [
-      save,
-      canOpenPart(v, "pages")
-        ? h("a", { class: "adm-link", href: `#books/${encodeURIComponent(v.id)}/manuscript/pages` }, "Read the pages")
-        : false,
-    ]),
-    h("p", { class: "books-switch" }, [
-      h(
-        "a",
-        { class: "adm-link", href: `#books/${encodeURIComponent(v.id)}/manuscript/describe` },
-        "Change the description of the book",
-      ),
-    ]),
+    again,
+    h("div", { class: "books-actions" }, [save]),
+  ]);
+}
+
+function rewriteOffer(
+  s: ProjectSession,
+  rewrite: BookPageView[],
+  beyond: number,
+  typed: () => BookOutlineItem[],
+): HTMLElement {
+  const ask = button("Write these pages again", () => {
+    box.hidden = false;
+    ask.hidden = true;
+    keep.focus();
+  });
+  const keep = button("Keep my pages", () => {
+    box.hidden = true;
+    ask.hidden = false;
+    ask.focus();
+  });
+  const numbers = rewrite.map((p) => p.number);
+  const yes = s.spend({
+    label: `Yes, write ${rewrite.length} ${rewrite.length === 1 ? "page" : "pages"} again`,
+    stage: "drafts",
+    scope: { pages: numbers, redo: true },
+    key: "spend-rewrite",
+    before: async () =>
+      s.isDirty("outline:")
+        ? await s.save({ working: "Saving the outline…", done: "Saved the outline.", saved: "outline:" }, (e) =>
+            adminApi.putOutline(s.view.id, { outline: typed(), expectedUpdatedAt: e }),
+          )
+        : true,
+    request: () => ({ stage: "drafts", pages: numbers, redo: true }),
+  });
+  const box = h("div", { class: "books-warn", role: "group", "aria-label": "Write the pages again?" }, [
+    h(
+      "p",
+      {},
+      `This writes ${pagesWords(rewrite)} again from the outline. Their words are replaced, including changes you made.`,
+    ),
+    h("p", {}, REWRITE_NOTE),
+    beyond > 0
+      ? h(
+          "p",
+          {},
+          `${beyond} later ${beyond === 1 ? "page" : "pages"} are not in the outline. They stay as they are; remove them in the next part if you do not want them.`,
+        )
+      : false,
+    s.view.locked ? h("p", {}, LOCK_NOTE) : false,
+    yes,
+    keep,
+  ]);
+  box.hidden = true;
+  box.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape") keep.click();
+  });
+  return h("div", { class: "books-rewrite" }, [
+    h(
+      "p",
+      { class: "hint" },
+      "The pages that have words are kept. Write them again only if the outline changed their story.",
+    ),
+    ask,
+    box,
   ]);
 }

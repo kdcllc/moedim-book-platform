@@ -69,6 +69,9 @@ export function renderPages(s: ProjectSession): HTMLElement {
     save: HTMLButtonElement;
   } | null = null;
 
+  /** The save that is going now, so a move to another page waits for it instead of saving the same words twice. */
+  let pending: Promise<boolean> | null = null;
+
   /** Saves the words typed for page `n`; false when they are not valid or the save failed. */
   const saveWords = (
     n: number,
@@ -93,10 +96,15 @@ export function renderPages(s: ProjectSession): HTMLElement {
       references: toList(typedField(keyOf(n, "refs"))?.value ?? ""),
       ...(qs.length ? { questions: qs } : {}),
     };
-    return s.save(
+    const saving = s.save(
       { working: `Saving ${labelOf(n)}…`, done: `Saved ${labelOf(n)}.`, saved: keyOf(n, ""), buttons: [btn] },
       (e) => adminApi.putPageWords(v.id, n, { ...words, expectedUpdatedAt: e }),
     );
+    pending = saving;
+    void saving.finally(() => {
+      if (pending === saving) pending = null;
+    });
+    return saving;
   };
 
   /** Opens page `n`; typed words of the open page are saved first, and the page stays when that fails. */
@@ -106,7 +114,8 @@ export function renderPages(s: ProjectSession): HTMLElement {
     const from = at;
     const dirty = s.isDirty(keyOf(from, ""));
     openPage.set(v.id, n);
-    if (dirty && !(await saveWords(from, cur.f, cur.save))) {
+    const saved = pending ?? (dirty ? saveWords(from, cur.f, cur.save) : null);
+    if (saved && !(await saved)) {
       openPage.set(v.id, from);
       return;
     }
@@ -118,20 +127,25 @@ export function renderPages(s: ProjectSession): HTMLElement {
   const editor = (p: BookPageView, i: number): HTMLElement => {
     const label = labelOf(p.number);
     let confirming = false;
-    const title = field(`Title of ${label}`, textInput(keyOf(p.number, "title"), p.title, BOOK_PAGE_TITLE_MAX));
+    // The label says what the field is; the page's name is in the accessible name.
+    const named = <T extends HTMLElement>(el: T, what: string): T => {
+      el.setAttribute("aria-label", `${what} of ${label}`);
+      return el;
+    };
+    const title = field("Title", named(textInput(keyOf(p.number, "title"), p.title, BOOK_PAGE_TITLE_MAX), "Title"));
     const text = field(
-      `Words of ${label}`,
-      textArea(keyOf(p.number, "text"), p.text.join("\n\n"), BOOK_PARAGRAPH_MAX * 3, 7),
+      "Words",
+      named(textArea(keyOf(p.number, "text"), p.text.join("\n\n"), BOOK_PARAGRAPH_MAX * 3, 7), "Words"),
       "A blank line starts a new paragraph.",
     );
     const refs = field(
-      `Passages of ${label}`,
-      textInput(keyOf(p.number, "refs"), p.references.join(", "), BOOK_REFERENCE_MAX * 4),
+      "Bible passages",
+      named(textInput(keyOf(p.number, "refs"), p.references.join(", "), BOOK_REFERENCE_MAX * 4), "Passages"),
       "Separate with commas.",
     );
     const questions = field(
-      `Questions of ${label}`,
-      textArea(keyOf(p.number, "questions"), (p.questions ?? []).join("\n"), 600, 2),
+      "Questions for the reader",
+      named(textArea(keyOf(p.number, "questions"), (p.questions ?? []).join("\n"), 600, 2), "Questions"),
       "One question on each line. Optional.",
     );
     const f = { title, text };
@@ -146,7 +160,7 @@ export function renderPages(s: ProjectSession): HTMLElement {
       return true;
     };
     const up = button(
-      "Up",
+      "Move up",
       () => {
         if (!guardDirty()) void sendList(shiftPage(p.number, -1, label), "Moving…", `Moved ${label} up.`, [up], "");
       },
@@ -154,7 +168,7 @@ export function renderPages(s: ProjectSession): HTMLElement {
     );
     up.dataset.key = `move-${p.number}-up`;
     const down = button(
-      "Down",
+      "Move down",
       () => {
         if (!guardDirty()) void sendList(shiftPage(p.number, 1, label), "Moving…", `Moved ${label} down.`, [down], "");
       },
@@ -216,9 +230,10 @@ export function renderPages(s: ProjectSession): HTMLElement {
     const prev = button("Previous page", () => before && void goTo(before.number), { disabled: !before });
     const next = button("Next page", () => after && void goTo(after.number), { disabled: !after });
     const note = textInput(`note:${p.number}:`, "", BOOK_NOTE_MAX);
+    note.setAttribute("aria-label", `Note for redrafting ${label}`);
     const redraft = inOutline.has(p.number)
       ? h("div", { class: "books-redraft" }, [
-          field(`Note for redrafting ${label}`, note, "Optional. Tell the writer what to change.").root,
+          field("What should change?", note, "Optional. Tell the writer what to change.").root,
           s.spend({
             label: `Redraft ${label}`,
             stage: "drafts",
@@ -235,7 +250,6 @@ export function renderPages(s: ProjectSession): HTMLElement {
         ])
       : false;
     return h("div", { class: "books-editor" }, [
-      h("h5", { tabindex: "-1", "data-page-heading": "" }, `${label}${p.title ? `: ${p.title}` : ""}`),
       title.root,
       text.root,
       refs.root,
@@ -246,7 +260,16 @@ export function renderPages(s: ProjectSession): HTMLElement {
     ]);
   };
 
+  /** The open page is in the address (not for the first page), so a reload comes back to it. */
+  function setAddress(): void {
+    const base = `#books/${encodeURIComponent(v.id)}/manuscript/pages`;
+    if (!location.hash.startsWith(base)) return;
+    const first = v.pages[0]?.number;
+    history.replaceState(history.state, "", at === first ? base : `${base}/${at}`);
+  }
+
   function draw(): void {
+    setAddress();
     list.replaceChildren(
       ...v.pages.map((p, i) => {
         const label = labelOf(p.number);
@@ -257,6 +280,7 @@ export function renderPages(s: ProjectSession): HTMLElement {
             type: "button",
             class: "books-row",
             "aria-expanded": open ? "true" : "false",
+            "data-page-heading": open ? "" : null,
             onclick: () => void goTo(p.number),
           },
           [

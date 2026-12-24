@@ -1,7 +1,7 @@
 // The frame every step of a book project shares: "Step N of 5" above the heading, one sentence on what to do now under
 // it, and Back / Next at the bottom. A Next that is not open yet is disabled and says why in words.
 import { BOOK_STEPS, type BookStep } from "../../create/api-types";
-import { canOpen, type ManuscriptPart, stepLabel } from "../book-checklist";
+import { canOpen, type ManuscriptPart, partTitle, stepLabel } from "../book-checklist";
 import { button, h } from "../ui";
 
 const TODO: Record<BookStep, string> = {
@@ -31,14 +31,67 @@ export interface FrameOptions {
   /** The furthest step the book has reached. */
   reached: BookStep;
   part: ManuscriptPart;
+  hasOutline: boolean;
+  hasPages: boolean;
   go(step: BookStep): void;
+  goPart(part: ManuscriptPart): void;
 }
 
-/** Puts the step number and the to-do line round the step's own heading (its first `h3`), and Back / Next after it. */
+type Nav = { label: string; go(): void; open: boolean; why: string };
+
+/** Back and Next of a Manuscript part: the footer goes part by part, and the last part goes on to Approve text. */
+function partNav(o: FrameOptions): { back: Nav | null; next: Nav } {
+  const to = (part: ManuscriptPart) => () => o.goPart(part);
+  if (o.part === "outline")
+    return {
+      back: { label: `Back: ${partTitle("describe")}`, go: to("describe"), open: true, why: "" },
+      next: { label: "Next: Read the pages", go: to("pages"), open: o.hasPages, why: "Write the pages first." },
+    };
+  if (o.part === "pages") {
+    const prev: ManuscriptPart = o.hasOutline ? "outline" : "upload";
+    return {
+      back: { label: `Back: ${partTitle(prev)}`, go: to(prev), open: true, why: "" },
+      next: {
+        label: `Next: ${stepLabel("approve")}`,
+        go: () => o.go("approve"),
+        open: canOpen(o.reached, "approve"),
+        why: WHY_LOCKED.approve ?? "",
+      },
+    };
+  }
+  if (o.part === "upload")
+    return {
+      back: null,
+      next: {
+        label: "Next: Read the pages",
+        go: to("pages"),
+        open: o.hasPages,
+        why: "The pages open once the file is read.",
+      },
+    };
+  return {
+    back: null,
+    next: {
+      label: "Next: Check the outline",
+      go: to("outline"),
+      open: o.hasOutline,
+      why: "The outline opens once it is written.",
+    },
+  };
+}
+
+/**
+ * Puts the step number and the to-do line round the step's own heading (its first `h3`), and Back / Next after it.
+ * In the Manuscript step the parts have the heading, so the step is one small line, "Step 1 of 5: Manuscript".
+ */
 export function frameStep(body: HTMLElement, o: FrameOptions): HTMLElement {
   const at = BOOK_STEPS.indexOf(o.step);
   const heading = body.querySelector("h3");
-  heading?.before(h("p", { class: "books-stepno" }, `Step ${at + 1} of ${BOOK_STEPS.length}`));
+  const stepNo = `Step ${at + 1} of ${BOOK_STEPS.length}`;
+  if (o.step === "manuscript" && heading) {
+    heading.textContent = `${stepNo}: ${stepLabel("manuscript")}`;
+    heading.className = "books-stepline";
+  } else heading?.before(h("p", { class: "books-stepno" }, stepNo));
   heading?.after(
     h("p", { class: "books-todo" }, [
       h("strong", {}, "What to do now: "),
@@ -47,18 +100,58 @@ export function frameStep(body: HTMLElement, o: FrameOptions): HTMLElement {
   );
   const prev = BOOK_STEPS[at - 1];
   const next = BOOK_STEPS[at + 1];
-  const foot = h("nav", { class: "books-foot", "aria-label": "Back and next step" });
-  if (prev) foot.append(button(`Back: ${stepLabel(prev)}`, () => o.go(prev)));
-  if (next) {
-    const open = canOpen(o.reached, next);
-    const go = button(`Next: ${stepLabel(next)}`, () => o.go(next), { primary: open, disabled: !open });
+  let back: Nav | null = null;
+  let forward: Nav | null = null;
+  if (o.step === "manuscript") ({ back, next: forward } = partNav(o));
+  else {
+    if (prev) back = { label: `Back: ${stepLabel(prev)}`, go: () => o.go(prev), open: true, why: "" };
+    if (next)
+      forward = {
+        label: `Next: ${stepLabel(next)}`,
+        go: () => o.go(next),
+        open: canOpen(o.reached, next),
+        why: WHY_LOCKED[next] ?? "",
+      };
+  }
+  const foot = h("nav", { class: "books-foot", "aria-label": "Back and next" });
+  if (back) foot.append(button(back.label, back.go));
+  if (forward) {
+    const go = button(forward.label, forward.go, { disabled: !forward.open });
+    go.dataset.next = "";
     foot.append(go);
-    if (!open) {
-      const why = h("p", { class: "hint books-why", id: "books-next-why" }, WHY_LOCKED[next] ?? "");
+    if (!forward.open) {
+      const why = h("p", { class: "hint books-why", id: "books-next-why" }, forward.why);
       go.setAttribute("aria-describedby", why.id);
       foot.append(why);
     }
   }
   body.append(foot);
   return body;
+}
+
+type Draft = HTMLInputElement | HTMLTextAreaElement;
+
+/**
+ * Keeps one filled (primary) button on the screen. The buttons the steps make as primary are outlined except one: the
+ * Save button while words are unsaved, else the footer's Next once it is open (the step's own work is done), else the
+ * first button of the work still to do.
+ */
+export function syncPrimary(body: HTMLElement): void {
+  const own = Array.from(body.querySelectorAll<HTMLButtonElement>(".btn:not([data-next])")).filter(
+    (b) => b.classList.contains("primary") || b.dataset.wasPrimary !== undefined,
+  );
+  for (const b of own) {
+    b.dataset.wasPrimary = "";
+    b.classList.remove("primary");
+  }
+  const next = body.querySelector<HTMLButtonElement>("[data-next]");
+  const unsaved = Array.from(body.querySelectorAll<Draft>("[data-draft]")).some((c) => c.value !== c.defaultValue);
+  const ready = own.filter((b) => !b.disabled);
+  const winner =
+    (unsaved ? ready.find((b) => /^Save|^Write|^Redraft/.test(b.textContent ?? "")) : undefined) ??
+    (next && !next.disabled && !unsaved ? next : undefined) ??
+    ready[0] ??
+    (next && !next.disabled ? next : undefined);
+  next?.classList.remove("primary");
+  winner?.classList.add("primary");
 }

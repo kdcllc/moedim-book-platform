@@ -11,7 +11,7 @@
 }
 .books-form {
   display: block;
-  max-width: 32rem;
+  max-width: 36rem;
   margin: var(--space-4) 0;
 }
 .books-form h3 {
@@ -53,34 +53,6 @@
 .books-dup a {
   color: var(--accent);
 }
-.books-stepper {
-  margin: var(--space-4) 0;
-  gap: var(--space-3) var(--space-4);
-}
-.books-stepper li {
-  color: var(--ink-soft);
-}
-.books-stepper a {
-  color: inherit;
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  gap: var(--space-1);
-}
-.books-stepper [aria-current="step"] a {
-  color: var(--accent);
-  font-weight: 700;
-}
-.books-stepper .step-no {
-  display: inline-block;
-  min-width: 1.5rem;
-  text-align: center;
-  border: 2px solid var(--input-border);
-  border-radius: var(--radius-lg);
-}
-.books-stepper .locked {
-  opacity: 0.7;
-}
 .books-run {
   margin: var(--space-3) 0;
 }
@@ -94,7 +66,7 @@
   margin: 0 0 var(--space-3);
 }
 .books-block .field {
-  max-width: 40rem;
+  max-width: 36rem;
   margin: 0 0 var(--space-4);
 }
 .books-block textarea,
@@ -273,37 +245,6 @@
   margin: var(--space-3) 0 var(--space-3);
   font-size: var(--text-xl);
 }
-.books-parts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2) var(--space-4);
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  color: var(--ink-soft);
-}
-.books-parts li > a,
-.books-parts li > span {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  min-height: 44px;
-  color: inherit;
-}
-.books-parts [aria-current="step"] {
-  color: var(--accent);
-  font-weight: 700;
-}
-.books-parts .locked {
-  opacity: 0.75;
-}
-.books-parts .step-no {
-  display: inline-block;
-  min-width: 1.5rem;
-  text-align: center;
-  border: 2px solid var(--input-border);
-  border-radius: var(--radius-lg);
-}
 .books-switch {
   margin: var(--space-3) 0;
 }
@@ -325,7 +266,7 @@
 .books-details,
 .books-add {
   margin: var(--space-3) 0;
-  max-width: 40rem;
+  max-width: 36rem;
 }
 .books-details summary,
 .books-add summary {
@@ -378,7 +319,7 @@
 }
 .books-item .field {
   margin-top: var(--space-3);
-  max-width: 40rem;
+  max-width: 36rem;
 }
 .books-pagelist > li.is-open {
   border-color: var(--accent);
@@ -416,7 +357,7 @@
   border-top: 1px solid var(--border);
 }
 .books-editor .field {
-  max-width: 40rem;
+  max-width: 36rem;
 }
 .books-editor h5 {
   margin: 0 0 var(--space-3);
@@ -426,15 +367,18 @@
   width: 100%;
 }
 /* New book */
+.books-titlefield {
+  margin-bottom: var(--space-1);
+}
 .books-webname {
-  margin: calc(-1 * var(--space-2)) 0 var(--space-4);
+  margin: 0 0 var(--space-6);
 }
 .books-webname .btn {
   min-height: 44px;
 }
 .books-choices {
   border: 0;
-  margin: 0 0 var(--space-4);
+  margin: 0 0 var(--space-6);
   padding: 0;
   min-width: 0;
 }
@@ -489,4 +433,109 @@ a.btn {
   .books-choice {
     transition: none;
   }
+}
+
+/* --- both step bars: the steps of the book, and the parts of the Manuscript step --- */
+.books-stepper,
+.books-parts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  list-style: none;
+  padding: 0;
+  margin: var(--space-4) 0;
+  gap: var(--space-2) var(--space-4);
+  color: var(--ink-soft);
+}
+.books-parts {
+  margin: var(--space-2) 0;
+  gap: var(--space-1) var(--space-3);
+  font-size: var(--text-sm);
+}
+.books-stepper li,
+.books-parts li {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+}
+.books-parts li > a,
+.books-parts li > span,
+.books-stepper li > a,
+.books-stepper li > span:first-child {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: inherit;
+}
+.step-no {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  box-sizing: border-box;
+  width: 1.75rem;
+  height: 1.75rem;
+  border: 2px solid var(--input-border);
+  border-radius: 50%;
+  font-size: var(--text-sm);
+  line-height: 1;
+}
+.books-parts .step-no {
+  width: 1.375rem;
+  height: 1.375rem;
+  font-size: 0.75rem;
+}
+.books-stepper [aria-current="step"],
+.books-parts [aria-current="step"] {
+  color: var(--accent);
+  font-weight: 700;
+}
+.books-stepper [aria-current="step"] .step-no,
+.books-parts [aria-current="step"] .step-no {
+  border-color: var(--accent);
+}
+.books-stepper .locked,
+.books-parts .locked {
+  opacity: 0.75;
+}
+.books-stepline {
+  margin: var(--space-4) 0 0;
+  font-family: var(--sans);
+  font-size: var(--text-sm);
+  font-weight: 700;
+  color: var(--ink-soft);
+}
+
+/* --- details with a chevron that turns when open --- */
+:is(.books-details, .books-add, .books-item) > summary {
+  list-style: none;
+}
+:is(.books-details, .books-add, .books-item) > summary::-webkit-details-marker {
+  display: none;
+}
+:is(.books-details, .books-add, .books-item) > summary::before {
+  content: "";
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin: 0 var(--space-3) 0 var(--space-1);
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform 0.15s;
+}
+.books-item > summary::before {
+  margin-top: 0.6rem;
+  color: var(--accent);
+}
+:is(.books-details, .books-add, .books-item)[open] > summary::before {
+  transform: rotate(45deg);
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.books-details, .books-add, .books-item) > summary::before {
+    transition: none;
+  }
+}
+
+.books-step .field {
+  max-width: 36rem;
 }

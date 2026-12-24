@@ -19,7 +19,7 @@ import {
 } from "../book-checklist";
 import { BOOK_IDEAS } from "../book-ideas";
 import { button, type Child, field, h } from "../ui";
-import { draft, textArea, textInput } from "./book-fields";
+import { draft, LOCK_NOTE, pagesWords, textArea, textInput, wordPages } from "./book-fields";
 import { renderOutline } from "./book-outline";
 import { renderPages } from "./book-pages";
 import { capNotice } from "./book-pictures";
@@ -75,6 +75,7 @@ const switchLink = (s: ProjectSession, to: ManuscriptPart, text: string): HTMLEl
 // --- part 1, upload ---
 
 function uploadPart(s: ProjectSession): HTMLElement {
+  const have = s.view.pages.length > 0;
   const input = h("input", {
     type: "file",
     accept: `.docx,.odt,${MANUSCRIPT_TYPES.join(",")}`,
@@ -82,10 +83,18 @@ function uploadPart(s: ProjectSession): HTMLElement {
   const f = field(
     "Manuscript file (.docx or .odt)",
     input,
-    `A Word or LibreOffice file, at most ${MAX_MANUSCRIPT_BYTES / 1024 / 1024} MB.${
-      s.view.pages.length ? " Uploading replaces the pages now in the book." : ""
-    }`,
+    `A Word or LibreOffice file, at most ${MAX_MANUSCRIPT_BYTES / 1024 / 1024} MB.`,
   );
+  const send = (file: File, type: string, buttons: HTMLButtonElement[]) =>
+    s
+      .save({ working: "Uploading and reading the file…", done: "The file was read.", buttons }, (e) =>
+        adminApi.putManuscript(s.view.id, file, type, e),
+      )
+      .then((ok) => {
+        if (ok) s.goPart("pages", "The file was read. Here are its pages.");
+      });
+  const confirmBox = h("div", { class: "books-warn", role: "group", "aria-label": "Replace the pages?" });
+  confirmBox.hidden = true;
   const go = button(
     "Upload the file",
     () => {
@@ -95,26 +104,38 @@ function uploadPart(s: ProjectSession): HTMLElement {
       if (!file || !ext) return f.setError("Choose a .docx or .odt file.");
       if (file.size > MAX_MANUSCRIPT_BYTES) return f.setError("The file is too big. The most is 5 MB.");
       const type = MANUSCRIPT_TYPES[ext === "docx" ? 0 : 1];
-      void s
-        .save(
-          {
-            working: "Uploading and reading the file…",
-            done: "The file was read. Check the pages below.",
-            buttons: [go],
-          },
-          (e) => adminApi.putManuscript(s.view.id, file, type, e),
-        )
-        .then((ok) => {
-          if (ok) s.goPart("pages");
-        });
+      if (!have) return void send(file, type, [go]);
+      // The pages in the book are replaced: ask first, with the safe answer in focus.
+      const keep = button("Keep my pages", () => {
+        confirmBox.hidden = true;
+        go.focus();
+      });
+      const yes = button("Yes, replace the pages", () => void send(file, type, [yes, keep, go]), { primary: true });
+      confirmBox.addEventListener("keydown", (ev) => {
+        if (ev.key === "Escape") keep.click();
+      });
+      confirmBox.replaceChildren(
+        h("p", {}, `This replaces all ${pagesWords(s.view.pages)} with the pages of ${file.name}. Replace them?`),
+        h("div", { class: "books-actions" }, [yes, keep]),
+      );
+      confirmBox.hidden = false;
+      keep.focus();
     },
     { primary: true },
   );
   return h("div", {}, [
     h("p", {}, "The pages in your file become the pages of the book. You can edit every page afterwards."),
+    have
+      ? h(
+          "p",
+          { class: "books-warn" },
+          `The book has ${pagesWords(s.view.pages)}. Uploading a file replaces all of them, and their approval.`,
+        )
+      : false,
     f.root,
     h("div", { class: "books-actions" }, [go]),
-    s.view.pages.length
+    confirmBox,
+    have
       ? h("p", { class: "books-switch" }, [
           h(
             "a",
@@ -229,17 +250,14 @@ function describePart(s: ProjectSession): HTMLElement {
     f.count.root,
     more,
     v.outline ? h("p", { class: "hint" }, "A new outline replaces the outline you have now.") : false,
+    wordPages(v).length > 0
+      ? h("p", { class: "books-warn" }, [
+          `The book already has ${wordPages(v).length} ${wordPages(v).length === 1 ? "page" : "pages"} with words. A new outline does not change them: it only changes the list in the next part. There you can choose to write those pages again from the new outline, which replaces their words and takes back their approval.`,
+          v.locked ? ` ${LOCK_NOTE}` : "",
+        ])
+      : false,
     outlineButton,
-    h("div", { class: "books-actions" }, [
-      later,
-      v.outline && canOpenPart(v, "outline")
-        ? h(
-            "a",
-            { class: "adm-link", href: `#books/${encodeURIComponent(v.id)}/manuscript/outline` },
-            "Check the outline",
-          )
-        : false,
-    ]),
+    h("div", { class: "books-actions" }, [later]),
     switchLink(s, "upload", "I already have the story in a file. Upload it instead."),
   ]);
 }

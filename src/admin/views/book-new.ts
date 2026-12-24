@@ -3,6 +3,7 @@
 import { BOOK_ID, type BookProjectSummary, type CatalogEntryView } from "../../create/api-types";
 import { adminApi } from "../api";
 import { idFromTitle, sentence } from "../book-checklist";
+import { rememberStart } from "../book-start";
 import { hrefOf } from "../router";
 import { button, field, h, msgRegion, pageHeader, setMsg, type ViewContext } from "../ui";
 
@@ -21,6 +22,7 @@ export function renderNew(ctx: ViewContext, books: CatalogEntryView[], projects:
     subtitle: field("Subtitle (optional)", subtitle),
     ages: field("Ages (optional)", ages, "For example 4 to 8."),
   };
+  f.title.root.classList.add("books-titlefield");
   const msg = msgRegion();
   const dup = h("p", { class: "books-dup" });
   dup.hidden = true;
@@ -48,6 +50,29 @@ export function renderNew(ctx: ViewContext, books: CatalogEntryView[], projects:
     webLine.hidden = true;
     id.focus();
   }
+  const webNameProblem = (book: string): string | null => {
+    dup.hidden = true;
+    if (!book) return NO_ID;
+    if (book === "new")
+      return own
+        ? '"new" cannot be a web name here. Type another one.'
+        : 'A web name "new" is not allowed. Add a word to the title, or change the web name.';
+    if (!BOOK_ID.test(book)) return "Use lowercase letters, digits and hyphens, up to 40 characters.";
+    if (taken.has(book)) {
+      dup.replaceChildren(h("a", { href: hrefOf("books", book) }, `Open ${book}`));
+      dup.hidden = false;
+      return "A book with this web name already exists. Change the web name, or open that book.";
+    }
+    return null;
+  };
+  // A web name that is taken shows when the person leaves the title field.
+  title.addEventListener("blur", () => {
+    const book = id.value.trim();
+    if (!title.value.trim() || !book || !taken.has(book)) return;
+    idBox.hidden = false;
+    webLine.hidden = true;
+    f.id.setError(webNameProblem(book));
+  });
   title.addEventListener("input", syncId);
   syncId();
 
@@ -93,15 +118,10 @@ export function renderNew(ctx: ViewContext, books: CatalogEntryView[], projects:
           form.querySelector<HTMLElement>("[aria-invalid=true]")?.focus();
         };
         if (!name) return bad("title", "Enter a title.");
-        if (!book) return bad("id", NO_ID);
-        if (!BOOK_ID.test(book) || book === "new")
-          return bad("id", "Use lowercase letters, digits and hyphens, up to 40 characters.");
-        if (taken.has(book)) {
-          dup.replaceChildren(h("a", { href: hrefOf("books", book) }, `Open ${book}`));
-          dup.hidden = false;
-          return bad("id", "A book with this id already exists");
-        }
+        const why = webNameProblem(book);
+        if (why) return bad("id", why);
         const upload = form.querySelector<HTMLInputElement>("#have-upload")?.checked ?? false;
+        rememberStart(book, upload ? "upload" : "describe");
         save.disabled = true;
         setMsg(msg, "Starting the book…");
         void adminApi

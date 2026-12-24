@@ -126,6 +126,8 @@ async function openOutline(page: Page): Promise<void> {
   while ((await closed.count()) > 0) await closed.first().click();
 }
 const PAGES = "#books/sukkot/manuscript/pages";
+/** The address of the pages part; it carries the open page unless that is the first one. */
+const PAGES_AT = /^#books\/sukkot\/manuscript\/pages(\/\d+)?$/;
 const OUTLINE = "#books/sukkot/manuscript/outline";
 
 const steps = (page: Page) => page.getByRole("navigation", { name: "Steps of this book" });
@@ -189,11 +191,11 @@ test("New book refuses an id that is already used and sends nothing", async ({ p
   await open(page, m, "#books/new");
   await page.getByLabel("What is the book called?").fill("Purim Tale");
   await page.getByRole("button", { name: "Start the book" }).click();
-  await expect(page.getByText("A book with this id already exists")).toBeVisible();
+  await expect(page.getByText(/A book with this web name already exists/)).toBeVisible();
   await expect(page.getByRole("link", { name: "Open purim-tale" })).toHaveAttribute("href", "#books/purim-tale");
   await page.getByLabel("Web name", { exact: true }).fill("sukkot");
   await page.getByRole("button", { name: "Start the book" }).click();
-  await expect(page.getByText("A book with this id already exists")).toBeVisible();
+  await expect(page.getByText(/A book with this web name already exists/)).toBeVisible();
   expect(sent(m, "POST", "projects")).toHaveLength(0);
 });
 
@@ -255,7 +257,7 @@ test("upload: the file goes up as the body with the version it was based on, and
   expect(new URL(req.url()).searchParams.get("expectedUpdatedAt")).toBe("2026-12-02T10:00:01.000Z");
   // After the upload the pages part opens by itself.
   await expect(page.getByRole("heading", { name: "Part 3 of 3: Read and edit the pages" })).toBeVisible();
-  expect(new URL(page.url()).hash).toBe(PAGES);
+  expect(new URL(page.url()).hash).toMatch(PAGES_AT);
   await expect(page.getByRole("button", { name: /^Page 3/ })).toBeVisible();
   await expect(page.getByRole("button", { name: "Next: Approve text" })).toBeEnabled();
   // A file of the wrong kind is refused before anything is sent.
@@ -335,7 +337,7 @@ test("brief to drafts: one click saves the brief and writes the outline, the out
   await expect(page.getByRole("heading", { name: "Part 3 of 3: Read and edit the pages" })).toBeVisible({
     timeout: 30000,
   });
-  expect(new URL(page.url()).hash).toBe(PAGES);
+  expect(new URL(page.url()).hash).toMatch(PAGES_AT);
   await expect(page.getByRole("button", { name: "Next: Approve text" })).toBeEnabled();
 
   // Edit one page.
@@ -512,7 +514,7 @@ test("leaving with typed words asks first; staying keeps them", async ({ page })
   await goNav(page, "People");
   await expect.poll(() => messages.length).toBe(1);
   expect(messages[0]).toContain("not saved");
-  await expect.poll(() => new URL(page.url()).hash).toBe(PAGES);
+  await expect.poll(() => new URL(page.url()).hash).toMatch(PAGES_AT);
   await expect(page.getByLabel("Words of Page 1", { exact: true })).toHaveValue("Not saved yet.");
   page.once("dialog", (d) => void d.accept());
   await goNav(page, "People");
@@ -549,7 +551,7 @@ test("a failed run says so in plain words, keeps the book and can be run again; 
   await expect(page.getByRole("button", { name: /^Write the outline/ })).toBeEnabled();
 });
 
-test("nothing to do and other refusals show the server's words, not a conflict", async ({ page }) => {
+test("when every page is written there is no $0.00 button, only a plain line", async ({ page }) => {
   const m = fresh();
   m.projects.items.push(
     mockProject({
@@ -561,12 +563,11 @@ test("nothing to do and other refusals show the server's words, not a conflict",
     }),
   );
   await open(page, m, OUTLINE);
-  // Every item is drafted, so the estimate is 0 items and the run is refused.
-  await page.getByRole("button", { name: /^Write the pages/ }).click();
-  await expect(
-    page.getByText("That did not work. Nothing to do: no item is missing or out of date for this step."),
-  ).toBeVisible();
-  await expect(page.getByText("Someone else changed this book")).toHaveCount(0);
+  // Every item is drafted, so the estimate is 0 items: the page says so and Next is the filled button.
+  await expect(page.getByText("All pages are written.")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Write the pages/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Next: Read the pages" })).toHaveClass(/primary/);
+  expect(sent(m, "POST", "projects/sukkot/run")).toHaveLength(0);
 });
 
 test("the catalog details save keeps a stored book's bundle and sends expectedUpdatedAt", async ({ page }) => {
@@ -686,7 +687,7 @@ test("browser back with typed words asks, keeps the words and leaves one entry p
   await steps(page)
     .getByRole("link", { name: /Manuscript/ })
     .click();
-  await expect.poll(() => new URL(page.url()).hash).toBe(PAGES);
+  await expect.poll(() => new URL(page.url()).hash).toMatch(PAGES_AT);
   await editPage(page, "Page 1");
   const words = page.getByLabel("Words of Page 1", { exact: true });
   await words.fill("Not saved yet.");
@@ -701,7 +702,7 @@ test("browser back with typed words asks, keeps the words and leaves one entry p
   await page.goBack();
   await expect.poll(() => asked.length).toBe(1);
   expect(asked[0]).toContain("not saved");
-  await expect.poll(() => new URL(page.url()).hash).toBe(PAGES);
+  await expect.poll(() => new URL(page.url()).hash).toMatch(PAGES_AT);
   await expect(words).toHaveValue("Not saved yet.");
   expect(await page.evaluate(() => history.length)).toBe(length);
   // Going back again and agreeing lands on the page before, not on the same address a second time.
@@ -726,7 +727,7 @@ test("a redraft note typed while a run polls is kept, and the run ending does no
   await note.fill("keep it short");
   await expect(runBox(page).getByText("The last run finished. It spent $0.40.")).toBeVisible({ timeout: 30000 });
   await expect(note).toHaveValue("keep it short");
-  expect(new URL(page.url()).hash).toBe(PAGES);
+  expect(new URL(page.url()).hash).toMatch(PAGES_AT);
   // The note counts as typed words: the redraft asks to save nothing, sends the note and then uses it up.
   await page.getByRole("button", { name: /^Redraft Page 2 \(about \$0\.40\)/ }).click();
   const run = sent(m, "POST", "projects/sukkot/run").slice(-1)[0];
@@ -810,11 +811,13 @@ test("a run that changes the words being typed is a conflict; Reload keeps the t
 test("prices are not announced, and focus stays in the step after a move, a removal and a reload", async ({ page }) => {
   const m = fresh();
   m.projects.items.push(withBrief());
-  await open(page, m, OUTLINE);
-  await expect(page.getByRole("button", { name: /^Write the pages \(about/ })).toBeVisible();
+  await open(page, m, "#books/sukkot/manuscript/describe");
+  await expect(page.getByRole("button", { name: /^Write a new outline \(about/ })).toBeVisible();
   // One live region for the page's messages; the price lines are plain text tied to their buttons.
   await expect(page.locator(".books-spend [aria-live]")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: /^Write the pages \(about/ })).toHaveAccessibleDescription(/About \$/);
+  await expect(page.getByRole("button", { name: /^Write a new outline \(about/ })).toHaveAccessibleDescription(
+    /About \$/,
+  );
 
   await page.goto(`/admin.html${PAGES}`);
   await editPage(page, "Page 1");

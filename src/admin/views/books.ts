@@ -77,7 +77,7 @@ async function mount(ctx: ViewContext, params: string[]): Promise<void> {
     );
     return;
   }
-  if (second === "edit") return renderDetails(ctx, loaded.books, entry);
+  if (second === "edit") return renderDetails(ctx, entry);
   ctx.navigate("#books");
 }
 
@@ -244,14 +244,12 @@ function renderList(ctx: ViewContext, loaded: Loaded): void {
 }
 
 // --- catalog details ---
-function renderDetails(ctx: ViewContext, books: CatalogEntryView[], entry: CatalogEntryView): void {
+function renderDetails(ctx: ViewContext, entry: CatalogEntryView): void {
   const msg = h("p", { class: "adm-msg", "aria-live": "polite" });
   ctx.root.replaceChildren(
     pageHeader("Library listing"),
     detailsForm({
-      mode: "edit",
       entry,
-      existingIds: books.map((b) => b.id),
       heading: `Library listing of ${entry.id}`,
       submitLabel: "Save changes",
       msg,

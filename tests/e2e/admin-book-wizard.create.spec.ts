@@ -37,9 +37,12 @@ test.describe("book wizard", () => {
     await expect(page.getByText("Step 1 of 5")).toBeVisible();
     await expect(page.getByText(/What to do now:/)).toBeVisible();
     // Next is off and says why.
-    const next = page.getByRole("button", { name: "Next: Approve text" });
+    const next = page.getByRole("button", { name: "Next: Check the outline" });
     await expect(next).toBeDisabled();
-    await expect(next).toHaveAccessibleDescription("Approve text opens when the book has pages.");
+    await expect(next).toHaveAccessibleDescription("The outline opens once it is written.");
+    // Only the work to do is filled: Write the outline, not the disabled Next.
+    await expect(page.getByRole("button", { name: /^Write the outline/ })).toHaveClass(/primary/);
+    await expect(page.locator("button.primary")).toHaveCount(1);
 
     await page.getByRole("button", { name: "Start from the idea Purim" }).click();
     await expect(page.getByLabel("Passages to follow")).toHaveValue("Esther 1-10");
@@ -51,6 +54,9 @@ test.describe("book wizard", () => {
     await expect(page.getByRole("heading", { name: "Part 3 of 3: Read and edit the pages" })).toBeVisible({
       timeout: 30000,
     });
+    // The part's work is done: Next is the one filled button.
+    await expect(page.getByRole("button", { name: "Next: Approve text" })).toHaveClass(/primary/);
+    await expect(page.locator("button.primary")).toHaveCount(1);
     await page.getByRole("button", { name: "Next: Approve text" }).click();
     await expect(page.getByRole("heading", { name: "Approve text", level: 3 })).toBeVisible();
     await expect(page.getByText("Step 2 of 5")).toBeVisible();
@@ -101,7 +107,7 @@ test.describe("book wizard", () => {
     // A web name typed by hand is used, and "new" is refused.
     await page.getByLabel("Web name", { exact: true }).fill("new");
     await page.getByRole("button", { name: "Start the book" }).click();
-    await expect(page.getByText("Use lowercase letters, digits and hyphens, up to 40 characters.")).toBeVisible();
+    await expect(page.getByText(/"new" cannot be a web name here/)).toBeVisible();
     await page.getByLabel("Web name", { exact: true }).fill("megillat-esther");
     await page.getByRole("button", { name: "Start the book" }).click();
     await expect(page.getByRole("heading", { name: "מגילת אסתר", level: 2 })).toBeVisible();
@@ -159,12 +165,9 @@ test.describe("book wizard", () => {
     ps.items.push(drafted());
     await mockAdmin(page, { projects: ps });
     await page.goto("/admin.html#books/esther/manuscript/describe");
-    await page
-      .getByRole("link", { name: /Check the outline$/ })
-      .first()
-      .click();
+    await page.getByRole("button", { name: "Next: Check the outline" }).click();
     await expect(page.getByRole("heading", { name: "Part 2 of 3: Check the outline" })).toBeVisible();
-    await page.getByRole("link", { name: "Read the pages" }).click();
+    await page.getByRole("button", { name: "Next: Read the pages" }).click();
     await expect(page.getByRole("heading", { name: "Part 3 of 3: Read and edit the pages" })).toBeVisible();
     for (const [title, h] of [
       ["Part 3 of 3: Read and edit the pages", "pages"],
@@ -214,6 +217,8 @@ test.describe("book wizard", () => {
     const ps = newProjects();
     ps.items.push(mockProject({ id: "esther", title: "Esther" }));
     await mockAdmin(page, { projects: ps });
+    // A move that the program made by itself would be allowed through here, so the test sees it.
+    page.on("dialog", (d) => void d.accept());
     await page.goto("/admin.html#books/esther/manuscript/describe");
     await page.getByLabel("What the book is about").fill("A queen and a king.");
     await page.getByRole("button", { name: /^Write the outline \(about/ }).click();
@@ -223,9 +228,8 @@ test.describe("book wizard", () => {
     await expect(runBox(page).getByText("The last run finished. It spent $0.40.")).toBeVisible({ timeout: 30000 });
     expect(hash(page)).toBe("#books/esther/manuscript/describe");
     await expect(page.getByLabel("Ages", { exact: true })).toHaveValue("5 to 8");
-    // The way on is a plain link; leaving asks first because the age is not saved.
-    page.once("dialog", (d) => void d.accept());
-    await page.getByRole("link", { name: "Check the outline" }).first().click();
+    // The way on is the footer button; leaving asks first because the age is not saved (the dialog is accepted above).
+    await page.getByRole("button", { name: "Next: Check the outline" }).click();
     await expect(page.getByRole("heading", { name: "Part 2 of 3: Check the outline" })).toBeVisible();
   });
 
@@ -243,6 +247,153 @@ test.describe("book wizard", () => {
     await expect(page.getByText(/You have no book in progress\./)).toBeVisible();
     await page.getByRole("link", { name: "New book" }).click();
     await expect(page.getByRole("heading", { name: "New book", level: 2 })).toBeVisible();
+  });
+
+  test("pages that have words: the new outline says what it leaves alone, and rewriting is a separate, confirmed choice", async ({
+    page,
+  }) => {
+    test.slow();
+    const ps = newProjects();
+    ps.items.push(drafted());
+    await mockAdmin(page, { projects: ps });
+    await page.goto("/admin.html#books/esther/manuscript/describe");
+    await expect(page.getByText(/already has 3 pages with words\. A new outline does not change them/)).toBeVisible();
+    await page.goto("/admin.html#books/esther/manuscript/outline");
+    // Nothing to write: no $0.00 button, and Next is the filled one.
+    await expect(page.getByText("All pages are written.")).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Write the pages \(/ })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Next: Read the pages" })).toHaveClass(/primary/);
+    await page.getByRole("button", { name: "Write these pages again" }).click();
+    const box = page.getByRole("group", { name: "Write the pages again?" });
+    await expect(box).toContainText("This writes 3 pages (0 approved) again from the outline.");
+    await expect(box).toContainText("takes back their approval");
+    await expect(page.getByRole("button", { name: "Keep my pages" })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(box).toBeHidden();
+    expect(posted(ps, "projects/esther/run")).toHaveLength(0);
+    await page.getByRole("button", { name: "Write these pages again" }).click();
+    await page.getByRole("button", { name: /^Yes, write 3 pages again \(about/ }).click();
+    await expect.poll(() => posted(ps, "projects/esther/run")).toHaveLength(1);
+    expect(posted(ps, "projects/esther/run")[0]?.body).toMatchObject({ stage: "drafts", pages: [1, 2, 3], redo: true });
+  });
+
+  test("a locked text says how rewriting unlocks it", async ({ page }) => {
+    const ps = newProjects();
+    const locked = drafted();
+    locked.pages = [0, 1, 2, 3].map((n) => mockPage(n, true));
+    ps.items.push(locked);
+    await mockAdmin(page, { projects: ps });
+    await page.goto("/admin.html#books/esther/manuscript/describe");
+    await expect(page.getByText(/The text is locked now, because every page is approved/)).toBeVisible();
+  });
+
+  test("an upload over pages asks first, keeps the pages when cancelled and sends nothing", async ({ page }) => {
+    const ps = newProjects();
+    ps.items.push(drafted());
+    await mockAdmin(page, { projects: ps });
+    await page.goto("/admin.html#books/esther/manuscript/upload");
+    await expect(
+      page.getByText(/The book has 4 pages \(0 approved\)\. Uploading a file replaces all of them/),
+    ).toBeVisible();
+    await page.getByLabel("Manuscript file (.docx or .odt)").setInputFiles({
+      name: "story.odt",
+      mimeType: "application/octet-stream",
+      buffer: Buffer.from("x"),
+    });
+    await page.getByRole("button", { name: "Upload the file" }).click();
+    const box = page.getByRole("group", { name: "Replace the pages?" });
+    await expect(box).toContainText(
+      "This replaces all 4 pages (0 approved) with the pages of story.odt. Replace them?",
+    );
+    await expect(page.getByRole("button", { name: "Keep my pages" })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(box).toBeHidden();
+    await expect(page.getByRole("button", { name: "Upload the file" })).toBeFocused();
+    expect(puts(ps, "projects/esther/manuscript")).toHaveLength(0);
+    await page.getByRole("button", { name: "Upload the file" }).click();
+    await page.getByRole("button", { name: "Yes, replace the pages" }).click();
+    await expect(page.getByText("The file was read. Here are its pages.")).toBeVisible();
+    expect(puts(ps, "projects/esther/manuscript")).toHaveLength(1);
+  });
+
+  test('the title "New", a taken web name on leaving the title, and letters like ß and ø', async ({ page }) => {
+    const ps = newProjects();
+    ps.items.push(drafted());
+    await mockAdmin(page, { projects: ps });
+    await page.goto("/admin.html#books/new");
+    await page.getByLabel("What is the book called?").fill("Straße Østergård");
+    await expect(page.getByText("Web name: strasse-ostergard")).toBeVisible();
+    await page.getByLabel("What is the book called?").fill("Esther");
+    await page.getByLabel("Subtitle (optional)").focus();
+    await expect(page.getByText(/A book with this web name already exists/)).toBeVisible();
+    await page.getByLabel("What is the book called?").fill("New");
+    await page.getByRole("button", { name: "Start the book" }).click();
+    await expect(page.getByText(/Add a word to the title, or change the web name/)).toBeVisible();
+    expect(posted(ps, "projects")).toHaveLength(0);
+  });
+
+  test("a book started with a file and no pages reopens on Upload; the open page is in the address", async ({
+    page,
+  }) => {
+    const ps = newProjects();
+    await mockAdmin(page, { projects: ps });
+    await page.goto("/admin.html#books/new");
+    await page.getByLabel("What is the book called?").fill("Our File");
+    await page.getByRole("radio", { name: /^Yes, I have a Word or LibreOffice file/ }).check();
+    await page.getByRole("button", { name: "Start the book" }).click();
+    await expect(page.getByRole("heading", { name: "Part 1 of 3: Upload your file" })).toBeVisible();
+    await page.goto("/admin.html#books/our-file/manuscript");
+    await expect(page.getByRole("heading", { name: "Part 1 of 3: Upload your file" })).toBeVisible();
+    // Part 3: the page that is open stays after a reload.
+    ps.items.push(drafted());
+    await page.goto("/admin.html#books/esther/manuscript/pages");
+    await page.getByRole("button", { name: /^Page 2(?!\d)/ }).click();
+    await expect.poll(() => hash(page)).toBe("#books/esther/manuscript/pages/2");
+    await page.reload();
+    await expect(page.getByLabel("Words of Page 2", { exact: true })).toBeVisible();
+  });
+
+  test("save then run: a conflict and a refused limit start nothing and keep the words", async ({ page }) => {
+    const ps = newProjects();
+    ps.items.push(mockProject({ id: "esther", title: "Esther" }));
+    await mockAdmin(page, { projects: ps });
+    await page.goto("/admin.html#books/esther/manuscript/describe");
+    await page.getByLabel("What the book is about").fill("A queen and a king.");
+    ps.conflictNext = true;
+    await page.getByRole("button", { name: /^Write the outline \(about/ }).click();
+    await expect(page.getByText("Not saved.")).toBeVisible();
+    expect(posted(ps, "projects/esther/run")).toHaveLength(0);
+    await expect(page.getByLabel("What the book is about")).toHaveValue("A queen and a king.");
+    await page.getByRole("button", { name: "Reload the newest version" }).click();
+    ps.capRefuseNext = true;
+    await page.getByRole("button", { name: /^Write the outline \(about/ }).click();
+    await expect(page.getByRole("region", { name: "Spending limit reached" })).toBeVisible();
+    expect(puts(ps, "projects/esther/brief").length).toBeGreaterThan(0);
+    await expect(runBox(page).getByRole("progressbar")).toHaveCount(0);
+    await expect(page.getByLabel("What the book is about")).toHaveValue("A queen and a king.");
+  });
+
+  test("two quick saves: moving on while a save goes saves once, and both pages keep their words", async ({ page }) => {
+    test.slow();
+    const ps = newProjects();
+    ps.items.push(drafted());
+    ps.delayMs = 700;
+    await mockAdmin(page, { projects: ps });
+    await page.goto("/admin.html#books/esther/manuscript/pages");
+    await page.getByRole("button", { name: /^Page 1(?!\d)/ }).click();
+    await page.getByLabel("Words of Page 1", { exact: true }).fill("First, typed.");
+    await page.getByRole("button", { name: "Save the words of Page 1" }).click();
+    await page.getByRole("button", { name: "Next page" }).click();
+    await page.getByLabel("Words of Page 2", { exact: true }).fill("Second, typed.");
+    await page.getByRole("button", { name: "Save the words of Page 2" }).click();
+    await expect(page.getByText("Saved Page 2.")).toBeVisible({ timeout: 15000 });
+    await expect(page.getByRole("alert")).toHaveCount(0);
+    expect(puts(ps, "projects/esther/pages/1")).toHaveLength(1);
+    expect(puts(ps, "projects/esther/pages/2")).toHaveLength(1);
+    await expect(page.getByLabel("Words of Page 2", { exact: true })).toHaveValue("Second, typed.");
+    ps.delayMs = 0;
+    await page.getByRole("button", { name: /^Page 1(?!\d)/ }).click();
+    await expect(page.getByLabel("Words of Page 1", { exact: true })).toHaveValue("First, typed.");
   });
 
   for (const scheme of ["light", "dark"] as const) {

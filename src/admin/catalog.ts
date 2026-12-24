@@ -1,6 +1,6 @@
 // Shared by the Books views: the details form of a catalog entry and the pure checks behind it
 // (docs/family-book/ux-api.md, Catalog). Nothing here touches the DOM at import time.
-import { bookUrls, isBookId } from "../books";
+import { isBookId } from "../books";
 import {
   type AdminCatalogInput,
   CATALOG_AGES_MAX,
@@ -34,21 +34,11 @@ interface DetailsValues {
 
 type Checked = { ok: true; id: string; input: AdminCatalogInput } | { ok: false; field: DetailsField; message: string };
 
-interface CheckOptions {
-  /** The saved entry this form edits; absent for a new book. */
-  entry?: CatalogEntryView | null;
-  /** Ids already in the catalog: a new book may not reuse one. */
-  existingIds?: string[];
-}
-
-const DUPLICATE_ID = "A book with this id already exists";
-
-/** Validates the form values and builds the PUT body (a saved entry keeps its bundle; a new one gets it from the id). */
-function checkDetails(v: DetailsValues, o: CheckOptions = {}): Checked {
+/** Validates the form values and builds the PUT body (the saved entry keeps its bundle). */
+function checkDetails(v: DetailsValues, entry: CatalogEntryView): Checked {
   const bad = (f: DetailsField, message: string): Checked => ({ ok: false, field: f, message });
   const id = v.id.trim();
   if (!isBookId(id)) return bad("id", "Use lowercase letters, digits and hyphens, up to 40 characters.");
-  if (!o.entry && o.existingIds?.includes(id)) return bad("id", DUPLICATE_ID);
   if (!v.title.trim()) return bad("title", "Enter a title.");
   if (!CATALOG_LANGUAGE.test(v.language.trim())) return bad("language", "Use a code like en or en-US.");
   const n = Number(v.sort);
@@ -62,12 +52,12 @@ function checkDetails(v: DetailsValues, o: CheckOptions = {}): Checked {
     sortOrder: n,
     version: v.version.trim(),
     personalizable: v.personalizable,
-    bundle: o.entry?.bundle ?? { kind: "static", bookUrl: bookUrls(id).bookJson },
+    bundle: entry.bundle,
   };
   if (v.subtitle.trim()) input.subtitle = v.subtitle.trim();
   if (v.ages.trim()) input.ages = v.ages.trim();
   if (v.cover.trim()) input.coverImage = v.cover.trim();
-  if (o.entry) input.expectedUpdatedAt = o.entry.updatedAt;
+  input.expectedUpdatedAt = entry.updatedAt;
   return { ok: true, id, input };
 }
 
@@ -85,10 +75,7 @@ const STATUS_BADGE: Record<CatalogStatus, [string, BadgeVariant]> = {
 export const statusBadge = (s: CatalogStatus): HTMLElement => badge(...STATUS_BADGE[s]);
 
 export interface DetailsFormConfig {
-  /** `new`: id editable, no cover or status field. `resume`: the stepper on a saved draft. `edit`: every field. */
-  mode: "new" | "resume" | "edit";
-  entry: CatalogEntryView | null;
-  existingIds: string[];
+  entry: CatalogEntryView;
   heading: string;
   submitLabel: string;
   /** Where the save result shows. */
@@ -99,38 +86,38 @@ export interface DetailsFormConfig {
 }
 
 export function detailsForm(cfg: DetailsFormConfig): HTMLFormElement {
-  const { entry: e, mode } = cfg;
+  const e = cfg.entry;
   const text = (value: string, max: number, extra: Record<string, string | boolean> = {}) =>
     h("input", { type: "text", maxlength: String(max), value, ...extra });
   const idIn = h("input", {
     type: "text",
     maxlength: "40",
     autocomplete: "off",
-    value: e?.id ?? "",
-    readonly: !!e,
+    value: e.id,
+    readonly: true,
   });
-  const title = text(e?.title ?? "", CATALOG_TITLE_MAX, { required: true });
-  const subtitle = text(e?.subtitle ?? "", CATALOG_SUBTITLE_MAX);
-  const ages = text(e?.ages ?? "", CATALOG_AGES_MAX);
-  const language = text(e?.language ?? "en", 5, { required: true });
-  const cover = text(e?.coverImage ?? "", 300);
+  const title = text(e.title ?? "", CATALOG_TITLE_MAX, { required: true });
+  const subtitle = text(e.subtitle ?? "", CATALOG_SUBTITLE_MAX);
+  const ages = text(e.ages ?? "", CATALOG_AGES_MAX);
+  const language = text(e.language ?? "en", 5, { required: true });
+  const cover = text(e.coverImage ?? "", 300);
   const statusSel = h(
     "select",
     {},
     CATALOG_STATUSES.map((s) => h("option", { value: s }, s)),
   );
-  statusSel.value = e?.status ?? "draft";
+  statusSel.value = e.status ?? "draft";
   const sort = h("input", {
     type: "number",
     step: "1",
     min: "0",
     max: String(CATALOG_SORT_MAX),
     required: true,
-    value: String(e?.sortOrder ?? 0),
+    value: String(e.sortOrder ?? 0),
   });
-  const version = text(e?.version ?? "1.0.0", 20, { required: true });
-  const pers = h("input", { type: "checkbox", id: `books-pers-${mode}` });
-  pers.checked = e?.personalizable ?? false;
+  const version = text(e.version ?? "1.0.0", 20, { required: true });
+  const pers = h("input", { type: "checkbox", id: "books-pers" });
+  pers.checked = e.personalizable ?? false;
 
   const f = {
     id: field("Book id", idIn, "Lowercase letters, digits and hyphens, up to 40. It cannot change after saving."),
@@ -148,11 +135,8 @@ export function detailsForm(cfg: DetailsFormConfig): HTMLFormElement {
     version: field("Version", version, "Like 1.0.0."),
   };
   const advanced = h("details", { class: "books-details" }, [h("summary", {}, "Advanced"), f.cover.root]);
-  advanced.open = !!e?.coverImage;
-  const dup = h("p", { class: "books-dup" });
-  dup.hidden = true;
+  advanced.open = !!e.coverImage;
   const save = button(cfg.submitLabel, () => {}, { primary: true, type: "submit" });
-  const status = (): CatalogStatus => (mode === "edit" ? (statusSel.value as CatalogStatus) : (e?.status ?? "draft"));
   const form = h(
     "form",
     {
@@ -161,7 +145,6 @@ export function detailsForm(cfg: DetailsFormConfig): HTMLFormElement {
       onsubmit: (ev: Event) => {
         ev.preventDefault();
         for (const x of Object.values(f)) x.setError(null);
-        dup.hidden = true;
         const r = checkDetails(
           {
             id: idIn.value,
@@ -169,22 +152,16 @@ export function detailsForm(cfg: DetailsFormConfig): HTMLFormElement {
             subtitle: subtitle.value,
             ages: ages.value,
             language: language.value,
-            cover: mode === "edit" ? cover.value : (e?.coverImage ?? ""),
-            status: status(),
+            cover: cover.value,
+            status: statusSel.value as CatalogStatus,
             sort: sort.value,
             version: version.value,
             personalizable: pers.checked,
           },
-          { entry: e, existingIds: cfg.existingIds },
+          e,
         );
         if (!r.ok) {
           f[r.field].setError(r.message);
-          if (r.message === DUPLICATE_ID) {
-            dup.replaceChildren(
-              h("a", { href: `#books/${encodeURIComponent(idIn.value.trim())}/edit` }, `Edit ${idIn.value.trim()}`),
-            );
-            dup.hidden = false;
-          }
           focusFirstInvalid(form);
           return;
         }
@@ -203,19 +180,18 @@ export function detailsForm(cfg: DetailsFormConfig): HTMLFormElement {
       h("h3", {}, cfg.heading),
       h("fieldset", {}, [
         f.id.root,
-        dup,
         f.title.root,
         f.subtitle.root,
         f.ages.root,
         f.language.root,
-        mode === "edit" ? f.status.root : false,
+        f.status.root,
         f.sort.root,
         f.version.root,
         h("div", { class: "check" }, [
           pers,
           h("label", { for: pers.id }, "Families can make their own version of this book"),
         ]),
-        mode === "edit" ? advanced : false,
+        advanced,
       ]),
       h("div", { class: "books-actions" }, [save, ...(cfg.extra ?? [])]),
       cfg.msg,

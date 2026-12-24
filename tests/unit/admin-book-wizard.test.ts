@@ -16,6 +16,10 @@ describe("idFromTitle", () => {
     expect(idFromTitle("  Ruth & Naomi: A Harvest!  ")).toBe("ruth-naomi-a-harvest");
     expect(idFromTitle("Café Étoile")).toBe("cafe-etoile");
   });
+  it("turns ß, æ, ø, œ and ł into letters", () => {
+    expect(idFromTitle("Straße")).toBe("strasse");
+    expect(idFromTitle("Ærø Øresund Œuvre Łódź")).toBe("aero-oresund-oeuvre-lodz");
+  });
   it("gives nothing for a title with no usable letters", () => {
     expect(idFromTitle("מגילת אסתר")).toBe("");
     expect(idFromTitle("---")).toBe("");
@@ -40,6 +44,8 @@ describe("manuscript parts", () => {
     expect(nextPart(view(4, 3))).toBe("pages");
     expect(nextPart(view(0, 3, run("running", "drafts")))).toBe("outline");
     expect(nextPart(view(0, 0, run("running", "outline")))).toBe("describe");
+    expect(nextPart(view(0, 0), "upload")).toBe("upload");
+    expect(nextPart(view(2, 0), "upload")).toBe("pages");
   });
   it("opens later parts only when they have something to show", () => {
     expect(canOpenPart(view(0, 0), "outline")).toBe(false);
