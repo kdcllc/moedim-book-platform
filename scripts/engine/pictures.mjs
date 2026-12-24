@@ -151,7 +151,9 @@ async function callImage(d, { step, prompt, references }) {
   try {
     r =
       references.length > 0
-        ? await imageEdit(imageArgs(d, step, { prompt, images: references }))
+        ? // Edits work only on /openai/v1/images/edits for the image model in use (ROADMAP, correction 1),
+          // as in the family pipeline; generations stay on the deployments route.
+          await imageEdit(imageArgs(d, step, { prompt, images: references, style: "v1" }))
         : await imageGenerate(imageArgs(d, step, { prompt }));
   } catch (e) {
     if (e instanceof SpendCapError) throw e;

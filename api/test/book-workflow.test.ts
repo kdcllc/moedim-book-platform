@@ -62,6 +62,17 @@ function pay(args: Args, d: Deps, usd: number, outcome = "ok"): Promise<void> | 
   return d.onCost?.();
 }
 describe("bookRun activity", () => {
+  it("sends the engine's log lines, with the book and stage, to the run log", async () => {
+    const { stores, ws } = await setup({ pages: [page(0)] });
+    const lines: string[] = [];
+    const run: Run = async (_args, d) => {
+      d.log?.("pictures page 0: error: HTTP 404 from the image service");
+      return { status: "done", changes: {}, spentUsd: 0 };
+    };
+    await runBookStageActivity(input(), { ...deps(stores, ws, run), log: (l) => lines.push(l) });
+    expect(lines).toEqual(["book purim pictures: pictures page 0: error: HTTP 404 from the image service"]);
+  });
+
   it("runs each stage to done and merges its changes into the record", async () => {
     const { stores, ws } = await setup({
       pages: [page(0), page(1)],

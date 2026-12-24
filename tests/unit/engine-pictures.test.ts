@@ -39,7 +39,7 @@ const config = {
   rpm: 600,
 };
 
-type FetchCall = { op: string; prompt: string; refs: number };
+type FetchCall = { op: string; prompt: string; refs: number; url: string; model: string | null };
 let dir: string;
 let fetchCalls: FetchCall[];
 let claudeCalls: { text: string }[];
@@ -71,12 +71,14 @@ const fetchImpl = async (url: string, init: { body: string | FormData }) => {
   const op = url.includes("/edits") ? "edits" : "generations";
   let prompt: string;
   let refs = 0;
+  let model: string | null = null;
   if (typeof init.body === "string") prompt = JSON.parse(init.body).prompt;
   else {
     prompt = String(init.body.get("prompt"));
     refs = init.body.getAll("image").length + init.body.getAll("image[]").length;
+    model = init.body.get("model") === null ? null : String(init.body.get("model"));
   }
-  const call = { op, prompt, refs };
+  const call = { op, prompt, refs, url, model };
   fetchCalls.push(call);
   const over = imageHook(call);
   const status = over?.status ?? 200;
@@ -364,6 +366,9 @@ describe("drawPictures", () => {
     expect(fetchCalls[0]).toMatchObject({ op: "edits", refs: 1 }); // a only: b is not approved, c is not on the page
     expect(fetchCalls[0]?.prompt).toContain("a: desc of a");
     expect(fetchCalls[1]).toMatchObject({ op: "generations", refs: 0 });
+    // Edits go to the v1 route with the deployment named in the form; generations stay on the deployments route.
+    expect(fetchCalls[0]).toMatchObject({ url: "https://img.example.test/openai/v1/images/edits", model: "img-dep" });
+    expect(fetchCalls[1]?.url).toContain("/openai/deployments/img-dep/images/generations");
   });
 
   it("goes on after one refused page and reports it by number", async () => {
@@ -552,7 +557,11 @@ describe("drawColoring", () => {
     p.pages[1].image.accepted = true;
     const res = await drawColoring({ project: p, dir }, deps());
     expect(fetchCalls).toHaveLength(1);
-    expect(fetchCalls[0]).toMatchObject({ op: "edits", refs: 1 });
+    expect(fetchCalls[0]).toMatchObject({
+      op: "edits",
+      refs: 1,
+      url: "https://img.example.test/openai/v1/images/edits",
+    });
     expect(fetchCalls[0]?.prompt).toContain("STYLE: LINE-Y");
     expect(res.skipped).toEqual([{ page: 2, reason: "the picture is not accepted" }]);
     const col = res.changes.pages[0];
