@@ -64,7 +64,11 @@ export function buildShell(app: HTMLElement): Shell {
     }
   });
   const side = h("div", { class: "shell-side" }, [
-    h("div", { class: "shell-brand" }, [h("h1", {}, "Admin: family book preview"), menu]),
+    h("div", { class: "shell-brand" }, [
+      h("img", { class: "shell-logo", src: "/brand/logo.svg", alt: "moedim.dev books", width: 228, height: 64 }),
+      h("h1", {}, "Admin: family book preview"),
+      menu,
+    ]),
     nav,
     account,
   ]);

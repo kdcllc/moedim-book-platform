@@ -1,13 +1,14 @@
 {
   "navigationFallback": {
     "rewrite": "/index.html",
-    "exclude": ["/api/*", "/assets/*", "/icons/*", "/*.{json,js,css,webmanifest,png,webp}"]
+    "exclude": ["/api/*", "/assets/*", "/icons/*", "/brand/*", "/*.{json,js,css,webmanifest,png,webp,svg,ico}"]
   },
   "routes": [
     { "route": "/sw.js", "headers": { "Cache-Control": "no-cache" } },
     { "route": "/index.html", "headers": { "Cache-Control": "no-cache" } },
     { "route": "/assets/*", "headers": { "Cache-Control": "public, max-age=31536000, immutable" } },
-    { "route": "/icons/*", "headers": { "Cache-Control": "public, max-age=604800" } }
+    { "route": "/icons/*", "headers": { "Cache-Control": "public, max-age=604800" } },
+    { "route": "/brand/*", "headers": { "Cache-Control": "public, max-age=604800" } }
   ],
   "mimeTypes": {
     ".webmanifest": "application/manifest+json",

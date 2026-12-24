@@ -767,7 +767,10 @@ async function getFile({ ctx, id, args }: Call): Promise<CoreResponse> {
     kind === "sheets" ? SHEET_NAME.test(name) : (kind === "images" || kind === "coloring") && PICTURE_NAME.test(name);
   if (!ok) throw new HttpError(404, "not found");
   await loadProject(ctx, id);
-  const got = await ctx.stores.files.get("books", id, `draft/${kind}/${name}`);
+  // A page made from the published book (from-published) has its picture only in the pool until it is redrawn.
+  const got =
+    (await ctx.stores.files.get("books", id, `draft/${kind}/${name}`)) ??
+    (kind === "sheets" ? null : await ctx.stores.files.get("books", id, `pool/${kind}/${name}`));
   if (!got) throw new HttpError(404, "not found");
   return fileResponse(got.bytes, IMAGE_TYPES[name.slice(name.lastIndexOf(".") + 1)] ?? "application/octet-stream");
 }
