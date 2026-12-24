@@ -20,6 +20,7 @@ import {
 import { BOOK_IDEAS } from "../book-ideas";
 import { button, type Child, field, h } from "../ui";
 import { draft, LOCK_NOTE, pagesWords, textArea, textInput, wordPages } from "./book-fields";
+import { syncPrimary } from "./book-frame";
 import { renderOutline } from "./book-outline";
 import { renderPages } from "./book-pages";
 import { capNotice } from "./book-pictures";
@@ -58,7 +59,11 @@ function partNav(s: ProjectSession): HTMLElement {
       "ol",
       { class: "books-parts" },
       items.map(([n, p]) => {
-        const label = [h("span", { class: "step-no" }, String(n)), ` ${partTitle(p)}`];
+        const label = [
+          h("span", { class: "step-no" }, String(n)),
+          " ",
+          h("span", { class: "step-label" }, partTitle(p)),
+        ];
         if (n === shown) return h("li", { "aria-current": "step" }, h("span", {}, label));
         if (!canOpenPart(s.view, p)) return h("li", { class: "locked" }, h("span", {}, label));
         return h("li", {}, h("a", { href: `#books/${encodeURIComponent(s.view.id)}/manuscript/${p}` }, label));
@@ -95,6 +100,11 @@ function uploadPart(s: ProjectSession): HTMLElement {
       });
   const confirmBox = h("div", { class: "books-warn", role: "group", "aria-label": "Replace the pages?" });
   confirmBox.hidden = true;
+  // One listener for every time the box is shown: Escape is "Keep my pages".
+  let keepBox: HTMLButtonElement | null = null;
+  confirmBox.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape") keepBox?.click();
+  });
   const go = button(
     "Upload the file",
     () => {
@@ -108,22 +118,23 @@ function uploadPart(s: ProjectSession): HTMLElement {
       // The pages in the book are replaced: ask first, with the safe answer in focus.
       const keep = button("Keep my pages", () => {
         confirmBox.hidden = true;
+        syncPrimary(root);
         go.focus();
       });
+      keep.dataset.default = "";
+      keepBox = keep;
       const yes = button("Yes, replace the pages", () => void send(file, type, [yes, keep, go]), { primary: true });
-      confirmBox.addEventListener("keydown", (ev) => {
-        if (ev.key === "Escape") keep.click();
-      });
       confirmBox.replaceChildren(
         h("p", {}, `This replaces all ${pagesWords(s.view.pages)} with the pages of ${file.name}. Replace them?`),
         h("div", { class: "books-actions" }, [yes, keep]),
       );
       confirmBox.hidden = false;
+      syncPrimary(root);
       keep.focus();
     },
     { primary: true },
   );
-  return h("div", {}, [
+  const root = h("div", {}, [
     h("p", {}, "The pages in your file become the pages of the book. You can edit every page afterwards."),
     have
       ? h(
@@ -146,6 +157,7 @@ function uploadPart(s: ProjectSession): HTMLElement {
       : false,
     switchLink(s, "describe", "I do not have a file. Help me write the story instead."),
   ]);
+  return root;
 }
 
 // --- part 1, describe ---

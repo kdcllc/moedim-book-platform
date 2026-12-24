@@ -82,6 +82,27 @@ async function mount(ctx: ViewContext, params: string[]): Promise<void> {
 }
 
 // --- list ---
+/**
+ * Below 1400 px the table is drawn as cards by CSS. Explicit roles keep it a table for screen readers when its display
+ * changes, and each cell carries its column's name for the card.
+ */
+function cardify(table: HTMLElement): void {
+  table.setAttribute("role", "table");
+  for (const g of table.querySelectorAll("thead, tbody")) g.setAttribute("role", "rowgroup");
+  for (const r of table.querySelectorAll("tr")) r.setAttribute("role", "row");
+  const names = Array.from(table.querySelectorAll("th")).map((t) => t.textContent ?? "");
+  for (const t of table.querySelectorAll("th")) t.setAttribute("role", "columnheader");
+  for (const r of table.querySelectorAll("tbody tr")) {
+    Array.from(r.children).forEach((c, i) => {
+      c.setAttribute("role", "cell");
+      c.setAttribute("data-label", names[i] ?? "");
+      if (i === 0) c.classList.add("books-card-title");
+      if (i === 1 || (i === 4 && c.textContent === "nothing")) c.classList.add("books-card-skip");
+      if (i === names.length - 1) c.classList.add("books-card-actions");
+    });
+  }
+}
+
 function renderList(ctx: ViewContext, loaded: Loaded): void {
   let { books, projects } = loaded;
   const msg = msgRegion();
@@ -218,6 +239,7 @@ function renderList(ctx: ViewContext, loaded: Loaded): void {
         ),
       ),
     ]);
+    cardify(table);
     const seedNote = h(
       "p",
       { class: "hint books-note" },

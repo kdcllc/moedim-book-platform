@@ -20,6 +20,7 @@ import {
   typedField,
   wordPages,
 } from "./book-fields";
+import { syncPrimary } from "./book-frame";
 
 /** Items left open, kept while the step is redrawn after a save: `<book id>:<item number>`. */
 const opened = new Set<string>();
@@ -194,13 +195,16 @@ function rewriteOffer(
   const ask = button("Write these pages again", () => {
     box.hidden = false;
     ask.hidden = true;
+    syncPrimary(box);
     keep.focus();
   });
   const keep = button("Keep my pages", () => {
     box.hidden = true;
     ask.hidden = false;
+    syncPrimary(box);
     ask.focus();
   });
+  keep.dataset.default = "";
   const numbers = rewrite.map((p) => p.number);
   const yes = s.spend({
     label: `Yes, write ${rewrite.length} ${rewrite.length === 1 ? "page" : "pages"} again`,

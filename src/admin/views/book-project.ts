@@ -110,7 +110,11 @@ function drawHead(l: Live): void {
       "ol",
       { class: "stepper books-stepper" },
       items.map((it) => {
-        const label = [h("span", { class: "step-no" }, String(it.number)), ` ${it.label}`];
+        const label = [
+          h("span", { class: "step-no" }, String(it.number)),
+          " ",
+          h("span", { class: "step-label" }, it.label),
+        ];
         if (it.state === "locked")
           return h("li", { class: "locked" }, [
             h("span", {}, label),

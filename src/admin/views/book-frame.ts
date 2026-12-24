@@ -136,7 +136,8 @@ type Draft = HTMLInputElement | HTMLTextAreaElement;
  * Save button while words are unsaved, else the footer's Next once it is open (the step's own work is done), else the
  * first button of the work still to do.
  */
-export function syncPrimary(body: HTMLElement): void {
+export function syncPrimary(from: HTMLElement): void {
+  const body = from.closest<HTMLElement>(".books-step") ?? from;
   const own = Array.from(body.querySelectorAll<HTMLButtonElement>(".btn:not([data-next])")).filter(
     (b) => b.classList.contains("primary") || b.dataset.wasPrimary !== undefined,
   );
@@ -145,13 +146,24 @@ export function syncPrimary(body: HTMLElement): void {
     b.classList.remove("primary");
   }
   const next = body.querySelector<HTMLButtonElement>("[data-next]");
+  next?.classList.remove("primary");
+  // A question being asked (a confirm box) takes the filled button: its safe answer.
+  const asking = body.querySelector<HTMLElement>(".books-warn[role=group]:not([hidden])");
+  if (asking) {
+    asking.querySelector<HTMLElement>("[data-default]")?.classList.add("primary");
+    return;
+  }
   const unsaved = Array.from(body.querySelectorAll<Draft>("[data-draft]")).some((c) => c.value !== c.defaultValue);
-  const ready = own.filter((b) => !b.disabled);
+  const shown = (b: HTMLButtonElement): boolean => !b.disabled && b.getClientRects().length > 0;
+  const ready = own.filter(shown);
+  // A Save button is filled only while words are unsaved, even when it was never made as a primary one.
+  const saves = Array.from(body.querySelectorAll<HTMLButtonElement>(".btn:not([data-next])")).filter(
+    (b) => /^Save/.test(b.textContent ?? "") && shown(b),
+  );
   const winner =
-    (unsaved ? ready.find((b) => /^Save|^Write|^Redraft/.test(b.textContent ?? "")) : undefined) ??
+    (unsaved ? (saves[0] ?? ready.find((b) => /^Write|^Redraft/.test(b.textContent ?? ""))) : undefined) ??
     (next && !next.disabled && !unsaved ? next : undefined) ??
     ready[0] ??
     (next && !next.disabled ? next : undefined);
-  next?.classList.remove("primary");
   winner?.classList.add("primary");
 }

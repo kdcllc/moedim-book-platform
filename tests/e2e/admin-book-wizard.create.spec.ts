@@ -396,6 +396,92 @@ test.describe("book wizard", () => {
     await expect(page.getByLabel("Words of Page 1", { exact: true })).toHaveValue("First, typed.");
   });
 
+  test("books list: every action of every row is fully inside the window from 360 to 1280 px", async ({ page }) => {
+    const ps = newProjects();
+    ps.items.push(drafted());
+    const listed = (id: string, status: string) => ({
+      id,
+      title: `A long title for the book ${id}`,
+      language: "en",
+      status,
+      sortOrder: 1,
+      version: "1.0.0",
+      personalizable: false,
+      bundle: { kind: "static", bookUrl: `/books/${id}/book.json` },
+      updatedAt: "2026-12-01T09:00:00.000Z",
+    });
+    await mockAdmin(page, { projects: ps, catalog: [listed("purim-tale", "published"), listed("hanukkah", "draft")] });
+    for (const width of [360, 390, 834, 990, 1100, 1280]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto("/admin.html#books");
+      await expect(page.getByRole("table", { name: "Books and drafts" })).toBeVisible();
+      const rows = page.getByRole("table", { name: "Books and drafts" }).locator("tbody tr");
+      expect(await rows.count()).toBeGreaterThan(2);
+      const outside = await page.evaluate(() => {
+        const bad: string[] = [];
+        for (const el of Array.from(document.querySelectorAll(".books-card-actions .btn, .books-actions .btn"))) {
+          const r = el.getBoundingClientRect();
+          if (r.width === 0 || r.left < 0 || r.right > window.innerWidth + 0.5)
+            bad.push(`${el.textContent} ${Math.round(r.left)}-${Math.round(r.right)}`);
+        }
+        return {
+          bad,
+          sideways: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+        };
+      });
+      expect(outside.bad, `${width}px`).toEqual([]);
+      expect(outside.sideways, `${width}px scrolls sideways`).toBe(false);
+    }
+  });
+
+  test("only a visible button is filled: typing in an item makes Save the outline the filled one", async ({ page }) => {
+    const ps = newProjects();
+    ps.items.push(drafted());
+    await mockAdmin(page, { projects: ps });
+    await page.goto("/admin.html#books/esther/manuscript/outline");
+    await expect(page.getByText("All pages are written.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Next: Read the pages" })).toHaveClass(/primary/);
+    await page.locator(".books-item > summary").first().click();
+    await page.getByLabel("Title of outline item 1", { exact: true }).fill("A new title");
+    const filled = page.locator("button.primary");
+    await expect(filled).toHaveCount(1);
+    await expect(filled).toHaveText("Save the outline");
+    await expect(filled).toBeVisible();
+    // The question about writing pages again takes the filled button while it is asked, and gives it back.
+    await page.getByRole("button", { name: "Write these pages again" }).click();
+    await expect(filled).toHaveText("Keep my pages");
+    await expect(filled).toHaveCount(1);
+    await page.keyboard.press("Escape");
+    await expect(filled).toHaveText("Save the outline");
+  });
+
+  test("the upload question has one filled button, and Escape works however often it was asked", async ({ page }) => {
+    const ps = newProjects();
+    ps.items.push(drafted());
+    await mockAdmin(page, { projects: ps });
+    await page.goto("/admin.html#books/esther/manuscript/upload");
+    await page.getByLabel("Manuscript file (.docx or .odt)").setInputFiles({
+      name: "story.odt",
+      mimeType: "application/octet-stream",
+      buffer: Buffer.from("x"),
+    });
+    const filled = page.locator("button.primary");
+    // The pages are there, so the way on is the filled one until the question is asked.
+    await expect(filled).toHaveText("Next: Read the pages");
+    for (let i = 0; i < 3; i++) {
+      await page.getByRole("button", { name: "Upload the file" }).click();
+      await expect(filled).toHaveCount(1);
+      await expect(filled).toHaveText("Keep my pages");
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("group", { name: "Replace the pages?" })).toBeHidden();
+      await expect(filled).toHaveText("Next: Read the pages");
+    }
+    expect(puts(ps, "projects/esther/manuscript")).toHaveLength(0);
+    await page.getByRole("button", { name: "Upload the file" }).click();
+    await page.getByRole("button", { name: "Yes, replace the pages" }).click();
+    await expect.poll(() => puts(ps, "projects/esther/manuscript")).toHaveLength(1);
+  });
+
   for (const scheme of ["light", "dark"] as const) {
     test(`the book screens have readable text and no sideways scroll (${scheme})`, async ({ page }) => {
       const ps = newProjects();
