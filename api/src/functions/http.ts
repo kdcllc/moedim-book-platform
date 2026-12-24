@@ -80,7 +80,7 @@ export async function handleHttp(request: HttpRequest, context: InvocationContex
 
 app.http("api", {
   route: "{*path}",
-  methods: ["GET", "POST", "PUT", "DELETE"],
+  methods: ["GET", "HEAD", "POST", "PUT", "DELETE"],
   authLevel: "anonymous",
   extraInputs: [df.input.durableClient()],
   handler: handleHttp,

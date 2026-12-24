@@ -35,6 +35,10 @@ h1 {
   padding: 0;
   list-style: none;
 }
+.lib-about {
+  margin-top: 0.25rem;
+  overflow-wrap: anywhere;
+}
 .lib-card {
   display: flex;
   gap: 1rem;

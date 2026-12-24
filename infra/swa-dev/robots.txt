@@ -1,0 +1,11 @@
+# The Sitemap line is added by the deploy workflow from the SITE_URL variable (the address is not kept in the repository).
+User-agent: *
+Allow: /
+Allow: /api/books/
+Allow: /api/catalog
+Allow: /api/site/
+Disallow: /api/
+Disallow: /admin
+Disallow: /create
+Disallow: /sign-in
+Disallow: /signed-out

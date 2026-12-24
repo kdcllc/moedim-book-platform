@@ -31,18 +31,19 @@ describe("library.html", () => {
 
 interface Swa {
   navigationFallback: { exclude: string[] };
-  routes: { route: string; headers?: Record<string, string>; allowedRoles?: string[] }[];
+  routes: { route: string; rewrite?: string; headers?: Record<string, string>; allowedRoles?: string[] }[];
 }
 
 describe("Static Web Apps configs", () => {
   const dev = JSON.parse(text("infra/swa-dev/staticwebapp.config.json")) as Swa;
   const pub = JSON.parse(text("public/staticwebapp.config.json")) as Swa;
-  it("dev config serves /library.html and /api/* outside the fallback, no-cache; no /books/* rule (books come from the API)", () => {
+  it("dev config serves /library.html and /api/* outside the fallback, no-cache; /books/* is only a rewrite to the API's book pages (book files come from the API)", () => {
     expect(dev.navigationFallback.exclude).toContain("/library.html");
     expect(dev.navigationFallback.exclude).toContain("/api/*");
     expect(dev.navigationFallback.exclude).not.toContain("/books/*");
     expect(dev.routes.find((x) => x.route === "/library.html")?.headers?.["Cache-Control"]).toBe("no-cache");
-    expect(dev.routes.find((x) => x.route === "/books/*")).toBeUndefined();
+    expect(dev.routes.find((x) => x.route === "/books/*" && !x.rewrite)).toBeUndefined();
+    expect(dev.routes.find((x) => x.route === "/books/*")).toEqual({ route: "/books/*", rewrite: "/api/site/books" });
   });
   it("no route restricts /library.html or /api/catalog", () => {
     for (const cfg of [dev, pub])

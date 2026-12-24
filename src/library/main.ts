@@ -34,7 +34,10 @@ function card(book: CatalogEntryView): HTMLElement {
   if (book.subtitle) text.append(make("span", "lib-subtitle", book.subtitle));
   if (book.ages) text.append(make("span", "lib-ages", `Ages ${book.ages.replace(/^ages\s+/i, "")}`));
   link.append(text);
-  item.append(link);
+  // An ordinary link to the book's own page (the one search engines list), beside the card that opens the reader.
+  const about = make("a", "lib-link lib-about", `About ${book.title}`);
+  about.href = `/books/${encodeURIComponent(book.id)}`;
+  item.append(link, about);
   return item;
 }
 

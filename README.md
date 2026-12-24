@@ -476,6 +476,7 @@ unused files in `<print-dir>/pictures` that are named like the builder's own cac
   has a link to the library, `/library.html`: the published books, no sign-in. Admins make books and edit catalog
   entries in the Books view of `/admin.html` (see "Make a book in the admin page"). The catalog starts empty: there is no seed; an
   existing book is moved in with `npm run book:import`.
+- **Search engines:** every published catalog book has its own page at `/books/<id>` (text, cover, Open Graph tags, JSON-LD) and `/sitemap.xml` lists the home page, the library and every book; both come from the API, so publishing needs no deploy. `/robots.txt` keeps private paths out (the deploy adds the Sitemap line from the `SITE_URL` variable). Family and shared books (`?order=`, `?share=`) are marked `noindex`. Owner step (optional): add `<site>/sitemap.xml` in Google Search Console and Bing Webmaster Tools. Contract: `docs/family-book/ux-api.md`, "Site pages".
 - **Keyboard:** the first Tab stop is a "Skip to the story" link.
 - **Version and publisher:** the cover says "Published by moedim.dev"; the foot of the contents drawer
   shows the version ("Version 1.2.0 · Published by moedim.dev"). When a new version is published, a

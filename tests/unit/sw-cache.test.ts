@@ -310,6 +310,19 @@ describe("service worker: the rest", () => {
     expect(r.opened).toEqual([`maccabees-shell-${VERSION}`]);
   });
 
+  it("leaves /books/<id>, /sitemap.xml and /robots.txt to the network: nothing opened, nothing cached, even for a navigation", async () => {
+    for (const [path, mode] of [
+      ["/books/purim", "navigate"],
+      ["/books/purim", "cors"],
+      ["/sitemap.xml", "cors"],
+      ["/robots.txt", "cors"],
+    ] as const) {
+      const r = await request(path, mode);
+      expect(r.handled, path).toBe(false);
+      expect(r.opened, path).toEqual([]);
+    }
+  });
+
   it("leaves the old static /book/ and /books/<id>/ paths to the network: no book is read from there any more", async () => {
     for (const path of ["/books/sample/book.json", "/books/sample/images/p01.jpg"]) {
       const r = await request(path);

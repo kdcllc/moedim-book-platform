@@ -144,9 +144,13 @@ describe("no published book in the repo, the image or the site", () => {
   it("both site configs drop the rules for /book, /books, /images and /coloring and keep /api/* out of the fallback", () => {
     for (const f of ["public/staticwebapp.config.json", "infra/swa-dev/staticwebapp.config.json"]) {
       const cfg = JSON.parse(text(f));
-      const paths = [...cfg.navigationFallback.exclude, ...cfg.routes.map((r: { route: string }) => r.route)];
+      // the dev site's one /books/* rule is a rewrite to the API's book pages (search engines), not a static folder
+      const all = [...cfg.navigationFallback.exclude, ...cfg.routes.map((r: { route: string }) => r.route)];
+      const paths = f.startsWith("infra/") ? all.filter((p: string) => p !== "/books/*") : all;
       for (const gone of ["/book/*", "/books/*", "/images/*", "/coloring/*"])
         expect(paths, `${f} ${gone}`).not.toContain(gone);
+      if (f.startsWith("infra/"))
+        expect(cfg.routes.find((r: { route: string }) => r.route === "/books/*")?.rewrite, f).toBe("/api/site/books");
       expect(cfg.navigationFallback.exclude, f).toContain("/api/*");
     }
   });

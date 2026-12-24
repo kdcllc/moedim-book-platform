@@ -214,10 +214,16 @@ jobs:
           cache: npm
 
       - name: Build the dev site (wizard included)
+        env:
+          SITE_URL: ${{ vars.SITE_URL }}
         run: |
           npm ci
           VITE_CREATE=1 npm run build
           cp infra/swa-dev/staticwebapp.config.json dist/staticwebapp.config.json
+          # robots.txt: the Sitemap line needs the public address (repository variable SITE_URL); without it there is no line.
+          cp infra/swa-dev/robots.txt dist/robots.txt
+          site="${SITE_URL%/}"
+          if [ -n "$site" ]; then printf '\nSitemap: %s/sitemap.xml\n' "$site" >> dist/robots.txt; fi
 
       - name: Azure Login
         if: ${{ inputs.action == 'apply' }}
