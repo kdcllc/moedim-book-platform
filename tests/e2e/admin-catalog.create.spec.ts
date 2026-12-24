@@ -419,6 +419,8 @@ test("pages an upload left without a heading, or with only questions, can be mov
   });
   await page.getByRole("button", { name: "Move Page 2 up" }).click();
   await expect.poll(() => sent(m, "PUT", "projects/sukkot/pages")).toHaveLength(1);
+  // the moved page stays open and is Page 1 now; wait until the list says so
+  await expect(page.getByText("Moved Page 2 up.")).toBeVisible();
   await editPage(page, "Page 1");
   await page.getByRole("button", { name: "Remove Page 1" }).click();
   await page.getByRole("button", { name: "Yes, remove Page 1" }).click();

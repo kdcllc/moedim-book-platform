@@ -118,10 +118,57 @@ test("setup: style, characters and scenes are edited and saved as they are typed
   await page.getByLabel("Scene of Page 1", { exact: true }).fill("A booth under stars.");
   await page.getByRole("group", { name: "Characters in the picture of Page 1" }).getByLabel("maya").uncheck();
   await expect.poll(() => sent(ps, "PUT", "projects/sukkot/pages/1/scene")).toHaveLength(1);
-  expect(sent(ps, "PUT", "projects/sukkot/pages/1/scene")[0]?.body).toMatchObject({
+  expect(sent(ps, "PUT", "projects/sukkot/pages/1/scene").slice(-1)[0]?.body).toMatchObject({
     prompt: "A booth under stars.",
     cast: [],
   });
+});
+
+test("setup: a tick changed while another save is on its way is not lost", async ({ page }) => {
+  const ps = withProject(readyForPictures());
+  await open(page, ps, "#books/sukkot/setup");
+  const group = page.getByRole("group", { name: "Characters in the picture of Page 1" });
+  await page.getByLabel("Scene of Page 1", { exact: true }).fill("A booth under stars.");
+  // The first scene save is held back; the tick changes while it is on its way.
+  let release: () => void = () => undefined;
+  const held = new Promise<void>((r) => {
+    release = r;
+  });
+  let first = true;
+  await page.route("**/api/admin/projects/sukkot/pages/1/scene", async (route) => {
+    if (first) {
+      first = false;
+      await held;
+    }
+    await route.fallback();
+  });
+  const arrived = page.waitForRequest((q) => q.method() === "PUT" && q.url().endsWith("/pages/1/scene"));
+  await page.getByRole("button", { name: "Save the scene of Page 1" }).click();
+  await arrived;
+  await group.getByLabel("maya").uncheck();
+  release();
+  await expect
+    .poll(() => sent(ps, "PUT", "projects/sukkot/pages/1/scene").slice(-1)[0]?.body)
+    .toMatchObject({
+      cast: [],
+    });
+  await expect(group.getByLabel("maya")).not.toBeChecked();
+  await expect(page.getByText(/That did not work/)).toHaveCount(0);
+});
+
+test("setup: a hero tick that is not saved yet survives another save", async ({ page }) => {
+  const p = readyForPictures();
+  p.family = { setting: "A town.", clothing: "Robes.", heroes: [], notes: [], mouse: { name: "Mo", look: "Small." } };
+  const ps = withProject(p);
+  await open(page, ps, "#books/sukkot/setup");
+  const hero = page.getByRole("group", { name: /shown with a face/ }).getByLabel("maya");
+  await hero.check();
+  // Another save redraws the step; the unsaved tick stays.
+  await page.getByLabel("Scene of Page 1", { exact: true }).fill("A booth under stars.");
+  await page.getByRole("button", { name: "Save the scene of Page 1" }).click();
+  await expect.poll(() => sent(ps, "PUT", "projects/sukkot/pages/1/scene")).toHaveLength(1);
+  await expect(page.getByText(/Saved .*Page 1/).first()).toBeVisible();
+  await expect(hero).toBeChecked();
 });
 
 test("pictures: they appear as they are made; accept, redo with a note, use the earlier one", async ({ page }) => {

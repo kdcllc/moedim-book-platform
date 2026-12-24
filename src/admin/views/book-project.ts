@@ -186,7 +186,7 @@ function drawRun(l: Live): void {
   );
 }
 
-function drawBody(l: Live, carry: Map<string, string>): void {
+function drawBody(l: Live, carry: Map<string, string>, ticks: Map<string, boolean>): void {
   const step = frameStep(STEP_RENDERERS[l.shown](sessionOf(l)), {
     step: l.shown,
     reached: l.view.step,
@@ -201,6 +201,11 @@ function drawBody(l: Live, carry: Map<string, string>): void {
   for (const c of drafts(l.body)) {
     const kept = carry.get(c.dataset.draft ?? "");
     if (kept !== undefined) c.value = kept;
+  }
+  // A tick changed here (not the server's value) stays as it is, whatever was saved meanwhile.
+  for (const box of l.body.querySelectorAll<HTMLInputElement>("input[data-mark]")) {
+    const kept = ticks.get(box.dataset.mark ?? "");
+    if (kept !== undefined) box.checked = kept;
   }
 }
 
@@ -221,6 +226,10 @@ function applyView(l: Live, v: BookProjectView, saved?: string | null, side = fa
     const key = c.dataset.draft ?? "";
     if (saved !== null && c.value !== c.defaultValue && !(saved && key.startsWith(saved))) carry.set(key, c.value);
   }
+  const ticks = new Map<string, boolean>();
+  if (saved !== null)
+    for (const box of l.body.querySelectorAll<HTMLInputElement>("input[data-mark]"))
+      if (box.checked !== box.defaultChecked) ticks.set(box.dataset.mark ?? "", box.checked);
   const active = document.activeElement as HTMLElement | null;
   const had = (!!active && l.body.contains(active)) || l.wantFocus !== null;
   const typing = active?.dataset?.draft && l.body.contains(active) ? active : null;
@@ -239,7 +248,7 @@ function applyView(l: Live, v: BookProjectView, saved?: string | null, side = fa
   l.banner.replaceChildren();
   drawHead(l);
   drawRun(l);
-  drawBody(l, carry);
+  drawBody(l, carry, ticks);
   if (side)
     for (const c of drafts(l.body))
       if (c.value !== c.defaultValue)
