@@ -25,11 +25,16 @@ function answer(
   return { status, headers: { ...base, "content-type": type }, body: head ? null : body };
 }
 
-const notFound = (req: CoreRequest): CoreResponse =>
+/** The answer to a book named by the x-ms-original-url header: one upstream address stands for every book, so no shared cache may keep it. */
+const viaHeader = (req: CoreRequest): boolean => !/^\/api\/site\/books\/[^/]+$/.test(req.path.replace(/\/+$/, ""));
+const VARY = { vary: "X-MS-Original-URL" };
+
+const notFound = (req: CoreRequest, byHeader = false): CoreResponse =>
   answer(req, 404, PAGE_HEADERS["content-type"], renderNotFound(), {
     ...PAGE_HEADERS,
     "x-robots-tag": "noindex",
-    "cache-control": "public, max-age=60",
+    "cache-control": byHeader ? "private, max-age=60" : "public, max-age=60",
+    ...(byHeader ? VARY : {}),
   });
 
 /** The book id a request names: from /api/site/books/<id>, else from the path of the original address (x-ms-original-url, untrusted). */
@@ -96,11 +101,13 @@ export async function serveSite(
   }
   if (path === "/api/site/books" || path.startsWith("/api/site/books/")) {
     const id = bookIdOf(req);
+    const byHeader = viaHeader(req);
     const entry = id ? await stores.catalog.get(id) : null;
-    if (entry?.status !== "published") return notFound(req);
+    if (entry?.status !== "published") return notFound(req, byHeader);
     const book = await readBook(stores, entry);
-    if (book === null) return notFound(req);
-    return answer(req, 200, PAGE_HEADERS["content-type"], renderBookPage(site, entry, book), PAGE_HEADERS);
+    if (book === null) return notFound(req, byHeader);
+    const extra = byHeader ? { ...PAGE_HEADERS, ...VARY, "cache-control": "private, max-age=300" } : PAGE_HEADERS;
+    return answer(req, 200, PAGE_HEADERS["content-type"], renderBookPage(site, entry, book), extra);
   }
   return notFound(req);
 }

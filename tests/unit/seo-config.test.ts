@@ -94,12 +94,10 @@ describe("the reader's search tags", () => {
     expect(d.head.querySelectorAll('meta[name="robots"]')).toHaveLength(1);
     expect(d.head.querySelector('meta[name="robots"]')?.getAttribute("content")).toBe("noindex");
   });
-  it("a catalog book gets its canonical /books/<id> link and its description", () => {
+  it("a catalog book gets its description and no canonical link (the reader does not know the public address)", () => {
     const d = doc();
     setSearchTags("purim", book, d);
-    expect(d.head.querySelector('link[rel="canonical"]')?.getAttribute("href")).toBe(
-      "https://site.example.test/books/purim",
-    );
+    expect(d.head.querySelector('link[rel="canonical"]')).toBeNull();
     expect(d.head.querySelector('meta[name="description"]')?.getAttribute("content")).toBe(
       "Esther was brave. She spoke.",
     );

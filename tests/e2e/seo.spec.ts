@@ -36,7 +36,7 @@ test("a ?share= page has the tag before the book has even been asked for (nothin
   release();
 });
 
-test("a catalog book names its own /books/<id> address and describes itself from its first story page", async ({
+test("a catalog book describes itself from its first story page", async ({
   page,
 }) => {
   await page.route("**/api/books/sample/**", (route) => {
@@ -47,8 +47,8 @@ test("a catalog book names its own /books/<id> address and describes itself from
   });
   await page.goto("/?book=sample");
   await expect(page.locator("#book-title")).toHaveText("The Sample Lantern");
-  const origin = new URL(page.url()).origin;
-  await expect(canonical(page)).toHaveAttribute("href", `${origin}/books/sample`);
+  // the reader cannot know the public address, so it declares none (the /books/<id> page does)
+  await expect(canonical(page)).toHaveCount(0);
   await expect(page.locator('meta[name="description"]')).toHaveAttribute(
     "content",
     "Pip found a lantern and carried it home.",
@@ -56,10 +56,9 @@ test("a catalog book names its own /books/<id> address and describes itself from
   await expect(robots(page)).toHaveCount(0);
 });
 
-test("/ (Hanukkah) names /books/hanukkah as its address", async ({ page }) => {
+test("/ (Hanukkah) declares no canonical address of its own", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("#page-indicator")).toHaveText("Cover");
-  const origin = new URL(page.url()).origin;
-  await expect(canonical(page)).toHaveAttribute("href", `${origin}/books/hanukkah`);
+  await expect(canonical(page)).toHaveCount(0);
   await expect(robots(page)).toHaveCount(0);
 });

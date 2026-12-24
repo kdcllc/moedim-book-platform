@@ -914,7 +914,7 @@ export function createCoreHandler(deps: CoreDeps): (req: CoreRequest) => Promise
   }
 
   /** Answers that belong to one person or to the admins: a search engine never lists them (the anonymous public routes are not in this list). */
-  const privatePrefixes = ["/api/orders", "/api/admin", "/api/auth", "/api/support"];
+  const privatePrefixes = ["/api/orders", "/api/admin", "/api/auth", "/api/support", "/api/share"];
   const isPrivate = (path: string) => privatePrefixes.some((p) => path === p || path.startsWith(`${p}/`));
 
   async function handle(req: CoreRequest): Promise<CoreResponse> {

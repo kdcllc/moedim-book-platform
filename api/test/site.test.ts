@@ -9,7 +9,7 @@ import { catalogEntry, cleanTempRoots, dec, enc, makeHarness } from "./helpers.j
 afterAll(cleanTempRoots);
 
 const SITE = "https://books.example.test";
-const siteEnv = (url: string) => ({ ["SITE_URL"]: url });
+const siteEnv = (url: string): Record<string, string> => Object.fromEntries([["SITE_URL", url]]);
 const HOSTILE = `</script><script>alert(1)</script>"'&<b>`;
 const ANON = { who: null as null };
 
@@ -118,7 +118,7 @@ describe("escaping", () => {
 });
 
 describe("the sitemap", () => {
-  it("lists home, library and every published book with lastmod and cover; never a draft or hidden one", async () => {
+  it("lists the library and every published book with lastmod and cover; never a draft or hidden one", async () => {
     const { h } = await setup();
     await h.stores.catalog.put(catalogEntry("secret", { status: "draft" }));
     await h.stores.catalog.put(catalogEntry("quiet", { status: "hidden" }));
@@ -127,7 +127,7 @@ describe("the sitemap", () => {
     expect(r.status).toBe(200);
     expect(r.headers["content-type"]).toBe("application/xml; charset=utf-8");
     const xml = text(r);
-    expect(xml).toContain(`<loc>${SITE}/</loc>`);
+    expect(xml).not.toContain(`<loc>${SITE}/</loc>`);
     expect(xml).toContain(`<loc>${SITE}/library.html</loc>`);
     expect(xml).toContain(`<loc>${SITE}/books/purim</loc>`);
     expect(xml).toContain("<lastmod>2026-12-01T12:00:00.000Z</lastmod>");
@@ -137,6 +137,21 @@ describe("the sitemap", () => {
     // a record whose updatedAt is not a W3C datetime is listed without lastmod
     const bad = xml.slice(xml.indexOf("/books/badtime"));
     expect(bad.slice(0, bad.indexOf("</url>"))).not.toContain("lastmod");
+  });
+
+  it("lists only addresses whose own canonical is that address (not the home page, which points at /books/hanukkah)", async () => {
+    const { h } = await setup({ title: "Purim" });
+    await h.stores.catalog.put(catalogEntry("hanukkah", { personalizable: false }));
+    await h.stores.files.put("books", "hanukkah", "v/1.0.0/book.json", enc(JSON.stringify(book())), "application/json");
+    const xml = text(await h.call("GET", "/api/site/sitemap.xml", ANON));
+    const locs = [...xml.matchAll(/<url>\s*<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
+    expect(locs).not.toContain(`${SITE}/`);
+    const pages = locs.filter((l) => l.startsWith(`${SITE}/books/`));
+    expect(pages).toHaveLength(2);
+    for (const loc of pages) {
+      const page = text(await h.call("GET", `/api/site/books/${loc.slice(`${SITE}/books/`.length)}`, ANON));
+      expect(page).toContain(`<link rel="canonical" href="${loc}">`);
+    }
   });
 
   it("costs one catalog read and no book read", async () => {
@@ -232,6 +247,33 @@ describe("the book page", () => {
   });
 });
 
+describe("cache rules for a book named by the original-url header", () => {
+  const rewritten = (h: Awaited<ReturnType<typeof setup>>["h"], headers: Record<string, string>, method = "GET") =>
+    serveSite(
+      h.stores,
+      { method, path: "/api/site/books", query: {}, headers, body: null, remoteHost: "" },
+      siteEnv(SITE),
+    );
+
+  it("200, 404 and HEAD answers are private and vary on the header; the direct address stays public", async () => {
+    const { h } = await setup();
+    const hdr = { "x-ms-original-url": "https://x.test/books/purim" };
+    for (const r of [await rewritten(h, hdr), await rewritten(h, hdr, "HEAD")]) {
+      expect(r.status).toBe(200);
+      expect(r.headers["cache-control"]).toBe("private, max-age=300");
+      expect(r.headers.vary).toBe("X-MS-Original-URL");
+    }
+    const miss = await rewritten(h, { "x-ms-original-url": "https://x.test/books/nope" });
+    expect(miss.status).toBe(404);
+    expect(miss.headers["cache-control"]).toBe("private, max-age=60");
+    expect(miss.headers.vary).toBe("X-MS-Original-URL");
+    expect((await rewritten(h, {})).headers["cache-control"]).toBe("private, max-age=60");
+    const direct = await h.call("GET", "/api/site/books/purim", ANON);
+    expect(direct.headers["cache-control"]).toMatch(/^public,/);
+    expect(direct.headers.vary).toBeUndefined();
+  });
+});
+
 describe("not found", () => {
   it("a draft, hidden, unknown or badly named book is one plain 404 page with noindex", async () => {
     const { h } = await setup();
@@ -290,7 +332,7 @@ describe("shortDescription", () => {
 describe("private answers", () => {
   it("carry x-robots-tag noindex (orders, admin, auth, support, even a 401); the public routes do not", async () => {
     const { h } = await setup();
-    for (const p of ["/api/orders/x", "/api/admin/orders", "/api/auth/session", "/api/support"]) {
+    for (const p of ["/api/orders/x", "/api/admin/orders", "/api/auth/session", "/api/support", "/api/share/nothing", "/api/share/x/book/book.json"]) {
       const r = await h.call("GET", p, { who: null });
       expect(r.headers["x-robots-tag"], p).toBe("noindex");
     }

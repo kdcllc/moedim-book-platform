@@ -67,15 +67,13 @@ export function markNoindex(doc: Document = document): void {
   );
 }
 
-/** A catalog book's own address (canonical link) and description once the book is known. */
+/** A catalog book's description for search results once the book is known. No canonical link: the reader cannot know the public address (the book page at /books/<id> declares it). */
 export function setSearchTags(
   id: string,
   book: Pick<Book, "title" | "subtitle" | "pages">,
   doc: Document = document,
 ): void {
   need(id);
-  const link = () => Object.assign(doc.createElement("link"), { rel: "canonical" });
-  setHeadTag(doc, 'link[rel="canonical"]', link, "href", `${doc.location.origin}/books/${id}`);
   setHeadTag(
     doc,
     'meta[name="description"]',

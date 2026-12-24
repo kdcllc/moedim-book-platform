@@ -158,7 +158,7 @@ rendering). The public address is `SITE_URL`; unset (or not an http(s) address) 
 the Host header is never used. Publishing a book changes them at once (no deploy); a cached copy lives 5 minutes plus
 `stale-while-revalidate`.
 
-- `GET /api/site/sitemap.xml`: `application/xml`. Absolute URLs for the home page, `/library.html` and `/books/<id>` of every
+- `GET /api/site/sitemap.xml`: `application/xml`. Absolute URLs for `/library.html` (the home page is not listed: its canonical is `/books/hanukkah`) and `/books/<id>` of every
   `published` book, with `lastmod` from the record's `updatedAt` (omitted when it is not a W3C datetime) and the cover as `image:image`.
 - `GET /api/site/books/<id>`: a small HTML page without script: title, subtitle, ages, cover, a short description (at most 160
   characters, cut at a word), the page titles, the first story page, a "Read the book" link (`/?book=<id>`, `/` for `hanukkah`) and a link
@@ -168,8 +168,8 @@ the Host header is never used. Publishing a book changes them at once (no deploy
 - Behind the Static Web App, `/sitemap.xml` and `/books/*` are rewritten to these addresses (`infra/swa-dev/staticwebapp.config.json`); the
   page takes the book id from the path, or from the path of the header `x-ms-original-url` (only a valid book id is used).
 - `/robots.txt` is a real file of the site (`infra/swa-dev/robots.txt`, with the Sitemap line added by the deploy from `SITE_URL`). Answers of
-  `/api/orders`, `/api/admin`, `/api/auth` and `/api/support` carry `x-robots-tag: noindex`; a reader page opened with `?order=` or
-  `?share=` has a robots `noindex` meta tag.
+  `/api/orders`, `/api/admin`, `/api/auth`, `/api/support` and `/api/share` carry `x-robots-tag: noindex`; a reader page opened with `?order=` or
+  `?share=` has a robots `noindex` meta tag. The reader itself declares no canonical link (it cannot know the public address). A book named by `x-ms-original-url` is answered `private` with `vary: X-MS-Original-URL`.
 
 ## Support
 

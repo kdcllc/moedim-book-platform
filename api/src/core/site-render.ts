@@ -96,10 +96,11 @@ const coverOf = (site: string, b: SiteBook, f: BookFacts): string | null => {
   return PICTURE_NAME.test(name) ? `${site}/api/books/${b.id}/images/${name}` : null;
 };
 
-/** The sitemap: home, library and every given (published) book, each with its own lastmod and cover. */
+/** The sitemap: the library and every given (published) book, each with its own lastmod and cover. */
 export function renderSitemap(site: string, books: SiteBook[]): string {
   const url = (loc: string, extra = "") => `  <url>\n    <loc>${escapeMarkup(loc)}</loc>\n${extra}  </url>\n`;
-  const out = [url(`${site}/`), url(`${site}/library.html`)];
+  // Only addresses whose own canonical is that same address: "/" names /books/hanukkah as its canonical, so it is not listed.
+  const out = [url(`${site}/library.html`)];
   for (const b of books) {
     const mod = W3C_DATETIME.test(b.updatedAt) && !Number.isNaN(Date.parse(b.updatedAt));
     const cover = coverOf(site, b, bookFacts(null));
