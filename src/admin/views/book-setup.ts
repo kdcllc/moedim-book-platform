@@ -36,6 +36,8 @@ const typedValue = (key: string): string | null =>
 function checkbox(label: string, checked: boolean, mark: string, onChange: () => void): HTMLElement {
   const box = h("input", { type: "checkbox", class: "books-tickbox" });
   box.checked = checked;
+  // What the server says; a tick that differs from it was changed here and is carried through a redraw.
+  box.defaultChecked = checked;
   box.dataset.mark = mark;
   box.addEventListener("change", onChange);
   return h("label", { class: "books-tick" }, [box, ` ${label}`]);
