@@ -1,8 +1,8 @@
 // Books (`#books`): the list of books and drafts, New book (`#books/new`), a book's engine steps (`#books/<id>`,
-// `#books/<id>/<step>`; book-project.ts) and the catalog details (`#books/<id>/edit`).
+// `#books/<id>/<step>`; book-project.ts) and the library listing (`#books/<id>/edit`).
 // Contract: docs/family-book/book-engine.md and docs/family-book/admin-design.md.
 
-import { BOOK_ID, type BookProjectSummary, type CatalogEntryView, DEFAULT_BOOK_ID } from "../../create/api-types";
+import { type BookProjectSummary, type CatalogEntryView, DEFAULT_BOOK_ID } from "../../create/api-types";
 import { AdminApiError, adminApi } from "../api";
 import { type BookRow, mergeBooks, sentence, stepLabel } from "../book-checklist";
 import { detailsForm, problem, statusBadge } from "../catalog";
@@ -10,7 +10,6 @@ import { hrefOf } from "../router";
 import {
   button,
   emptyState,
-  field,
   h,
   head,
   loadingState,
@@ -23,6 +22,7 @@ import {
   type ViewModule,
   when,
 } from "../ui";
+import { renderNew } from "./book-new";
 import { mountProject, unmountProject } from "./book-project";
 import "./books.css";
 
@@ -65,7 +65,7 @@ async function mount(ctx: ViewContext, params: string[]): Promise<void> {
     return;
   }
   if (!first) return renderList(ctx, loaded);
-  if (first === "new" && !second) return renderNew(ctx, loaded);
+  if (first === "new" && !second) return renderNew(ctx, loaded.books, loaded.projects);
   const entry = loaded.books.find((b) => b.id === first) ?? null;
   if (!entry) {
     ctx.root.replaceChildren(
@@ -77,11 +77,32 @@ async function mount(ctx: ViewContext, params: string[]): Promise<void> {
     );
     return;
   }
-  if (second === "edit") return renderDetails(ctx, loaded.books, entry);
+  if (second === "edit") return renderDetails(ctx, entry);
   ctx.navigate("#books");
 }
 
 // --- list ---
+/**
+ * Below 1400 px the table is drawn as cards by CSS. Explicit roles keep it a table for screen readers when its display
+ * changes, and each cell carries its column's name for the card.
+ */
+function cardify(table: HTMLElement): void {
+  table.setAttribute("role", "table");
+  for (const g of table.querySelectorAll("thead, tbody")) g.setAttribute("role", "rowgroup");
+  for (const r of table.querySelectorAll("tr")) r.setAttribute("role", "row");
+  const names = Array.from(table.querySelectorAll("th")).map((t) => t.textContent ?? "");
+  for (const t of table.querySelectorAll("th")) t.setAttribute("role", "columnheader");
+  for (const r of table.querySelectorAll("tbody tr")) {
+    Array.from(r.children).forEach((c, i) => {
+      c.setAttribute("role", "cell");
+      c.setAttribute("data-label", names[i] ?? "");
+      if (i === 0) c.classList.add("books-card-title");
+      if (i === 1 || (i === 4 && c.textContent === "nothing")) c.classList.add("books-card-skip");
+      if (i === names.length - 1) c.classList.add("books-card-actions");
+    });
+  }
+}
+
 function renderList(ctx: ViewContext, loaded: Loaded): void {
   let { books, projects } = loaded;
   const msg = msgRegion();
@@ -164,7 +185,22 @@ function renderList(ctx: ViewContext, loaded: Loaded): void {
     return h("span", { class: "books-actions" }, [
       edit(b),
       b.inCatalog
-        ? button("Details", () => ctx.navigate(bookHash(b.id, "edit")), { ariaLabel: `Catalog details of ${b.id}` })
+        ? button("Library listing", () => ctx.navigate(bookHash(b.id, "edit")), {
+            ariaLabel: `Library listing of ${b.id}`,
+          })
+        : false,
+      b.status === "published"
+        ? h(
+            "a",
+            {
+              class: "btn",
+              href: `/?book=${encodeURIComponent(b.id)}`,
+              target: "_blank",
+              rel: "noopener",
+              "aria-label": `Read the book ${b.id} (opens in a new tab)`,
+            },
+            "Read the book",
+          )
         : false,
       b.id === DEFAULT_BOOK_ID
         ? false
@@ -203,13 +239,20 @@ function renderList(ctx: ViewContext, loaded: Loaded): void {
         ),
       ),
     ]);
+    cardify(table);
     const seedNote = h(
       "p",
       { class: "hint books-note" },
       "No books are published yet. Readers see an empty library until a book is published here.",
     );
+    const noDraft = h("p", { class: "hint books-note" }, [
+      "You have no book in progress. ",
+      h("a", { class: "adm-link", href: "#books/new" }, "New book"),
+      " leads you through writing one.",
+    ]);
     holder.replaceChildren(
       ...(loaded.source === "built-in" ? [seedNote] : []),
+      ...(projects.length === 0 ? [noDraft] : []),
       rows.length ? tableWrap("Books and drafts", table) : emptyState("No books yet."),
     );
   }
@@ -222,84 +265,14 @@ function renderList(ctx: ViewContext, loaded: Loaded): void {
   draw();
 }
 
-// --- new book ---
-function renderNew(ctx: ViewContext, loaded: Loaded): void {
-  const taken = new Set([...loaded.books.map((b) => b.id), ...loaded.projects.map((p) => p.id)]);
-  const id = h("input", { type: "text", maxlength: "40", autocomplete: "off" });
-  const title = h("input", { type: "text", maxlength: "120", required: true });
-  const subtitle = h("input", { type: "text", maxlength: "200" });
-  const ages = h("input", { type: "text", maxlength: "40" });
-  const f = {
-    id: field("Book id", id, "Lowercase letters, digits and hyphens, up to 40. It cannot change after saving."),
-    title: field("Title", title),
-    subtitle: field("Subtitle", subtitle),
-    ages: field("Ages", ages),
-  };
-  const msg = msgRegion();
-  const dup = h("p", { class: "books-dup" });
-  dup.hidden = true;
-  const save = button("Start the book", () => {}, { primary: true, type: "submit" });
-  const form = h(
-    "form",
-    {
-      class: "books-form",
-      novalidate: true,
-      onsubmit: (ev: Event) => {
-        ev.preventDefault();
-        for (const x of Object.values(f)) x.setError(null);
-        dup.hidden = true;
-        const book = id.value.trim();
-        const bad = (x: keyof typeof f, text: string): void => {
-          f[x].setError(text);
-          form.querySelector<HTMLElement>("[aria-invalid=true]")?.focus();
-        };
-        if (!BOOK_ID.test(book) || book === "new")
-          return bad("id", "Use lowercase letters, digits and hyphens, up to 40 characters.");
-        if (taken.has(book)) {
-          dup.replaceChildren(h("a", { href: bookHash(book) }, `Open ${book}`));
-          dup.hidden = false;
-          return bad("id", "A book with this id already exists");
-        }
-        if (!title.value.trim()) return bad("title", "Enter a title.");
-        save.disabled = true;
-        setMsg(msg, "Starting the book…");
-        void adminApi
-          .createProject({
-            id: book,
-            title: title.value.trim(),
-            ...(subtitle.value.trim() ? { subtitle: subtitle.value.trim() } : {}),
-            ...(ages.value.trim() ? { ages: ages.value.trim() } : {}),
-          })
-          .then(() => ctx.navigate(bookHash(book)))
-          .catch((err) => {
-            save.disabled = false;
-            setMsg(msg, `That did not work. ${sentence(err instanceof Error ? err.message : "")}`, true);
-          });
-      },
-    },
-    [
-      h("h3", {}, "Start a book"),
-      h("fieldset", {}, [f.id.root, dup, f.title.root, f.subtitle.root, f.ages.root]),
-      h("div", { class: "books-actions" }, [save, button("Cancel", () => ctx.navigate("#books"))]),
-      msg,
-    ],
-  );
-  ctx.root.replaceChildren(
-    pageHeader("New book", "Next you add the manuscript, approve the text, then make the pictures and publish."),
-    form,
-  );
-}
-
 // --- catalog details ---
-function renderDetails(ctx: ViewContext, books: CatalogEntryView[], entry: CatalogEntryView): void {
+function renderDetails(ctx: ViewContext, entry: CatalogEntryView): void {
   const msg = h("p", { class: "adm-msg", "aria-live": "polite" });
   ctx.root.replaceChildren(
-    pageHeader("Catalog details"),
+    pageHeader("Library listing"),
     detailsForm({
-      mode: "edit",
       entry,
-      existingIds: books.map((b) => b.id),
-      heading: `Catalog details of ${entry.id}`,
+      heading: `Library listing of ${entry.id}`,
       submitLabel: "Save changes",
       msg,
       onSaved: (saved) => {

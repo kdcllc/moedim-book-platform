@@ -73,10 +73,11 @@ part after `?` inside the hash (`#orders?state=failed`) is parsed into `ctx.quer
 | `#orders` | Orders list; `#orders?state=<progress\|failed\|finished\|deleted>` filters, absent = all |
 | `#orders/<orderId>` | Order detail |
 | `#books` | Books list |
-| `#books/new` | Start a book (id, title, subtitle, ages) |
+| `#books/new` | Start a book (title, web name made from it, do you have the story, subtitle, ages) |
 | `#books/<id>` | The book's engine steps (opens at the step it has reached) |
 | `#books/<id>/<step>` | One step: `manuscript`, `approve`, `setup`, `pictures` or `publish` |
-| `#books/<id>/edit` | Catalog details of an entry |
+| `#books/<id>/manuscript/<part>` | A part of the Manuscript step: `describe`, `upload`, `outline` or `pages` (the project opens on the part that is next to do) |
+| `#books/<id>/edit` | Library listing of an entry |
 | `#support` | Support inbox |
 | `#support/<tid>` | Support thread (existing deep link, kept; used by notice emails) |
 | `#settings` | Settings and Admins |
@@ -145,18 +146,41 @@ Catalog status: `published` is "Published" (success), `draft` is "Draft" (warnin
 
 ## Books: the engine steps
 
-Built in `src/admin/views/books.ts` (list, Start a book, catalog details) and `book-project.ts` (the frame of the steps, one
-file per step: `book-manuscript.ts`, `book-setup.ts`, `book-pictures.ts`, `book-publish.ts`). The rules and routes are in
+Built in `src/admin/views/books.ts` (list, library listing), `book-new.ts` (Start a book) and `book-project.ts` (the frame of the steps; `book-frame.ts`
+adds the step number, the to-do line and Back / Next; one file per step or part: `book-manuscript.ts` with `book-outline.ts`
+and `book-pages.ts`, `book-approve.ts`, `book-setup.ts`, `book-pictures.ts`, `book-publish.ts`). The rules and routes are in
 [book-engine.md](book-engine.md); this section is only what the screens do.
 
 - **List** (`#books`): books and drafts with their status and step; "New book" starts one. A published book without a
   project (an imported one) is opened as a project with "Start from the published version" (`from-published`).
-- **Start a book** (`#books/new`): id, title, subtitle, ages; "Start the book" creates the draft project (409 when the id exists).
+- **Start a book** (`#books/new`): "What is the book called?" first; the web name (the book id) is made from the title
+  and shown as "Web name: ..." with a Change button (a title with no usable letters opens the field with a reason);
+  "Do you already have the story written?" as two radio cards (help me write it, preselected; I have a file); subtitle
+  and ages are optional. "Start the book" creates the draft project (409 when the id exists) and opens
+  `manuscript/describe` or `manuscript/upload`.
+- **Books list**: "Library listing" (was Details) opens the catalog entry; a published book has a "Read the book" link
+  (`/?book=<id>`, new tab). The listing has no "Book file URL"; the cover URL sits under "Advanced". With no draft, a
+  line leads to New book.
 - **Frame**: a step bar (Manuscript, Approve text, Characters and scenes, Pictures, Publish; a later step opens when the
   one before is done), the spend line (spent and cap), the estimate before a paid run, and a progress bar with the
   item being made while a run goes (the page polls only while it is visible). A stale save (409) tells the admin the
-  book changed and offers a reload. Unsaved words ask before the admin leaves.
-- **Manuscript**: upload a .docx or .odt, or write from a brief and make an outline and drafts; then edit every page.
+  book changed and offers a reload. Unsaved words ask before the admin leaves. Every step gets the same frame: "Step N
+  of 5", a "What to do now" line, the step, and Back / Next at the bottom (a Next that is not open yet is disabled and
+  says why in words).
+- **Manuscript**: three parts, one on screen at a time ("Part 1 of 3: Describe the book" or "Upload your file", with a
+  plain link to switch; "Part 2 of 3: Check the outline"; "Part 3 of 3: Read and edit the pages"). Part 1 has "Start
+  from an idea" buttons (Purim, Passover, Shavuot, Sukkot, My own idea) that fill empty fields only, and one button
+  that saves the brief and writes the outline in the same click (no work starts when the save fails). Part 2 lists
+  the items (open one to edit; Up, Down, Remove, Add) and "Write the pages" saves edits first. Part 3 lists the pages;
+  one editor is open at a time, and going to another page saves typed words first and stays when that fails. When a run
+  ends, the person is moved on to the next part only if nothing was typed and they are still on the part that ran it.
+  Only one button on a screen is filled: the Save button while words are unsaved, else the footer's Next once the
+  part's work is done, else the work still to do. The footer goes part by part (Back and Next of the parts). When nothing
+  is left to write the page says "All pages are written." instead of a $0.00 button. Pages that have words are not
+  rewritten by "Write the pages": "Write these pages again" is a separate confirmed choice that says what is replaced,
+  that approvals are taken back (the text unlocks), and that pages beyond the outline stay. An upload over existing
+  pages asks first. The open page is in the address (`manuscript/pages/<n>`), and the first part a book opens on
+  (Describe or Upload) is remembered in this browser.
 - **Approve text**: the pages as readers see them, approved one by one; changing words clears that page's approval only.
 - **Characters and scenes**: art style, cast (main characters), glossary, the family profile (not for Hanukkah), and a
   scene for each page.
@@ -201,7 +225,7 @@ Later tasks keep these accessible names so the existing end-to-end tests keep pa
   "Reopen this thread", and the filters "Open", "Closed", "All".
 - Labels: "Spending cap for this person ($)", "Link a sign-in email", "Add an admin by email",
   "Free allowance per person ($)", "Most one book may spend ($)", "Book id", "Title", "Subtitle", "Ages",
-  "Sort order", "Status", "Book file URL", "Families can make their own version of this book", "Reply to the customer",
+  "Sort order", "Status", "Families can make their own version of this book", "Reply to the customer",
   "Internal note", "Assigned to".
 - Links: "Read", "PDF" (exact), "Read the book", "Go to the book maker", "Sign in".
 - Messages (kept word for word): "This page is for the site's admins.", "No books yet.", "No calls logged for this

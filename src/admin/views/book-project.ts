@@ -9,11 +9,16 @@ import { AdminApiError, adminApi } from "../api";
 import {
   CONFLICT_TEXT,
   canOpen,
+  canOpenPart,
   dollars,
   estimateLine,
   isConflict,
+  type ManuscriptPart,
+  nextPart,
   type ProjectSession,
+  parsePart,
   parseStep,
+  partAfterRun,
   runNote,
   runProgress,
   type SpendOptions,
@@ -23,9 +28,13 @@ import {
   spendLine,
   stepItems,
 } from "../book-checklist";
+import { rememberStart, startOf } from "../book-start";
 import { hrefOf, setLeaveGuard } from "../router";
 import { button, emptyState, h, loadingState, msgRegion, pageHeader, setMsg, type ViewContext } from "../ui";
-import { renderApprove, renderManuscript } from "./book-manuscript";
+import { renderApprove } from "./book-approve";
+import { frameStep, syncPrimary } from "./book-frame";
+import { renderManuscript } from "./book-manuscript";
+import { showPage } from "./book-pages";
 import { renderPictures } from "./book-pictures";
 import { renderPublish } from "./book-publish";
 import { renderSetup } from "./book-setup";
@@ -49,6 +58,12 @@ interface Live {
   id: string;
   view: BookProjectView;
   shown: BookStep;
+  /** The part of the Manuscript step on screen. */
+  part: ManuscriptPart;
+  /** Typed words are being saved and work is being started in one click: no second start in between. */
+  starting: boolean;
+  /** The stage of the work started or seen running last (what a finished run leads on from). */
+  runStage: string | null;
   timer: number | null;
   head: HTMLElement;
   banner: HTMLElement;
@@ -95,7 +110,11 @@ function drawHead(l: Live): void {
       "ol",
       { class: "stepper books-stepper" },
       items.map((it) => {
-        const label = [h("span", { class: "step-no" }, String(it.number)), ` ${it.label}`];
+        const label = [
+          h("span", { class: "step-no" }, String(it.number)),
+          " ",
+          h("span", { class: "step-label" }, it.label),
+        ];
         if (it.state === "locked")
           return h("li", { class: "locked" }, [
             h("span", {}, label),
@@ -144,7 +163,12 @@ function drawRun(l: Live): void {
     l.runBox.replaceChildren(
       h("h3", {}, "Work in progress"),
       bar.root,
-      h("p", { class: "hint" }, "You can leave this page. The work keeps going and shows here when you come back."),
+      h("p", {}, `Now: ${p.label}`),
+      h(
+        "p",
+        { class: "hint" },
+        "You can keep this page open or close it. The work keeps going and shows here when you come back.",
+      ),
     );
     return;
   }
@@ -163,7 +187,17 @@ function drawRun(l: Live): void {
 }
 
 function drawBody(l: Live, carry: Map<string, string>): void {
-  l.body.replaceChildren(STEP_RENDERERS[l.shown](sessionOf(l)));
+  const step = frameStep(STEP_RENDERERS[l.shown](sessionOf(l)), {
+    step: l.shown,
+    reached: l.view.step,
+    part: l.part,
+    hasOutline: canOpenPart(l.view, "outline"),
+    hasPages: canOpenPart(l.view, "pages"),
+    go: (to) => l.ctx.navigate(hrefOf("books", l.id, to)),
+    goPart: (part) => l.ctx.navigate(hrefOf("books", l.id, "manuscript", part)),
+  });
+  l.body.replaceChildren(step);
+  syncPrimary(l.body);
   for (const c of drafts(l.body)) {
     const kept = carry.get(c.dataset.draft ?? "");
     if (kept !== undefined) c.value = kept;
@@ -171,7 +205,7 @@ function drawBody(l: Live, carry: Map<string, string>): void {
 }
 
 const headingOf = (l: Live): HTMLElement | null => {
-  const hd = l.body.querySelector<HTMLElement>("h3");
+  const hd = l.body.querySelector<HTMLElement>("[data-part-heading]") ?? l.body.querySelector<HTMLElement>("h3");
   hd?.setAttribute("tabindex", "-1");
   return hd;
 };
@@ -195,6 +229,7 @@ function applyView(l: Live, v: BookProjectView, saved?: string | null, side = fa
   l.wantFocus = null;
   const ranStep = v.run.state === "running" ? STAGE_STEP[v.run.current?.step ?? ""] : undefined;
   if (ranStep) lastRunStep.set(l.id, ranStep);
+  if (v.run.state === "running" && v.run.current?.step) l.runStage = v.run.current.step;
   if (v.capUsd > l.view.capUsd) {
     l.capRefused = false;
     l.capDismissed = runKey(v.run);
@@ -259,7 +294,8 @@ async function tick(l: Live): Promise<void> {
   const before = l.view;
   const wasRunning = before.run.state === "running";
   if (v.updatedAt === before.updatedAt && JSON.stringify(v.run) === JSON.stringify(before.run)) return;
-  if (dirtyIn(l.body)) {
+  const typing = dirtyIn(l.body);
+  if (typing) {
     // Typed words stay. When none of them was changed on the server, the newest version is drawn around them (the
     // words are carried over), so the save that follows is not refused; when one was, the conflict shows now and the
     // old `updatedAt` stays.
@@ -279,8 +315,17 @@ async function tick(l: Live): Promise<void> {
       setMsg(l.msg, "");
       const note = runNote(v.run);
       l.runLive.textContent = note ? note.text : "The work finished.";
+      leadOn(l, typing);
     }
   }
+}
+
+/** When a run ends, the person is led on to the next part, unless they started typing or went to another part. */
+function leadOn(l: Live, typing: boolean): void {
+  const next = partAfterRun(l.runStage);
+  if (typing || !next || l.shown !== "manuscript" || l.part !== next.from) return;
+  if (l.view.run.state !== "done" || !canOpenPart(l.view, next.to)) return;
+  l.ctx.navigate(hrefOf("books", l.id, "manuscript", next.to));
 }
 
 function startPolling(l: Live): void {
@@ -304,6 +349,13 @@ function sessionOf(l: Live): ProjectSession {
     isDirty: (prefix) => dirtyIn(l.body, prefix),
     say: (text, bad = false) => setMsg(l.msg, text, bad),
     go: (step) => l.ctx.navigate(hrefOf("books", l.id, step)),
+    get part() {
+      return l.part;
+    },
+    goPart: (part, note) => {
+      carried = note ?? null;
+      l.ctx.navigate(hrefOf("books", l.id, "manuscript", part));
+    },
     save(opts, send) {
       const buttons = opts.buttons ?? [];
       noteFocus(l);
@@ -342,8 +394,15 @@ function sessionOf(l: Live): ProjectSession {
         (price) => {
           if (live !== l || !line.isConnected) return;
           line.textContent = estimateLine(price.usd, price.items, l.view.spentUsd, l.view.capUsd);
+          if (opts.nothingLeft && price.items === 0) {
+            go.replaceWith(h("p", { class: "books-done" }, opts.nothingLeft));
+            line.remove();
+            return;
+          }
           go.textContent = `${opts.label} (about ${dollars(price.usd)})`;
-          go.disabled = false;
+          go.dataset.priced = "";
+          go.disabled = l.starting;
+          syncPrimary(l.body);
         },
         (e) => {
           if (live !== l || !line.isConnected) return;
@@ -356,6 +415,8 @@ function sessionOf(l: Live): ProjectSession {
 }
 
 let spendSeq = 0;
+/** A line to show on the next part that opens (said by the part that was left). */
+let carried: string | null = null;
 
 function enqueue<T>(l: Live, fn: () => Promise<T>): Promise<T> {
   const next = l.queue.then(fn, fn);
@@ -387,12 +448,30 @@ function noteFocus(l: Live): void {
 async function start(l: Live, opts: SpendOptions, go: HTMLButtonElement): Promise<void> {
   noteFocus(l);
   go.disabled = true;
+  l.starting = true;
+  try {
+    await startWork(l, opts, go);
+  } finally {
+    l.starting = false;
+    // The buttons drawn after the save were held back while the start was pending; a refused start frees them.
+    for (const b of l.body.querySelectorAll<HTMLButtonElement>("button[data-priced]"))
+      b.disabled = l.view.run.state === "running";
+  }
+}
+
+async function startWork(l: Live, opts: SpendOptions, go: HTMLButtonElement): Promise<void> {
+  // Words typed for this work are saved in the same click; the work does not start when that fails.
+  if (opts.before && !(await opts.before())) {
+    go.disabled = false;
+    return;
+  }
   await enqueue(l, async () => {
     l.banner.replaceChildren();
     setMsg(l.msg, "Starting the work…");
     try {
       const v = await adminApi.runStage(l.id, { ...opts.request(), expectedUpdatedAt: l.view.updatedAt });
       opts.started?.();
+      l.runStage = opts.stage;
       lastRunStep.set(l.id, STAGE_STEP[opts.stage] ?? l.shown);
       applyView(l, v, opts.used);
       setMsg(l.msg, "The work has started.");
@@ -424,7 +503,7 @@ const GONE = /\b(no longer in the book|is already gone|cannot move further)\b/;
 // --- mounting ---
 
 export async function mountProject(ctx: ViewContext, params: string[]): Promise<void> {
-  const [id = "", seg] = params;
+  const [id = "", seg, partSeg, pageSeg] = params;
   ctx.root.append(loadingState());
   let view: BookProjectView;
   try {
@@ -443,11 +522,19 @@ export async function mountProject(ctx: ViewContext, params: string[]): Promise<
   }
   const asked = parseStep(seg);
   const shown = asked && canOpen(view.step, asked) ? asked : view.step;
+  const asPart = parsePart(partSeg);
+  const part = asPart && canOpenPart(view, asPart) ? asPart : nextPart(view, startOf(id));
+  if (part === "describe" || part === "upload") rememberStart(id, part);
+  const pageNo = Number(pageSeg);
+  if (part === "pages" && pageSeg !== undefined && view.pages.some((p) => p.number === pageNo)) showPage(id, pageNo);
   const l: Live = {
     ctx,
     id,
     view,
     shown,
+    part,
+    runStage: null,
+    starting: false,
     timer: null,
     head: h("div", {}),
     banner: h("div", {}),
@@ -472,11 +559,18 @@ export async function mountProject(ctx: ViewContext, params: string[]): Promise<
   };
   live = l;
   ctx.root.replaceChildren(l.head, l.banner, l.msg, l.runLive, l.runBox, l.body);
+  l.body.addEventListener("input", () => syncPrimary(l.body));
   document.addEventListener("visibilitychange", l.onVisible);
   window.addEventListener("beforeunload", l.onUnload);
   setLeaveGuard(() => (live && dirtyIn(live.body) ? LEAVE_TEXT : null));
   applyView(l, view);
   if (seg && asked !== shown) ctx.navigate(hrefOf("books", id, shown));
+  else if (shown === "manuscript" && asPart !== part)
+    // The part that is next to do replaces the address, so Back does not come back to the same redirect.
+    history.replaceState(history.state, "", hrefOf("books", id, "manuscript", part));
+  if (carried) setMsg(l.msg, carried);
+  carried = null;
+  headingOf(l)?.focus({ preventScroll: true });
 }
 
 function noProject(ctx: ViewContext, id: string): void {

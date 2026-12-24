@@ -124,6 +124,10 @@ textarea {
   outline: 3px solid var(--focus);
   outline-offset: 2px;
 }
+/* A heading the program moves focus to is not a control: no box (real controls keep theirs). */
+:is(h1, h2, h3, h4, h5, h6)[tabindex="-1"]:focus-visible {
+  outline: none;
+}
 a {
   color: var(--accent);
 }
