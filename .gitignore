@@ -1,4 +1,4 @@
-node_modules/
+node_modules
 dist/
 .DS_Store
 .swa/
@@ -38,7 +38,7 @@ orders-work/
 /pdf/
 
 # Hosted API (Phase 2a)
-api/node_modules/
+api/node_modules
 api/dist/
 api/build/
 api/local.settings.json

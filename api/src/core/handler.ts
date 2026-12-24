@@ -53,6 +53,7 @@ import {
   STEPS,
   writeJsonFile,
 } from "./order-view.js";
+import { serveSite } from "./site-serve.js";
 import { handleSupport, type SupportContext } from "./support.js";
 
 export interface CoreDeps {
@@ -912,7 +913,17 @@ export function createCoreHandler(deps: CoreDeps): (req: CoreRequest) => Promise
     throw new HttpError(404, "not found");
   }
 
-  return async function handle(req: CoreRequest): Promise<CoreResponse> {
+  /** Answers that belong to one person or to the admins: a search engine never lists them (the anonymous public routes are not in this list). */
+  const privatePrefixes = ["/api/orders", "/api/admin", "/api/auth", "/api/support", "/api/share"];
+  const isPrivate = (path: string) => privatePrefixes.some((p) => path === p || path.startsWith(`${p}/`));
+
+  async function handle(req: CoreRequest): Promise<CoreResponse> {
+    const res = await dispatch(req);
+    if (!isPrivate(req.path) || res.headers["x-robots-tag"]) return res;
+    return { ...res, headers: { ...res.headers, "x-robots-tag": "noindex" } };
+  }
+
+  async function dispatch(req: CoreRequest): Promise<CoreResponse> {
     if (req.path !== "/api" && !req.path.startsWith("/api/")) return errorResponse(404, "not found");
     if (wrongOrigin(req)) return errorResponse(403, "wrong origin");
     if (req.path === "/api/catalog" || req.path === "/api/catalog/") {
@@ -922,6 +933,17 @@ export function createCoreHandler(deps: CoreDeps): (req: CoreRequest) => Promise
         return jsonResponse(200, await catalog.publicList());
       } catch (e) {
         const safe = new Error("catalog route failed");
+        if (e instanceof Error) safe.name = e.name;
+        reportError(safe);
+        return errorResponse(500, "something went wrong");
+      }
+    }
+    if (req.path === "/api/site" || req.path.startsWith("/api/site/")) {
+      // Anonymous like the catalog: the sitemap and the book pages for search engines. Nothing here reads the caller.
+      try {
+        return await serveSite(stores, req, env);
+      } catch (e) {
+        const safe = new Error("site route failed");
         if (e instanceof Error) safe.name = e.name;
         reportError(safe);
         return errorResponse(500, "something went wrong");
@@ -1000,5 +1022,7 @@ export function createCoreHandler(deps: CoreDeps): (req: CoreRequest) => Promise
       reportError(e);
       return errorResponse(500, "something went wrong");
     }
-  };
+  }
+
+  return handle;
 }

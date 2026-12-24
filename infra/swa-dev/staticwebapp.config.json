@@ -1,12 +1,15 @@
 {
   "navigationFallback": {
     "rewrite": "/index.html",
-    "exclude": ["/create.html", "/admin.html", "/admin", "/library.html", "/signed-out.html", "/sign-in.html", "/api/*", "/.auth/*", "/assets/*", "/icons/*", "/*.{json,js,css,webmanifest,png,webp}"]
+    "exclude": ["/robots.txt", "/sitemap.xml", "/create.html", "/admin.html", "/admin", "/library.html", "/signed-out.html", "/sign-in.html", "/api/*", "/.auth/*", "/assets/*", "/icons/*", "/*.{json,js,css,webmanifest,png,webp}"]
   },
   "routes": [
     { "route": "/.auth/login/github", "statusCode": 404 },
     { "route": "/.auth/login/aad", "statusCode": 404 },
     { "route": "/.auth/login/twitter", "statusCode": 404 },
+    { "route": "/sitemap.xml", "rewrite": "/api/site/sitemap.xml" },
+    { "route": "/books/*", "rewrite": "/api/site/books" },
+    { "route": "/robots.txt", "headers": { "Cache-Control": "public, max-age=3600" } },
     { "route": "/create", "headers": { "Cache-Control": "no-cache" } },
     { "route": "/create.html", "headers": { "Cache-Control": "no-cache" } },
     { "route": "/signed-out.html", "headers": { "Cache-Control": "no-cache" } },

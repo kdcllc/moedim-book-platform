@@ -51,6 +51,12 @@ test("lists the books in order with links and no auth call", async ({ page }) =>
   await expect(cards.nth(1).locator("img")).toHaveAttribute("alt", /Test Book & Co/);
   // the cover is addressed from the book id and the picture name, even when the record still holds a static path
   await expect(cards.nth(1).locator("img")).toHaveAttribute("src", "/api/books/test-book/images/p00-1a2b3c4d.jpg");
+  // each book also has an ordinary link to its own page (the one search engines list)
+  await expect(page.getByRole("link", { name: "About Test Book & Co" })).toHaveAttribute("href", "/books/test-book");
+  await expect(page.getByRole("link", { name: "About The Story of Hanukkah" })).toHaveAttribute(
+    "href",
+    "/books/hanukkah",
+  );
   expect(seen.some((p) => p.startsWith("/api/auth/") || p.startsWith("/.auth/"))).toBe(false);
   expect(new URL(page.url()).pathname).toBe("/library.html");
 });

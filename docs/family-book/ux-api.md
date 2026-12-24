@@ -151,6 +151,26 @@ is always set; old orders report `"hanukkah"`. A local `family.json` gets `baseB
 always stores it. The hosted order also stores `baseBookVersion`, the stored version the run uses (pinned at creation;
 [book-engine.md](book-engine.md), rule 9).
 
+## Site pages (search engines)
+
+Anonymous GET (and HEAD) routes beside `/api/catalog`; code in `api/src/core/site-serve.ts` (reading) and `site-render.ts` (pure
+rendering). The public address is `SITE_URL`; unset (or not an http(s) address) makes the sitemap and the book pages answer 404, and
+the Host header is never used. Publishing a book changes them at once (no deploy); a cached copy lives 5 minutes plus
+`stale-while-revalidate`.
+
+- `GET /api/site/sitemap.xml`: `application/xml`. Absolute URLs for `/library.html` (the home page is not listed: it is the reader) and `/books/<id>` of every
+  `published` book, with `lastmod` from the record's `updatedAt` (omitted when it is not a W3C datetime) and the cover as `image:image`.
+- `GET /api/site/books/<id>`: a small HTML page without script: title, subtitle, ages, cover, a short description (at most 160
+  characters, cut at a word), the page titles, the first story page, a "Read the book" link (`/?book=<id>`, `/` for `hanukkah`) and a link
+  to the library. The head has the canonical link `/books/<id>`, Open Graph, Twitter card and JSON-LD (`Book`). Its own Content-Security-Policy
+  has no script and no inline style (the style sheet is `GET /api/site/style.css`). A draft, hidden, unknown or badly named book is one plain
+  404 page with `noindex`.
+- Behind the Static Web App, `/sitemap.xml` and `/books/*` are rewritten to these addresses (`infra/swa-dev/staticwebapp.config.json`); the
+  page takes the book id from the path, or from the path of the header `x-ms-original-url` (only a valid book id is used).
+- `/robots.txt` is a real file of the site (`infra/swa-dev/robots.txt`, with the Sitemap line added by the deploy from `SITE_URL`). Answers of
+  `/api/orders`, `/api/admin`, `/api/auth`, `/api/support` and `/api/share` carry `x-robots-tag: noindex`; a reader page opened with `?order=` or
+  `?share=` has a robots `noindex` meta tag. The reader itself declares no canonical link (it cannot know the public address). A book named by `x-ms-original-url` is answered `private` with `vary: X-MS-Original-URL`.
+
 ## Support
 
 Signed-in people can ask the admins for help in threaded conversations. Every route needs a signed-in user (401

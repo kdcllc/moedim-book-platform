@@ -214,10 +214,16 @@ jobs:
           cache: npm
 
       - name: Build the dev site (wizard included)
+        env:
+          SITE_URL: ${{ vars.SITE_URL }}
         run: |
           npm ci
           VITE_CREATE=1 npm run build
           cp infra/swa-dev/staticwebapp.config.json dist/staticwebapp.config.json
+          # robots.txt: the Sitemap line needs the public address (repository variable SITE_URL); without it there is no line.
+          cp infra/swa-dev/robots.txt dist/robots.txt
+          site="${SITE_URL%/}"
+          if [ -n "$site" ]; then printf '\nSitemap: %s/sitemap.xml\n' "$site" >> dist/robots.txt; fi
 
       - name: Azure Login
         if: ${{ inputs.action == 'apply' }}
@@ -252,3 +258,31 @@ jobs:
           action: upload
           skip_app_build: true
           app_location: dist
+
+      - name: Check that the search-engine pages reach the API (warns, never fails)
+        if: ${{ inputs.action == 'apply' }}
+        run: |
+          set -uo pipefail
+          host=$(az staticwebapp list -g rg-famb-fbook-dev --query '[0].defaultHostname' -o tsv)
+          test -n "$host" || { echo "::warning::No site address found; the search-engine pages were not checked"; exit 0; }
+          echo "::add-mask::$host"
+          # Our page is HTML with a canonical link (book page) or an XML urlset (sitemap). A scaled-to-zero API takes about 50 s to wake: retry for 3 minutes.
+          probe() {
+            local body
+            body=$(curl -sL --max-time 30 "https://$host$1" 2>/dev/null || true)
+            case "$2" in
+              book) grep -q 'rel="canonical"' <<<"$body" ;;
+              *) grep -q '<urlset' <<<"$body" ;;
+            esac
+          }
+          for item in "/books/hanukkah book" "/sitemap.xml sitemap"; do
+            set -- $item
+            deadline=$((SECONDS + 180))
+            until probe "$1" "$2"; do
+              if [ "$SECONDS" -ge "$deadline" ]; then
+                echo "::warning::$1 is not served by our API page; the site rewrites may not reach the API (see docs/family-book/backend.md, Site pages)"
+                break
+              fi
+              sleep 10
+            done
+          done

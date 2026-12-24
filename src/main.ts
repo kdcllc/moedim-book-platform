@@ -1,6 +1,14 @@
 import "./styles.css";
 import { readerSignInHelp } from "./account-help";
-import { bookUrls, contentCacheName, readBookParam, WAKING_LINE, type WaitState } from "./books";
+import {
+  bookUrls,
+  contentCacheName,
+  markNoindex,
+  readBookParam,
+  setSearchTags,
+  WAKING_LINE,
+  type WaitState,
+} from "./books";
 import { downloadColoring, printColoring } from "./coloring";
 import { signInPageHref } from "./create/account";
 import { DEFAULT_BOOK_ID } from "./create/api-types";
@@ -57,6 +65,8 @@ const orderId = shareToken ? null : orderIdFrom(location.search);
 const hasSource =
   new URLSearchParams(location.search).has("share") || new URLSearchParams(location.search).has("order");
 const bookId: string | null = hasSource ? DEFAULT_BOOK_ID : readBookParam(location.search);
+// A family or shared book is private: search engines are asked to skip the page before anything is drawn.
+if (hasSource) markNoindex();
 const contentCache = (): string => contentCacheName(bookId ?? DEFAULT_BOOK_ID);
 // A shared book keeps its own reading position (the token itself is never used as a storage key).
 const bookKey: string | null = shareToken
@@ -108,6 +118,7 @@ async function start(): Promise<void> {
   data = await loadBook(orderId, shareToken, bookId, showWait);
   const titleLine = data.book.personalization?.titleLine;
   document.title = titleLine ? `${data.book.title} — ${titleLine}` : data.book.title;
+  if (!isFamilyBook && bookId !== null) setSearchTags(bookId, data.book);
   // Family and shared books are never put into a cache from the page (the service worker ignores /api/ and order files).
   if (isFamilyBook) {
     ui.offlineBtn.hidden = true;

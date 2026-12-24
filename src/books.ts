@@ -1,5 +1,6 @@
 // Browser-side book resolver: which URLs and cache name belong to a book, and how a slow API is waited for.
 import { BOOK_ID, DEFAULT_BOOK_ID } from "./create/api-types";
+import type { Book } from "./types";
 
 /** Every book, Hanukkah included, is read from here (anonymous GET routes of the API). */
 const API_BOOKS_PREFIX = "/api/books/";
@@ -31,6 +32,55 @@ export function coverUrl(id: string, coverImage: string | undefined): string | n
   const name = (coverImage ?? "").split("/").pop() ?? "";
   if (!isBookId(id) || !PICTURE_NAME.test(name)) return null;
   return `${bookUrls(id).base}images/${name}`;
+}
+
+const DESCRIPTION_MAX = 160;
+
+/** The first words of a text, at most 160 characters, cut at a word; "…" marks a cut. Duplicate of shortDescription in api/src/core/site-render.ts (the book page of the API describes the book the same way). */
+export function shortDescription(text: string, max = DESCRIPTION_MAX): string {
+  const t = text.replace(/\s+/g, " ").trim();
+  if (t.length <= max) return t;
+  const cut = t.slice(0, max - 1);
+  const at = cut.lastIndexOf(" ");
+  return `${(at > max / 2 ? cut.slice(0, at) : cut).replace(/[\s,;:.\-–—]+$/, "")}…`;
+}
+
+/** A book's description for search results: the words of its first story page, else its subtitle or title. */
+export function bookDescription(book: Pick<Book, "title" | "subtitle" | "pages">): string {
+  const first = book.pages.find((p) => Array.isArray(p.text) && p.text.some((t) => t.trim() !== ""));
+  return shortDescription(first ? first.text.join(" ") : (book.subtitle ?? book.title));
+}
+
+function setHeadTag(doc: Document, selector: string, make: () => HTMLElement, attr: string, value: string): void {
+  const node = doc.head.querySelector<HTMLElement>(selector) ?? doc.head.appendChild(make());
+  node.setAttribute(attr, value);
+}
+
+/** A family or shared book is private: ask search engines to leave the page out. Called before anything is drawn. */
+export function markNoindex(doc: Document = document): void {
+  setHeadTag(
+    doc,
+    'meta[name="robots"]',
+    () => Object.assign(doc.createElement("meta"), { name: "robots" }),
+    "content",
+    "noindex",
+  );
+}
+
+/** A catalog book's description for search results once the book is known. No canonical link: the reader cannot know the public address (the book page at /books/<id> declares it). */
+export function setSearchTags(
+  id: string,
+  book: Pick<Book, "title" | "subtitle" | "pages">,
+  doc: Document = document,
+): void {
+  need(id);
+  setHeadTag(
+    doc,
+    'meta[name="description"]',
+    () => Object.assign(doc.createElement("meta"), { name: "description" }),
+    "content",
+    bookDescription(book),
+  );
 }
 
 /** The `book` query parameter: the default id when absent or empty, null when present and invalid. */

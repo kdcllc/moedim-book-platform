@@ -133,6 +133,8 @@ self.addEventListener("fetch", event => {
     else event.respondWith(bookJson(event, id));
     return;
   }
+  // The search-engine pages come from the API and change with the catalog: always the network, never a cached copy (and so never a waiting screen).
+  if (url.pathname.startsWith("/books/") || url.pathname === "/sitemap.xml" || url.pathname === "/robots.txt") return;
   // The wizard, the API and the sign-in paths are private, change under the same name and are not the offline shell: leave them to the network.
   if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/.auth/") || url.pathname === "/create.html" || url.pathname === "/create" || url.pathname === "/signed-out.html" || url.pathname === "/sign-in.html" || url.pathname === "/admin.html" || url.pathname === "/admin") return;
 
