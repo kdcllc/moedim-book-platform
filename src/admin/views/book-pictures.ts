@@ -5,7 +5,7 @@
 import { BOOK_NOTE_MAX, type BookPageView, type BookRefusedItem } from "../../create/api-types";
 import { picture } from "../../create/ui";
 import { adminApi } from "../api";
-import { canOpen, dollars, type ProjectSession, pageLabels } from "../book-checklist";
+import { dollars, type ProjectSession, pageLabels } from "../book-checklist";
 import { badge, button, field, h, moneyInput, parseUsd } from "../ui";
 
 type PictureState = "missing" | "new" | "accepted" | "stale";
@@ -295,19 +295,11 @@ export function renderPictures(s: ProjectSession): HTMLElement {
 
   return h("section", {}, [
     h("h3", {}, "Pictures"),
-    h(
-      "p",
-      { class: "hint" },
-      "Each page gets a picture. Accept the ones you like; redo the others with a note, or go back to the earlier picture. Coloring pages come after a picture is accepted.",
-    ),
     capNotice(s, finishedLine(v.pages)),
     refusedNotice(s, "pictures"),
     h("div", { class: "books-block" }, [draw]),
     h("ol", { class: "books-cards books-grid", "aria-label": "Pictures" }, cards),
     coloringBlock(s, labelOf),
-    canOpen(v.step, "publish")
-      ? h("div", { class: "books-actions" }, [button("Next: Publish", () => s.go("publish"), { primary: true })])
-      : h("p", { class: "hint" }, "Publish opens when every picture is accepted and every page has a coloring page."),
   ]);
 }
 

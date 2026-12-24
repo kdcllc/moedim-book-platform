@@ -34,24 +34,21 @@ test("a whole book in the admin, from New book to Published, then it opens in th
 
   // New book
   await page.goto("/admin.html#books/new");
-  await page.getByLabel("Book id").fill(ID);
-  await page.getByLabel("Title", { exact: true }).fill("The Lantern Walk");
+  await page.getByLabel("What is the book called?").fill("The Lantern Walk");
+  await page.getByRole("button", { name: "Change the web name" }).click();
+  await page.getByLabel("Web name", { exact: true }).fill(ID);
   await page.getByRole("button", { name: "Start the book" }).click();
   await expect(page.getByRole("heading", { name: "The Lantern Walk", level: 2 })).toBeVisible();
   expect(posted("projects")[0]?.body).toEqual({ id: ID, title: "The Lantern Walk" });
   expect(ps.items[0]?.published).toBeNull();
 
-  // Brief, outline and drafts
+  // Brief, outline and drafts: each click saves what was typed and starts the work, then the next part opens
   await page.getByLabel("What the book is about").fill("A family walks home by lantern light.");
   await page.getByLabel("Number of pages").fill("4");
-  await page.getByRole("button", { name: "Save the brief" }).click();
-  await expect(page.getByText("Saved the brief.")).toBeVisible();
-  await page.getByRole("button", { name: /^Make the outline \(about/ }).click();
-  await expect(page.getByLabel("Title of outline item 1", { exact: true })).toBeVisible({ timeout: 30000 });
-  await page.getByRole("button", { name: "Save the outline" }).click();
-  await expect(page.getByText("Saved the outline.")).toBeVisible();
-  await page.getByRole("button", { name: /^Draft the pages \(about/ }).click();
-  await expect(page.getByRole("button", { name: "Next: Approve text" })).toBeVisible({ timeout: 30000 });
+  await page.getByRole("button", { name: /^Write the outline \(about/ }).click();
+  await expect(page.getByRole("heading", { name: "Part 2 of 3: Check the outline" })).toBeVisible({ timeout: 30000 });
+  await page.getByRole("button", { name: /^Write the pages \(about/ }).click();
+  await expect(page.getByRole("button", { name: "Next: Approve text" })).toBeEnabled({ timeout: 30000 });
   expect(posted(`projects/${ID}/run`).map((c) => (c.body as { stage: string }).stage)).toEqual(["outline", "drafts"]);
 
   // Approve every page; nothing later opens before that

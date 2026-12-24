@@ -20,7 +20,7 @@ import {
   type BookSetupInput,
 } from "../../create/api-types";
 import { adminApi } from "../api";
-import { canOpen, type ProjectSession, pageLabels, toLines } from "../book-checklist";
+import { type ProjectSession, pageLabels, toLines } from "../book-checklist";
 import { badge, button, field, h } from "../ui";
 import { capNotice, forgetOtherBook, pic, redoControl, redoForm, refusedNotice } from "./book-pictures";
 
@@ -36,6 +36,8 @@ const typedValue = (key: string): string | null =>
 function checkbox(label: string, checked: boolean, mark: string, onChange: () => void): HTMLElement {
   const box = h("input", { type: "checkbox", class: "books-tickbox" });
   box.checked = checked;
+  // What the server says; a tick that differs from it was changed here and is carried through a redraw.
+  box.defaultChecked = checked;
   box.dataset.mark = mark;
   box.addEventListener("change", onChange);
   return h("label", { class: "books-tick" }, [box, ` ${label}`]);
@@ -447,11 +449,6 @@ export function renderSetup(s: ProjectSession): HTMLElement {
 
   return h("section", {}, [
     h("h3", {}, "Characters and scenes"),
-    h(
-      "p",
-      { class: "hint" },
-      "Choose how the pictures look, draw each character once so they stay the same on every page, and say what each page shows.",
-    ),
     capNotice(s, `${v.cast.filter((c) => c.sheetUrl).length} of ${v.cast.length} character sheets are drawn.`),
     refusedNotice(s, "sheets"),
     block("Proposal", [propose]),
@@ -459,8 +456,5 @@ export function renderSetup(s: ProjectSession): HTMLElement {
     castBlock,
     familyBlock,
     scenes,
-    canOpen(v.step, "pictures")
-      ? h("div", { class: "books-actions" }, [button("Next: Pictures", () => s.go("pictures"), { primary: true })])
-      : h("p", { class: "hint" }, "Pictures open when every main character's sheet is approved."),
   ]);
 }
