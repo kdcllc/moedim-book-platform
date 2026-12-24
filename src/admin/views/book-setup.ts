@@ -22,6 +22,8 @@ import {
 import { adminApi } from "../api";
 import { type ProjectSession, pageLabels, toLines } from "../book-checklist";
 import { badge, button, field, h } from "../ui";
+import { syncPrimary } from "./book-frame";
+import { pageList, type SceneState, sceneState } from "./book-page-list";
 import { capNotice, forgetOtherBook, pic, redoControl, redoForm, refusedNotice } from "./book-pictures";
 
 type Draft = HTMLInputElement | HTMLTextAreaElement;
@@ -47,6 +49,29 @@ const marked = (mark: string): boolean | null =>
 
 const block = (title: string, children: Array<HTMLElement | false>): HTMLElement =>
   h("section", { class: "books-block" }, [h("h4", {}, title), ...children]);
+
+const SCENE_STATES: Record<SceneState, { text: string; variant: "warning" | "success" | "info" }> = {
+  none: { text: "No scene", variant: "warning" },
+  saved: { text: "Scene saved", variant: "success" },
+  changed: { text: "Changed", variant: "info" },
+};
+
+/** What is done on this step and what to do next. */
+function statusLine(v: ProjectSession["view"]): string {
+  if (!v.style) return "Nothing is proposed yet. Next: ask for a proposal.";
+  const approved = v.cast.filter((c) => c.sheetApproved).length;
+  const done = `${approved} of ${v.cast.length} character sheets approved.`;
+  if (v.cast.some((c) => !c.sheetUrl)) return `${done} Next: draw the missing sheets.`;
+  if (approved < v.cast.length) return `${done} Next: approve the rest, then check the scenes.`;
+  const none = v.pages.filter((p) => !p.scene).length;
+  if (none) return `${done} Next: describe the scene of ${none === 1 ? "1 page" : `${none} pages`}.`;
+  return `${done} Next: check the scenes, then go on to Pictures.`;
+}
+
+/** Where the open scene says that a save on the way to another page failed. */
+let sceneFailed: (text: string) => void = () => undefined;
+/** Saves the open scene; set by the card that is drawn. */
+let saveOpenScene: () => Promise<boolean> = () => Promise.resolve(true);
 
 export function renderSetup(s: ProjectSession): HTMLElement {
   const v = s.view;
@@ -254,7 +279,8 @@ export function renderSetup(s: ProjectSession): HTMLElement {
   };
 
   const styleBlock = style
-    ? block("Picture style", [
+    ? block("1. Style", [
+        h("p", { class: "hint" }, "How every picture looks. Change the words if you like, then save."),
         field(
           "Style of the pictures",
           draftOf(
@@ -271,7 +297,9 @@ export function renderSetup(s: ProjectSession): HTMLElement {
         ).root,
         rulesField.root,
       ])
-    : h("p", { class: "hint" }, "The style, characters and scenes are still to come. Ask for a proposal above.");
+    : block("1. Style", [
+        h("p", { class: "hint" }, "The style, characters and scenes are still to come. Ask for a proposal above."),
+      ]);
 
   const saveBtn: HTMLButtonElement = button(
     "Save the style and characters",
@@ -363,11 +391,11 @@ export function renderSetup(s: ProjectSession): HTMLElement {
   };
 
   const castBlock = style
-    ? block("Characters", [
+    ? block("2. Characters", [
         h(
           "p",
           { class: "hint" },
-          "Approve a sheet when the character looks right. Pictures need every main character's sheet approved.",
+          "Draw a sheet for each character, then approve the ones that look right. Pictures need every main character's sheet approved.",
         ),
         v.cast.length === 0
           ? h("p", { class: "hint" }, "There are no characters.")
@@ -394,14 +422,20 @@ export function renderSetup(s: ProjectSession): HTMLElement {
       draftOf(h("input", { type: "text", maxlength: String(BOOK_ALT_MAX), value: sc?.alt ?? "" }), aKey),
       "Read aloud for readers who cannot see the picture.",
     );
-    const send = (buttons: HTMLButtonElement[]) => {
+    const send = async (buttons: HTMLButtonElement[]): Promise<boolean> => {
       prompt.setError(null);
       alt.setError(null);
       const pv = (typedValue(pKey) ?? sc?.prompt ?? "").trim();
       const av = (typedValue(aKey) ?? sc?.alt ?? "").trim();
-      if (!pv) return prompt.setError("Describe the scene.");
-      if (!av) return alt.setError("Describe the picture for readers who cannot see it.");
-      void s.save(
+      if (!pv) {
+        prompt.setError("Describe the scene.");
+        return false;
+      }
+      if (!av) {
+        alt.setError("Describe the picture for readers who cannot see it.");
+        return false;
+      }
+      return s.save(
         {
           working: `Saving the scene of ${label}…`,
           done: `Saved the scene of ${label}.`,
@@ -419,12 +453,14 @@ export function renderSetup(s: ProjectSession): HTMLElement {
           }),
       );
     };
-    const save: HTMLButtonElement = button("Save the scene", () => send([save]), {
+    sceneFailed = (text) => prompt.setError(text);
+    saveOpenScene = () => send([]);
+    const save: HTMLButtonElement = button("Save the scene", () => void send([save]), {
       primary: true,
       ariaLabel: `Save the scene of ${label}`,
     });
     save.dataset.key = `save-scene-${p.number}`;
-    return h("li", { class: "books-card" }, [
+    return h("div", { class: "books-card" }, [
       h("h5", {}, p.title ? `${label}: ${p.title}` : label),
       prompt.root,
       alt.root,
@@ -432,7 +468,7 @@ export function renderSetup(s: ProjectSession): HTMLElement {
         ? h("fieldset", { class: "books-fieldset" }, [
             h("legend", {}, `Characters in the picture of ${label}`),
             ...v.cast.map((c) =>
-              checkbox(c.id, sc?.cast.includes(c.id) ?? false, `scene:${p.number}:${c.id}`, () => send([])),
+              checkbox(c.id, sc?.cast.includes(c.id) ?? false, `scene:${p.number}:${c.id}`, () => void send([])),
             ),
           ])
         : false,
@@ -440,15 +476,48 @@ export function renderSetup(s: ProjectSession): HTMLElement {
     ]);
   };
 
+  const pageOf = (n: number): BookPageView | undefined => v.pages.find((p) => p.number === n);
   const scenes = style
-    ? block("Scenes", [
-        h("p", { class: "hint" }, "One scene for each page: what its picture shows and who is in it."),
-        h("ol", { class: "books-cards", "aria-label": "Scenes" }, v.pages.map(sceneCard)),
+    ? block("3. Scenes", [
+        h(
+          "p",
+          { class: "hint" },
+          "One scene for each page: what its picture shows and who is in it. Check each one; moving to another page saves it.",
+        ),
+        pageList({
+          bookId: v.id,
+          step: "setup",
+          name: "Scenes",
+          entries: v.pages.map((p) => ({
+            number: p.number,
+            label: labels.get(p.number) ?? `Page ${p.number}`,
+            title: p.title,
+          })),
+          stateOf: (n, changed) => SCENE_STATES[sceneState(!!pageOf(n)?.scene, changed)],
+          render: (n) => {
+            const p = pageOf(n);
+            return p ? sceneCard(p) : h("div", {});
+          },
+          dirty: (n) =>
+            s.isDirty(`scene:${n}:`) ||
+            Array.from(document.querySelectorAll<HTMLInputElement>(`input[data-mark^="scene:${n}:"]`)).some(
+              (b) => b.checked !== b.defaultChecked,
+            ),
+          save: async () => {
+            const ok = await saveOpenScene();
+            // An empty field already says what is wrong; a refused save says so at the scene too.
+            if (!ok && !document.querySelector(".books-pane [aria-invalid=true]"))
+              sceneFailed("This scene was not saved, so it stays open. Your words are still here.");
+            return ok;
+          },
+          shown: syncPrimary,
+        }),
       ])
     : false;
 
   return h("section", {}, [
     h("h3", {}, "Characters and scenes"),
+    h("p", { class: "books-status" }, statusLine(v)),
     capNotice(s, `${v.cast.filter((c) => c.sheetUrl).length} of ${v.cast.length} character sheets are drawn.`),
     refusedNotice(s, "sheets"),
     block("Proposal", [propose]),

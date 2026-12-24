@@ -77,6 +77,7 @@ part after `?` inside the hash (`#orders?state=failed`) is parsed into `ctx.quer
 | `#books/<id>` | The book's engine steps (opens at the step it has reached) |
 | `#books/<id>/<step>` | One step: `manuscript`, `approve`, `setup`, `pictures` or `publish` |
 | `#books/<id>/manuscript/<part>` | A part of the Manuscript step: `describe`, `upload`, `outline` or `pages` (the project opens on the part that is next to do) |
+| `#books/<id>/setup/<n>`, `#books/<id>/pictures/<n>` | Page `n` open in the Characters and scenes or Pictures step |
 | `#books/<id>/edit` | Library listing of an entry |
 | `#support` | Support inbox |
 | `#support/<tid>` | Support thread (existing deep link, kept; used by notice emails) |
@@ -166,7 +167,8 @@ and `book-pages.ts`, `book-approve.ts`, `book-setup.ts`, `book-pictures.ts`, `bo
   item being made while a run goes (the page polls only while it is visible). A stale save (409) tells the admin the
   book changed and offers a reload. Unsaved words ask before the admin leaves. Every step gets the same frame: "Step N
   of 5", a "What to do now" line, the step, and Back / Next at the bottom (a Next that is not open yet is disabled and
-  says why in words).
+  says why in words). Between Back and Next, "Preview the book" (accessible name "Preview the book (opens in a new tab)")
+  opens `/?preview=<id>`.
 - **Manuscript**: three parts, one on screen at a time ("Part 1 of 3: Describe the book" or "Upload your file", with a
   plain link to switch; "Part 2 of 3: Check the outline"; "Part 3 of 3: Read and edit the pages"). Part 1 has "Start
   from an idea" buttons (Purim, Passover, Shavuot, Sukkot, My own idea) that fill empty fields only, and one button
@@ -180,13 +182,29 @@ and `book-pages.ts`, `book-approve.ts`, `book-setup.ts`, `book-pictures.ts`, `bo
   rewritten by "Write the pages": "Write these pages again" is a separate confirmed choice that says what is replaced,
   that approvals are taken back (the text unlocks), and that pages beyond the outline stay. An upload over existing
   pages asks first. The open page is in the address (`manuscript/pages/<n>`), and the first part a book opens on
-  (Describe or Upload) is remembered in this browser.
+  (Describe or Upload) is remembered in this browser. A story page is any page with words except the cover. When some
+  have no questions, Part 3 says "N pages have no questions for the reader yet." with a paid "Suggest questions"
+  button. The open story page has "Suggest questions", or "Suggest again" when it has questions. Typed words must be
+  saved first. Pages a run could not write questions for are listed under "N pages got no questions" (region "No
+  questions"), each with its reason and the button to use on that page.
 - **Approve text**: the pages as readers see them, approved one by one; changing words clears that page's approval only.
-- **Characters and scenes**: art style, cast (main characters), glossary, the family profile (not for Hanukkah), and a
-  scene for each page.
-- **Pictures**: character sheets (approve each main one), page pictures and coloring pages; redo, "use previous", accept;
-  refused items are listed as "could not be drawn".
-- **Publish**: what is still missing, each with a link to the step that fixes it; a preview; first publish or a new
+  A page without questions says "No questions for the reader" (not on the cover).
+- **Characters and scenes**: a status line says what is done and what is next. After the proposal come three numbered
+  parts, "1. Style", "2. Characters" (character sheets; approve each main one) and "3. Scenes", each starting with a line
+  on what to do. The family profile ("Family books"; Hanukkah uses its built-in one) sits before the scenes. Scenes use
+  the page list (below), with states "No scene", "Scene saved" and "Changed". Moving to another page saves typed changes
+  first; a failed save stays on the page.
+- **Pictures**: the spending-limit and refused notices and the buttons that draw the missing pictures and coloring pages
+  come first. Then the page list (below), with states "Missing", "New", "Accepted" and "Stale", beside one large picture
+  with Accept, redo and "Use previous", and its coloring page under it (made once the picture is accepted). Refused items
+  are listed as "could not be drawn".
+- **Page list** (Characters and scenes, Pictures): a list of pages with their state beside one open page, with Previous
+  and Next. Arrow, Home and End keys move focus in the list. When the content is narrow (42rem or less) the list becomes
+  a picker, "Page to show". The open page is in the address (`setup/<n>`, `pictures/<n>`), and a polite live region
+  names the page after a move. The open page's state shows above Previous and Next, and a page named in the address is
+  scrolled into view when the step opens.
+- **Publish**: what is still missing, each with a link to the step that fixes it; a preview (with a line that points to
+  "Preview the book" for reading the whole book); first publish or a new
   version (patch or minor); the earlier versions with Restore; the personalizable tick. Publishing over a published
   book and Restore ask first.
 

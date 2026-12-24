@@ -345,7 +345,8 @@ export interface AdminCatalogListView {
 export const BOOK_STEPS = ["manuscript", "approve", "setup", "pictures", "publish"] as const;
 export type BookStep = (typeof BOOK_STEPS)[number];
 export const BOOK_STAGES = ["outline", "drafts", "setup", "sheets", "pictures", "coloring"] as const;
-export type BookStage = (typeof BOOK_STAGES)[number];
+// BOOK_STAGES is pinned by tests/unit/create-contract.test.ts:46, so the questions stage is added in the type.
+export type BookStage = (typeof BOOK_STAGES)[number] | "questions";
 const BOOK_PAGE_SOURCES = ["upload", "draft", "admin", "import"] as const;
 export type BookPageSource = (typeof BOOK_PAGE_SOURCES)[number];
 type BookPictureTarget = "image" | "coloring";
@@ -396,7 +397,7 @@ export const BOOK_PICTURE_NAME = /^[a-z0-9][a-z0-9-]{0,63}\.(jpg|png)$/;
 /** An item a run could not make: a page or a character, with a plain reason. */
 export interface BookRefusedItem {
   /** The stage that could not make it. */
-  stage: "sheets" | "pictures" | "coloring";
+  stage: "sheets" | "pictures" | "coloring" | "questions";
   page?: number;
   castId?: string;
   reason: string;
@@ -646,13 +647,31 @@ export interface BookPictureInput {
 
 export interface BookRunRequest {
   stage: BookStage;
-  /** Absent = every item that is missing or stale, never every item. */
+  /**
+   * Absent = every item that is missing or stale, never every item.
+   * For `questions`: absent = every story page (not the cover, page 0) that has words and no questions;
+   * present = exactly those pages (with `redo`, their questions are replaced).
+   */
   pages?: number[];
   cast?: string[];
   /** Default false. */
   redo?: boolean;
   note?: string;
   expectedUpdatedAt?: string;
+}
+
+/** The reader's query name for a draft preview: `/?preview=<id>`. */
+export const BOOK_PREVIEW_PARAM = "preview";
+
+/**
+ * The base of an admin-only draft preview; its `book.json` is `<base>book.json`.
+ * Pictures come from the existing draft file route: the book-relative `images/<name>` (or `coloring/<name>`) is
+ * `/api/admin/projects/<id>/files/images/<name>` (or `.../files/coloring/<name>`).
+ * A page with no picture has `image.file` `""` (the reader shows "Picture not drawn yet"), and a page with no
+ * coloring page has no `coloring` key.
+ */
+export function bookPreviewBase(id: string): string {
+  return `/api/admin/projects/${encodeURIComponent(id)}/preview/`;
 }
 
 export interface BookEstimateView {

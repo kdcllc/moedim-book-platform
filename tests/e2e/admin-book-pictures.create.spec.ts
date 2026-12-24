@@ -52,6 +52,17 @@ const complete = (): MockProject => {
   return p;
 };
 
+/** Opens a page through the control on screen: its row in the list, or the page picker on a narrow screen. */
+async function openPage(page: Page, list: "Scenes" | "Pictures", label: string) {
+  const row = page
+    .getByRole("list", { name: list, exact: true })
+    .getByRole("button", { name: new RegExp(`^${label}\\b`) });
+  const picker = page.getByRole("combobox", { name: "Page to show" });
+  await expect(row.or(picker)).toBeVisible();
+  if (await picker.isVisible()) await picker.selectOption(label === "Cover" ? "0" : label.replace("Page ", ""));
+  else await row.click();
+}
+
 async function open(page: Page, projects: MockProjects, hash: string, catalog: unknown[] = []) {
   const m = await mockAdmin(page, { projects, catalog });
   await page.goto(`/admin.html${hash}`);
@@ -74,6 +85,7 @@ test("setup: propose, draw sheets, redo with a note, use the earlier sheet and a
   await expect(page.getByText(/still to come/)).toBeVisible();
   await page.getByRole("button", { name: /^Propose the style, characters and scenes \(about/ }).click();
   await expect(page.getByLabel("Style of the pictures")).toHaveValue("Soft watercolor.", { timeout: 20000 });
+  await openPage(page, "Scenes", "Page 1");
   await expect(page.getByLabel("Scene of Page 1", { exact: true })).toHaveValue("Scene of page 1.");
 
   await page.getByRole("button", { name: /^Draw the missing character sheets \(about/ }).click();
@@ -115,6 +127,7 @@ test("setup: style, characters and scenes are edited and saved as they are typed
     style: { imageStyle: "Bold ink." },
     cast: [{ id: "maya", description: "A girl with a big lamp.", main: true }],
   });
+  await openPage(page, "Scenes", "Page 1");
   await page.getByLabel("Scene of Page 1", { exact: true }).fill("A booth under stars.");
   await page.getByRole("group", { name: "Characters in the picture of Page 1" }).getByLabel("maya").uncheck();
   await expect.poll(() => sent(ps, "PUT", "projects/sukkot/pages/1/scene")).toHaveLength(1);
@@ -127,6 +140,7 @@ test("setup: style, characters and scenes are edited and saved as they are typed
 test("setup: a tick changed while another save is on its way is not lost", async ({ page }) => {
   const ps = withProject(readyForPictures());
   await open(page, ps, "#books/sukkot/setup");
+  await openPage(page, "Scenes", "Page 1");
   const group = page.getByRole("group", { name: "Characters in the picture of Page 1" });
   await page.getByLabel("Scene of Page 1", { exact: true }).fill("A booth under stars.");
   // The first scene save is held back; the tick changes while it is on its way.
@@ -164,6 +178,7 @@ test("setup: a hero tick that is not saved yet survives another save", async ({ 
   const hero = page.getByRole("group", { name: /shown with a face/ }).getByLabel("maya");
   await hero.check();
   // Another save redraws the step; the unsaved tick stays.
+  await openPage(page, "Scenes", "Page 1");
   await page.getByLabel("Scene of Page 1", { exact: true }).fill("A booth under stars.");
   await page.getByRole("button", { name: "Save the scene of Page 1" }).click();
   await expect.poll(() => sent(ps, "PUT", "projects/sukkot/pages/1/scene")).toHaveLength(1);
@@ -184,13 +199,16 @@ test("pictures: they appear as they are made; accept, redo with a note, use the 
       .getByText(/Drawing the pictures/)
       .first(),
   ).toBeVisible();
+  await openPage(page, "Pictures", "Page 3");
   await expect(page.getByRole("img", { name: "Alt text of page 3." })).toBeVisible({ timeout: 30000 });
   await expect(page.getByText("New", { exact: true })).toHaveCount(4);
 
+  await openPage(page, "Pictures", "Page 1");
   await page.getByRole("button", { name: "Accept the picture of Page 1" }).click();
   await expect(page.getByText("Accepted", { exact: true })).toHaveCount(1);
   await expect(page.getByRole("button", { name: "Accept the picture of Page 1" })).toHaveCount(0);
 
+  await openPage(page, "Pictures", "Page 2");
   await page.getByRole("button", { name: "Redo the picture of Page 2 with a note" }).click();
   await page.getByLabel("Note for redrawing Page 2").fill("More stars");
   await page.getByRole("button", { name: /^Redo Page 2 \(about/ }).click();
@@ -217,6 +235,7 @@ test("coloring pages open for each accepted picture", async ({ page }) => {
   for (const pg of p.pages) mockPicture(pg, `p${pg.number}-a.jpg`, pg.number === 1);
   const ps = withProject(p);
   await open(page, ps, "#books/sukkot/pictures");
+  await openPage(page, "Pictures", "Page 1");
   await expect(page.getByRole("list", { name: "Coloring pages" }).getByRole("listitem")).toHaveCount(1);
   await expect(
     page.getByText("Page 2 and Page 3 get their coloring pages after their pictures are accepted."),
@@ -242,6 +261,7 @@ test("the spending limit: the page says what was finished and the limit can be r
   expect(sent(ps, "PUT", "projects/sukkot")[0]?.body).toMatchObject({ capUsd: 30 });
   await expect(page.getByText(/of the \$30\.00 limit for this book/).first()).toBeVisible();
   await page.getByRole("button", { name: /^Draw the missing pictures \(about/ }).click();
+  await openPage(page, "Pictures", "Page 3");
   await expect(page.getByRole("img", { name: "Alt text of page 3." })).toBeVisible({ timeout: 30000 });
 });
 
@@ -249,6 +269,7 @@ test("a picture that fails offers Reload, and pictures have alt text and load la
   const ps = withProject(complete());
   ps.failFiles = ["p1-a.jpg"];
   await open(page, ps, "#books/sukkot/pictures");
+  await openPage(page, "Pictures", "Page 1");
   await expect(page.getByText("This picture could not be shown")).toBeVisible();
   await page.getByRole("button", { name: /^Reload the picture/ }).click();
   const img = page.getByRole("img", { name: "Alt text of page 1." });
@@ -363,6 +384,7 @@ test("a start refused for the spending limit shows the notice, keeps the note, a
   const ps = withProject(p);
   await open(page, ps, "#books/sukkot/pictures");
   await expect(page.getByRole("region", { name: "Spending limit reached" })).toHaveCount(0);
+  await openPage(page, "Pictures", "Page 1");
   await page.getByRole("button", { name: "Redo the picture of Page 1 with a note" }).click();
   await page.getByLabel("Note for redrawing Page 1").fill("Keep this note");
   ps.capRefuseNext = true;
@@ -425,12 +447,14 @@ test("open redo forms and the publish question are forgotten when another book i
   const ps = newProjects();
   ps.items.push(a, b);
   await open(page, ps, "#books/sukkot/pictures");
+  await openPage(page, "Pictures", "Page 1");
   await page.getByRole("button", { name: "Redo the picture of Page 1 with a note" }).click();
   await expect(page.getByLabel("Note for redrawing Page 1")).toBeVisible();
   await page.evaluate(() => {
     window.location.hash = "#books/purim/pictures";
   });
   await expect(page.getByRole("heading", { name: "The Purim Story" })).toBeVisible();
+  await openPage(page, "Pictures", "Page 1");
   await expect(page.getByRole("button", { name: "Redo the picture of Page 1 with a note" })).toBeVisible();
   await expect(page.getByLabel("Note for redrawing Page 1")).toHaveCount(0);
 
@@ -460,6 +484,7 @@ test("pictures: a page that could not be drawn is shown with its page and a plai
   await expect(
     notDrawn.getByText(/^Page 2: Its description holds a word the image service refuses \(blood\)/),
   ).toBeVisible();
+  await openPage(page, "Pictures", "Page 1");
   await expect(page.getByRole("img", { name: "Alt text of page 1." })).toBeVisible();
   await expect(page.getByRole("img", { name: "Alt text of page 2." })).toHaveCount(0);
   // one run note, no leftover "started" line, no price on a button that has nothing to do, and a way forward
@@ -468,6 +493,7 @@ test("pictures: a page that could not be drawn is shown with its page and a plai
   await expect(notDrawn.getByText(/Page 2 has no picture yet\./)).toBeVisible();
   // the run said "done", but the page is not silent about it; a new run starts with none
   await page.getByRole("button", { name: /^Draw the missing pictures \(about/ }).click();
+  await openPage(page, "Pictures", "Page 2");
   await expect(page.getByRole("img", { name: "Alt text of page 2." })).toBeVisible({ timeout: 30000 });
   await expect(notDrawn).toHaveCount(0);
 });
@@ -575,6 +601,7 @@ test("a refused redo keeps the earlier picture and says how to try again; nothin
   await open(page, ps, "#books/sukkot/pictures");
   await expect(page.getByText(/About \$0\.00|about \$0\.00/)).toHaveCount(0);
   await expect(page.getByText(/0 items/)).toHaveCount(0);
+  await openPage(page, "Pictures", "Page 1");
   await page.getByRole("button", { name: "Redo the picture of Page 1 with a note" }).click();
   await page.getByRole("button", { name: /^Redo Page 1 \(about/ }).click();
   const notDrawn = page.getByRole("region", { name: "Not drawn" });

@@ -25,6 +25,17 @@ async function serveWhenPublished(page: Page, isPublished: () => boolean): Promi
   return served;
 }
 
+/** Opens a page through the control on screen: its row in the list, or the page picker on a narrow screen. */
+async function openPage(page: Page, list: "Scenes" | "Pictures", label: string) {
+  const row = page
+    .getByRole("list", { name: list, exact: true })
+    .getByRole("button", { name: new RegExp(`^${label}\\b`) });
+  const picker = page.getByRole("combobox", { name: "Page to show" });
+  await expect(row.or(picker)).toBeVisible();
+  if (await picker.isVisible()) await picker.selectOption(label === "Cover" ? "0" : label.replace("Page ", ""));
+  else await row.click();
+}
+
 test("a whole book in the admin, from New book to Published, then it opens in the reader", async ({ page }) => {
   test.setTimeout(240_000);
   const ps = newProjects();
@@ -71,6 +82,7 @@ test("a whole book in the admin, from New book to Published, then it opens in th
   await expect(page.getByRole("button", { name: /^Draw the missing pictures/ })).toBeDisabled({ timeout: 40000 });
   for (const label of ["Cover", "Page 1", "Page 2", "Page 3"]) {
     const accept = page.getByRole("button", { name: `Accept the picture of ${label}`, exact: true });
+    await openPage(page, "Pictures", label);
     await accept.click();
     await expect(accept).toHaveCount(0);
   }

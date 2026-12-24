@@ -1,4 +1,4 @@
-// Book engine, text stages: the outline of a new book and the words of each page.
+// Book engine, text stages: the outline of a new book, the words of each page and the reader questions of a page.
 // Plain Node, no Azure. Every function takes its clients and its ledger (the context `ctx`), checks the
 // spend cap before each call (callClaudeJson reserves first), reports progress, and returns the items it
 // finished when a later one fails or the cap is reached.
@@ -245,4 +245,78 @@ export async function writeDrafts(
     },
     (o) => o.number,
   );
+}
+
+/** The answer to one page's questions. How many there are is checked in code, so a wrong count is asked again once. */
+const questionsSchema = {
+  type: "object",
+  required: ["questions"],
+  properties: { questions: { type: "array", items: { type: "string", maxLength: 300 } } },
+};
+
+const trimmed = (list) => (list ?? []).map((t) => t.trim()).filter(Boolean);
+
+/** The errors that concern one page's answer only; the other pages go on. */
+const PAGE_ERRORS = new Set(["INVALID_JSON", "CUT_OFF", "CLAUDE_REFUSED"]);
+
+/**
+ * Writes one or two reader questions for story pages, one call each, in order. The cover (page 0) and pages without
+ * words never get any.
+ *   brief, pages (the whole book), only (page numbers; absent = every page with no questions),
+ *   redo (also named pages that have questions), note (the admin's note, applied to each page),
+ *   onItem (awaited with each finished { number, questions }, before the next call).
+ * Returns { status, items: [{ number, questions }], refused: [{ page, outcome, message }], error, spentUsd }.
+ */
+export async function suggestQuestions(
+  { brief, pages = [], only = null, redo = false, note = "", onItem = null },
+  ctx,
+) {
+  const wanted = pages.filter((p) => {
+    if (p.number === 0 || !trimmed(p.text).length) return false;
+    if (only?.length) return only.includes(p.number) && (redo || !trimmed(p.questions).length);
+    return !trimmed(p.questions).length;
+  });
+  const system = loadEnginePrompt("questions").trim();
+  const words = (p) => trimmed(p?.text).join("\n");
+  const refused = [];
+
+  const run = await runItems(
+    ctx,
+    "questions",
+    wanted,
+    async (p) => {
+      const idx = pages.indexOf(p);
+      const content =
+        (brief?.ages ? `${asData("ages of the readers", brief.ages)}\n\n` : "") +
+        `${asData("previous page words", words(pages[idx - 1]) || "(none)")}\n\n` +
+        `${asData("next page words", words(pages[idx + 1]) || "(none)")}\n\n` +
+        (note ? `${asData("note from the author for this page", note)}\n\n` : "") +
+        `${asData(`title of page ${p.number}`, p.title)}\n\n` +
+        `${asData(`words of page ${p.number}`, words(p))}\nWrite the questions for page ${p.number}.`;
+      let ans;
+      try {
+        ans = await askChecked(
+          ctx,
+          { system, content, schema: questionsSchema, script: "engine-text", step: `questions-${p.number}` },
+          (a) => {
+            const n = trimmed(a.questions).length;
+            return n >= 1 && n <= 2 ? [] : [`there must be 1 or 2 questions, not ${n}`];
+          },
+        );
+      } catch (e) {
+        if (!PAGE_ERRORS.has(e?.code)) throw e;
+        refused.push({
+          page: p.number,
+          outcome: e.code === "CLAUDE_REFUSED" ? "refused" : "invalid",
+          message: plainError(e),
+        });
+        return null;
+      }
+      const done = { number: p.number, questions: trimmed(ans.questions) };
+      await onItem?.(done);
+      return done;
+    },
+    (p) => p.number,
+  );
+  return { ...run, items: run.items.filter(Boolean), refused };
 }

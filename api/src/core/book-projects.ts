@@ -26,6 +26,7 @@ import {
 } from "../ports.js";
 import {
   auditBook,
+  carryPictureHash,
   changeProject,
   checkNamed,
   estimateStage,
@@ -41,7 +42,7 @@ import {
   startRun,
   stepOf,
 } from "./book-project-run.js";
-import { handleBookPublish } from "./book-publish.js";
+import { handleBookPublish, previewBook } from "./book-publish.js";
 import {
   BOOK_ID,
   CATALOG_AGES_MAX,
@@ -89,7 +90,7 @@ export const BOOK_LIMITS = {
 const CAST_ID = /^[a-z][a-z0-9-]{0,23}$/;
 const PICTURE_NAME = /^[a-z0-9][a-z0-9-]{0,63}\.(jpg|png)$/;
 const SHEET_NAME = /^[a-z][a-z0-9-]{0,23}-[0-9a-f]{8}\.png$/;
-const STAGES: readonly BookStage[] = ["outline", "drafts", "setup", "sheets", "pictures", "coloring"];
+const STAGES: readonly BookStage[] = ["outline", "drafts", "setup", "sheets", "pictures", "coloring", "questions"];
 const MANUSCRIPT_EXT: Record<string, string> = {
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
   "application/vnd.oasis.opendocument.text": "odt",
@@ -174,9 +175,14 @@ const wordsOfPage = (p: BookPageDraft): BookPageWords => ({
   ...(p.questions ? { questions: p.questions } : {}),
 });
 
-/** Sets new words; the page's approval is cleared when they differ, and nothing else of the page changes. */
+/**
+ * Sets new words; the page's approval is cleared when they differ. When the text is the same (only questions, or
+ * fields outside the hash, changed), its scene and picture stay current (rule 13); nothing else changes.
+ */
 function setWords(p: BookPageDraft, w: BookPageWords): void {
   if (wordsKey(wordsOfPage(p)) === wordsKey(w)) return;
+  const oldHash = hashOf(p);
+  const sameText = JSON.stringify(p.text) === JSON.stringify(w.text);
   p.title = w.title;
   p.text = w.text;
   p.references = w.references;
@@ -185,6 +191,7 @@ function setWords(p: BookPageDraft, w: BookPageWords): void {
   p.approved = false;
   p.approvedHash = null;
   p.source = "admin";
+  if (sameText) carryPictureHash(p, oldHash);
 }
 
 const newPage = (number: number, w: BookPageWords): BookPageDraft => ({
@@ -775,6 +782,12 @@ async function getFile({ ctx, id, args }: Call): Promise<CoreResponse> {
   return fileResponse(got.bytes, IMAGE_TYPES[name.slice(name.lastIndexOf(".") + 1)] ?? "application/octet-stream");
 }
 
+/** The draft as a reader book (contract: book-engine.md, HTTP); pictures load through the draft file route. */
+async function getPreview({ ctx, id }: Call): Promise<CoreResponse> {
+  const res = jsonResponse(200, await previewBook(ctx.stores.files, await loadProject(ctx, id)));
+  return { ...res, headers: { ...res.headers, "cache-control": "private, no-store", "x-robots-tag": "noindex" } };
+}
+
 type Handler = (call: Call) => Promise<CoreResponse>;
 type Action = "from-published" | "check" | "publish" | "restore";
 const publishing =
@@ -807,6 +820,7 @@ const ROUTES: Array<[string, string, Handler]> = [
   ["POST", ":id/run", postRun],
   ["GET", ":id/estimate", getEstimate],
   ["GET", ":id/files/*/*", getFile],
+  ["GET", ":id/preview/book.json", getPreview],
   ["GET", ":id/check", publishing("check")],
   ["POST", ":id/publish", publishing("publish")],
   ["POST", ":id/restore", publishing("restore")],

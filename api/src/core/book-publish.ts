@@ -162,6 +162,21 @@ function buildBook(p: BookProjectRecord, version: string, previous: Book | null)
   return book;
 }
 
+/**
+ * The draft as a reader book, built as publish builds it. The version is the live one or "draft"; a page with no
+ * picture has `image.file` "" and no coloring page.
+ */
+export async function previewBook(files: FileStore, p: BookProjectRecord): Promise<Book> {
+  const previous = p.published ? await readBook(files, p.id, p.published.version) : null;
+  const book = buildBook(p, p.published?.version ?? "draft", previous?.book ?? null);
+  const pages = (book.pages as Array<{ image: { file: string }; coloring?: unknown }>).map((page, i) => {
+    if (p.pages[i].image?.file) return page;
+    const { coloring: _, ...rest } = page;
+    return { ...rest, image: { ...page.image, file: "" } };
+  });
+  return { ...book, pages };
+}
+
 /** Everything that stops a publish, in plain words (rule 6). */
 async function problemsOf(ctx: ProjectContext, p: BookProjectRecord): Promise<string[]> {
   const problems: string[] = [];

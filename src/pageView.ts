@@ -79,20 +79,7 @@ export function buildPage(page: Page, book: Book, glossary: Map<string, Glossary
   if (isCover) root.classList.add("cover");
   root.setAttribute("aria-label", isCover ? book.title : pageName(page));
 
-  const figure = el("div", "page-figure");
-  const src = assetUrl(page.image.file);
-  // CSSOM, not a style attribute: the production CSP (style-src 'self') blocks inline styles.
-  figure.style.setProperty(
-    "--pic",
-    `url("${src.replace(/[\\"]/g, "\\$&").replace(/\n/g, "\\A ").replace(/\r/g, "\\D ")}")`,
-  );
-  const img = el("img", "page-image");
-  img.alt = page.image.alt;
-  img.decoding = "async";
-  img.addEventListener("error", () => figure.classList.add("missing"), { once: true });
-  img.src = src;
-  figure.append(img);
-  root.append(figure);
+  root.append(page.image.file ? buildPicture(page) : buildNoPicture());
 
   const body = el("div", "page-body");
   root.append(body);
@@ -148,6 +135,30 @@ export function buildPage(page: Page, book: Book, glossary: Map<string, Glossary
     body.append(refs);
   }
   return root;
+}
+
+function buildPicture(page: Page): HTMLElement {
+  const figure = el("div", "page-figure");
+  const src = assetUrl(page.image.file);
+  // CSSOM, not a style attribute: the production CSP (style-src 'self') blocks inline styles.
+  figure.style.setProperty(
+    "--pic",
+    `url("${src.replace(/[\\"]/g, "\\$&").replace(/\n/g, "\\A ").replace(/\r/g, "\\D ")}")`,
+  );
+  const img = el("img", "page-image");
+  img.alt = page.image.alt;
+  img.decoding = "async";
+  img.addEventListener("error", () => figure.classList.add("missing"), { once: true });
+  img.src = src;
+  figure.append(img);
+  return figure;
+}
+
+/** A draft page whose picture is not drawn yet: a panel of the picture's size. */
+function buildNoPicture(): HTMLElement {
+  const figure = el("div", "page-figure no-picture");
+  figure.append(el("p", "no-picture-text", "Picture not drawn yet"));
+  return figure;
 }
 
 function buildDedication(page: Page): HTMLElement {

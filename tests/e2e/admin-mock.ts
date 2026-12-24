@@ -554,6 +554,69 @@ function targetsOf(
   );
 }
 
+/** The pages the questions stage writes for: story pages without questions, or the named ones. */
+function questionTargets(m: MockProject, pages: number[] | undefined, redo: boolean): MockPage[] {
+  return m.pages.filter(
+    (p) =>
+      p.number !== 0 &&
+      p.text.length > 0 &&
+      (!pages || pages.includes(p.number)) &&
+      ((redo && !!pages) || !p.questions?.length),
+  );
+}
+
+/** A questions run: one poll, then 1-2 questions per page. The words change (approval resets); picture and scene stay. */
+function startQuestions(m: MockProject, pages: number[] | undefined, redo: boolean, refuse: number[]): void {
+  const targets = questionTargets(m, pages, redo);
+  m.run = {
+    ...idleRun(),
+    state: "running",
+    startedAt: stamp(m.rev),
+    current: {
+      step: "questions",
+      index: 1,
+      total: targets.length,
+      label: "questions",
+      itemStartedAt: stamp(m.rev),
+      avgItemMs: null,
+    },
+  };
+  m.plan = [
+    (p) => {
+      const refused: BookRefusedItem[] = [];
+      for (const pg of targets) {
+        if (refuse.includes(pg.number)) {
+          refused.push({ stage: "questions", page: pg.number, reason: "The writer turned this page down." });
+          continue;
+        }
+        const current = pg.image?.forText === hashOf(pg);
+        pg.questions = [`What happens on page ${pg.number}?`, `Why does page ${pg.number} matter?`].slice(
+          0,
+          (pg.number % 2) + 1,
+        );
+        if (current && pg.image) pg.image.forText = hashOf(pg);
+      }
+      p.rev += 1;
+      p.spentUsd += 0.1;
+      p.run = { ...idleRun(), state: "done", finishedAt: stamp(p.rev), spentUsd: 0.1, refused };
+    },
+  ];
+}
+
+/** The draft as the reader's preview gets it: a page without a picture has an empty file. */
+function previewOf(m: MockProject): unknown {
+  return {
+    title: m.title,
+    pages: m.pages.map((p) => ({
+      number: p.number,
+      title: p.title,
+      text: p.text,
+      ...(p.questions ? { questions: p.questions } : {}),
+      image: { file: p.image ? `images/${p.image.file}` : "", alt: p.scene?.alt ?? "" },
+    })),
+  };
+}
+
 /** Starts a job of the setup, sheets, pictures or coloring stage; each polled step makes one more item. */
 function startWork(
   m: MockProject,
@@ -725,6 +788,12 @@ async function handleProject(route: Route, hit: RegExpExecArray, m: MockProjects
     if (step) step(rec);
     return send(200, viewOf(rec));
   }
+  if (method === "GET" && rest === "preview/book.json") return send(200, previewOf(rec));
+  if (method === "GET" && rest === "estimate" && url.searchParams.get("stage") === "questions") {
+    const asked = url.searchParams.get("pages")?.split(",").map(Number);
+    const items = questionTargets(rec, asked, url.searchParams.get("redo") === "true").length;
+    return send(200, { usd: items / 100, items });
+  }
   if (method === "GET" && rest === "estimate") {
     const stage = url.searchParams.get("stage");
     const asked = url.searchParams.get("pages")?.split(",").map(Number);
@@ -891,6 +960,14 @@ async function handleProject(route: Route, hit: RegExpExecArray, m: MockProjects
     if (m.capRefuseNext) {
       m.capRefuseNext = false;
       return fail(409, "The spending limit for this book was reached.");
+    }
+    if (b.stage === "questions") {
+      if (questionTargets(rec, b.pages, !!b.redo).length === 0)
+        return fail(409, "nothing to do: no item is missing or out of date for this step");
+      startQuestions(rec, b.pages, !!b.redo, m.refusePages);
+      m.refusePages = [];
+      rec.rev += 1;
+      return send(202, viewOf(rec));
     }
     const missing = (rec.outline ?? []).filter((o) => !rec.pages.some((p) => p.number === o.number)).length;
     if (b.stage === "drafts" && !b.redo && missing === 0)

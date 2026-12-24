@@ -757,6 +757,7 @@ body.reader-notice .bottombar {
 
 /* ---------- Questions page ---------- */
 .questions {
+  clear: left; /* below the drop cap of a one-line page, not beside it */
   font-size: 1.12rem;
   line-height: 1.6;
   padding-left: 1.4em;
@@ -772,6 +773,53 @@ body.reader-notice .bottombar {
 }
 .page.cover .page-figure.missing {
   max-height: none;
+}
+
+/* ---------- Draft preview (/?preview=<id>) ---------- */
+body.draft-preview {
+  --draft: 2rem;
+  --top: calc(52px + env(safe-area-inset-top) + var(--draft));
+}
+body.draft-preview .topbar {
+  padding-bottom: var(--draft);
+}
+.draft-marker {
+  position: fixed;
+  top: calc(var(--top) - var(--draft));
+  left: 0;
+  right: 0;
+  z-index: 11;
+  height: var(--draft);
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--paper-edge);
+  color: var(--ink);
+  border-bottom: 2px solid var(--gold);
+  font-family: var(--sans);
+  font-size: 0.8rem;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.page-figure.no-picture {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--paper-edge);
+}
+.no-picture-text {
+  margin: 0;
+  padding: 0 16px;
+  color: var(--ink);
+  font-family: var(--sans);
+  text-align: center;
+}
+@media print {
+  .draft-marker {
+    display: none;
+  }
 }
 
 /* ---------- Hidden Maccabee mouse (family order books) ---------- */

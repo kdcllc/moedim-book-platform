@@ -1,6 +1,6 @@
 // The frame every step of a book project shares: "Step N of 5" above the heading, one sentence on what to do now under
 // it, and Back / Next at the bottom. A Next that is not open yet is disabled and says why in words.
-import { BOOK_STEPS, type BookStep } from "../../create/api-types";
+import { BOOK_PREVIEW_PARAM, BOOK_STEPS, type BookStep } from "../../create/api-types";
 import { canOpen, type ManuscriptPart, partTitle, stepLabel } from "../book-checklist";
 import { button, h } from "../ui";
 
@@ -115,6 +115,7 @@ export function frameStep(body: HTMLElement, o: FrameOptions): HTMLElement {
   }
   const foot = h("nav", { class: "books-foot", "aria-label": "Back and next" });
   if (back) foot.append(button(back.label, back.go));
+  foot.append(previewLink());
   if (forward) {
     const go = button(forward.label, forward.go, { disabled: !forward.open });
     go.dataset.next = "";
@@ -127,6 +128,22 @@ export function frameStep(body: HTMLElement, o: FrameOptions): HTMLElement {
   }
   body.append(foot);
   return body;
+}
+
+/** The draft in the real reader, in a new tab. The book's id is in the address: `#books/<id>/…`, already encoded. */
+function previewLink(): HTMLElement {
+  const id = location.hash.split(/[/?]/)[1] ?? "";
+  return h(
+    "a",
+    {
+      class: "btn",
+      href: `/?${BOOK_PREVIEW_PARAM}=${id}`,
+      target: "_blank",
+      rel: "noopener",
+      "aria-label": "Preview the book (opens in a new tab)",
+    },
+    "Preview the book",
+  );
 }
 
 type Draft = HTMLInputElement | HTMLTextAreaElement;

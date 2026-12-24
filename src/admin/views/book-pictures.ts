@@ -1,12 +1,13 @@
-// The Pictures step of a book project: a grid of pictures with their page, words and state (missing, new, accepted,
-// stale), Accept, Redo with a note and Use the earlier one; coloring pages in a second part that opens for each
-// accepted picture. Also the pieces the setup step shares: the "redo with a note" control and the notice at the
+// The Pictures step of a book project: a page list with each picture's state (missing, new, accepted, stale) beside one
+// large picture with Accept, Redo with a note and Use the earlier one, and its coloring page under it once accepted. Also the pieces the setup step shares: the "redo with a note" control and the notice at the
 // spending limit. Every write goes through the project frame's save queue (`ProjectSession`).
 import { BOOK_NOTE_MAX, type BookPageView, type BookRefusedItem } from "../../create/api-types";
 import { picture } from "../../create/ui";
 import { adminApi } from "../api";
 import { dollars, type ProjectSession, pageLabels } from "../book-checklist";
 import { badge, button, field, h, moneyInput, parseUsd } from "../ui";
+import { syncPrimary } from "./book-frame";
+import { pageList } from "./book-page-list";
 
 type PictureState = "missing" | "new" | "accepted" | "stale";
 type ColoringState = "missing" | "ready" | "stale";
@@ -32,11 +33,8 @@ const STATE_WORDS: Record<PictureState | ColoringState, string> = {
   ready: "Ready",
 };
 
-const stateBadge = (state: PictureState | ColoringState): HTMLElement =>
-  badge(
-    STATE_WORDS[state],
-    state === "accepted" || state === "ready" ? "success" : state === "new" ? "info" : "warning",
-  );
+const stateVariant = (state: PictureState | ColoringState) =>
+  state === "accepted" || state === "ready" ? "success" : state === "new" ? "info" : "warning";
 
 /**
  * What the newest run could not draw in `stage`, with the page or character and a plain reason; false when nothing was
@@ -235,7 +233,7 @@ export function renderPictures(s: ProjectSession): HTMLElement {
     request: () => ({ stage: "pictures" }),
   });
 
-  const cards = v.pages.map((p) => {
+  const pictureCard = (p: BookPageView): HTMLElement => {
     const label = labelOf(p);
     const st = pictureState(p);
     const img = p.image;
@@ -267,9 +265,8 @@ export function renderPictures(s: ProjectSession): HTMLElement {
       { ariaLabel: `Use the previous picture of ${label}` },
     );
     prev.dataset.key = `prev-${p.number}`;
-    return h("li", { class: "books-card books-pic-card" }, [
-      h("h5", {}, p.title ? `${label}: ${p.title}` : label),
-      h("p", {}, stateBadge(st)),
+    return h("div", { class: "books-card books-pic-card books-pic-large" }, [
+      h("h4", {}, p.title ? `${label}: ${p.title}` : label),
       img ? pic(img.url, altOf(p, label)) : h("p", { class: "hint" }, "No picture yet."),
       st === "stale" ? h("p", { class: "hint" }, "The words of this page changed after the picture was made.") : false,
       h(
@@ -290,16 +287,34 @@ export function renderPictures(s: ProjectSession): HTMLElement {
             }),
           )
         : false,
+      coloringOf(s, p, label),
     ]);
-  });
+  };
+
+  const pageOf = (n: number): BookPageView | undefined => v.pages.find((p) => p.number === n);
 
   return h("section", {}, [
     h("h3", {}, "Pictures"),
     capNotice(s, finishedLine(v.pages)),
     refusedNotice(s, "pictures"),
     h("div", { class: "books-block" }, [draw]),
-    h("ol", { class: "books-cards books-grid", "aria-label": "Pictures" }, cards),
     coloringBlock(s, labelOf),
+    pageList({
+      bookId: v.id,
+      step: "pictures",
+      name: "Pictures",
+      entries: v.pages.map((p) => ({ number: p.number, label: labelOf(p), title: p.title })),
+      stateOf: (n) => {
+        const p = pageOf(n);
+        const st = p ? pictureState(p) : "missing";
+        return { text: STATE_WORDS[st], variant: stateVariant(st) };
+      },
+      render: (n) => {
+        const p = pageOf(n);
+        return p ? pictureCard(p) : h("div", {});
+      },
+      shown: syncPrimary,
+    }),
   ]);
 }
 
@@ -331,53 +346,63 @@ function coloringBlock(s: ProjectSession, labelOf: (p: BookPageView) => string):
   ]
     .filter(Boolean)
     .join(" ");
-  const cards = open.map((p) => {
-    const label = labelOf(p);
-    const st = coloringState(p);
-    const col = p.coloring;
-    const prev = button(
-      "Use previous",
-      () =>
-        void s.save(
-          {
-            working: `Going back to the earlier coloring page of ${label}…`,
-            done: `${label} has its earlier coloring page again.`,
-            buttons: [prev],
-          },
-          (e) => adminApi.putPicture(v.id, p.number, { target: "coloring", usePrevious: true, expectedUpdatedAt: e }),
-        ),
-      { ariaLabel: `Use the previous coloring page of ${label}` },
-    );
-    prev.dataset.key = `cprev-${p.number}`;
-    return h("li", { class: "books-card books-pic-card" }, [
-      h("h5", {}, p.title ? `${label}: ${p.title}` : label),
-      h("p", {}, stateBadge(st)),
-      col ? pic(col.url, `Coloring page for ${label}`) : h("p", { class: "hint" }, "No coloring page yet."),
-      st === "stale" ? h("p", { class: "hint" }, "The picture changed after this coloring page was made.") : false,
-      col?.previous ? h("div", { class: "books-actions" }, [prev]) : false,
-      col
-        ? redoControl(
-            `col-${p.number}`,
-            "Redo with a note",
-            `Redo the coloring page of ${label} with a note`,
-            (close) =>
-              redoForm(s, {
-                key: `colnote-${p.number}`,
-                label: `Redo coloring of ${label}`,
-                stage: "coloring",
-                page: p.number,
-                noteLabel: `Note for redrawing the coloring page of ${label}`,
-                close,
-              }),
-          )
-        : false,
-    ]);
-  });
   return h("section", { class: "books-block" }, [
     h("h4", {}, "Coloring pages"),
     h("p", { class: "hint" }, hintLine),
     refusedNotice(s, "coloring"),
     make,
-    h("ol", { class: "books-cards books-grid", "aria-label": "Coloring pages" }, cards),
+  ]);
+}
+
+/** The coloring page of one page, with its actions: it opens once the picture is accepted. */
+function coloringOf(s: ProjectSession, p: BookPageView, label: string): HTMLElement {
+  const v = s.view;
+  const title = h("h5", {}, "Coloring page");
+  const hint = (text: string): HTMLElement =>
+    h("div", { class: "books-coloring" }, [title, h("p", { class: "hint" }, text)]);
+  if (p.number === 0) return hint("The cover has no coloring page.");
+  if (!(p.image?.accepted && !p.image.stale)) return hint("It can be made after this picture is accepted.");
+  const st = coloringState(p);
+  const col = p.coloring;
+  const prev = button(
+    "Use previous",
+    () =>
+      void s.save(
+        {
+          working: `Going back to the earlier coloring page of ${label}…`,
+          done: `${label} has its earlier coloring page again.`,
+          buttons: [prev],
+        },
+        (e) => adminApi.putPicture(v.id, p.number, { target: "coloring", usePrevious: true, expectedUpdatedAt: e }),
+      ),
+    { ariaLabel: `Use the previous coloring page of ${label}` },
+  );
+  prev.dataset.key = `cprev-${p.number}`;
+  return h("div", { class: "books-coloring" }, [
+    title,
+    h("ol", { class: "books-cards", "aria-label": "Coloring pages" }, [
+      h("li", {}, [
+        h("p", {}, badge(`Coloring: ${STATE_WORDS[st]}`, stateVariant(st))),
+        col ? pic(col.url, `Coloring page for ${label}`) : h("p", { class: "hint" }, "No coloring page yet."),
+        st === "stale" ? h("p", { class: "hint" }, "The picture changed after this coloring page was made.") : false,
+        col?.previous ? h("div", { class: "books-actions" }, [prev]) : false,
+        col
+          ? redoControl(
+              `col-${p.number}`,
+              "Redo with a note",
+              `Redo the coloring page of ${label} with a note`,
+              (close) =>
+                redoForm(s, {
+                  key: `colnote-${p.number}`,
+                  label: `Redo coloring of ${label}`,
+                  stage: "coloring",
+                  page: p.number,
+                  noteLabel: `Note for redrawing the coloring page of ${label}`,
+                  close,
+                }),
+            )
+          : false,
+      ]),
+    ]),
   ]);
 }

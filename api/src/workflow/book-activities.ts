@@ -2,6 +2,7 @@
 // scratch folder) and finishBookRun. Items are saved as they finish (files, cost entries, record changes), so a crash
 // or retry loses at most the one call in flight and never pays twice.
 import { promises as fsp } from "node:fs";
+import { carryPictureHash, hashOf } from "../core/book-project-run.js";
 import { loadConfig, runBookStage } from "../pipeline.js";
 import {
   type BookPageDraft,
@@ -70,6 +71,21 @@ const firstLine = (e: unknown, max = 300): string => {
 const sameInstance = (run: RunRecord, id?: string): boolean => !run.instanceId || !id || run.instanceId === id;
 
 /**
+ * A page's new questions replace its old ones, as a words change: the approval is reset, and the scene and picture
+ * stay current (rule 13). A page whose words or questions the admin changed during the run is left alone.
+ */
+function mergeQuestions(page: BookPageDraft, before: BookPageDraft | undefined, questions?: string[]): void {
+  if (!before || !same(before.text, page.text) || !same(before.questions, page.questions)) return;
+  if (same(page.questions, questions)) return;
+  const oldHash = hashOf(page);
+  if (questions?.length) page.questions = questions;
+  else delete page.questions;
+  page.approved = false;
+  page.approvedHash = null;
+  carryPictureHash(page, oldHash);
+}
+
+/**
  * Merges one change of a run into `rec`, item by item. `snap` is the project the run started from: a part the admin
  * changed since then is left alone. A picture drawn for words that changed stays on the page and shows as stale
  * (image.forText no longer matches textHash).
@@ -99,6 +115,14 @@ function mergeBookChange(rec: BookProjectRecord, snap: BookProjectRecord, change
       // Words the admin typed during the run win over the draft.
       if (!before || !same(before.text, page.text)) continue; // also a page the admin added meanwhile
       for (const k of TEXT_KEYS) if (k in item) Object.assign(page, { [k]: item[k] });
+      continue;
+    }
+    if ("questions" in item) {
+      mergeQuestions(
+        page,
+        snap.pages.find((p) => p.number === item.number),
+        item.questions,
+      );
       continue;
     }
     for (const k of ["scene", "image", "coloring"] as const) if (k in item) Object.assign(page, { [k]: item[k] });

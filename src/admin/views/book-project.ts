@@ -34,6 +34,7 @@ import { button, emptyState, h, loadingState, msgRegion, pageHeader, setMsg, typ
 import { renderApprove } from "./book-approve";
 import { frameStep, syncPrimary } from "./book-frame";
 import { renderManuscript } from "./book-manuscript";
+import { setOpenPage } from "./book-page-list";
 import { showPage } from "./book-pages";
 import { renderPictures } from "./book-pictures";
 import { renderPublish } from "./book-publish";
@@ -139,6 +140,7 @@ function drawHead(l: Live): void {
 const STAGE_STEP: Record<string, BookStep> = {
   outline: "manuscript",
   drafts: "manuscript",
+  questions: "manuscript",
   setup: "setup",
   sheets: "setup",
   pictures: "pictures",
@@ -536,6 +538,10 @@ export async function mountProject(ctx: ViewContext, params: string[]): Promise<
   if (part === "describe" || part === "upload") rememberStart(id, part);
   const pageNo = Number(pageSeg);
   if (part === "pages" && pageSeg !== undefined && view.pages.some((p) => p.number === pageNo)) showPage(id, pageNo);
+  // `#books/<id>/setup/<n>` and `#books/<id>/pictures/<n>` open that page.
+  const listPage = Number(partSeg);
+  if ((shown === "setup" || shown === "pictures") && partSeg && view.pages.some((p) => p.number === listPage))
+    setOpenPage(id, shown, listPage);
   const l: Live = {
     ctx,
     id,

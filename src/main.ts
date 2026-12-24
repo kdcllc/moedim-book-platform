@@ -1,14 +1,6 @@
 import "./styles.css";
 import { readerSignInHelp } from "./account-help";
-import {
-  bookUrls,
-  contentCacheName,
-  markNoindex,
-  readBookParam,
-  setSearchTags,
-  WAKING_LINE,
-  type WaitState,
-} from "./books";
+import { bookUrls, contentCacheName, markNoindex, setSearchTags, WAKING_LINE, type WaitState } from "./books";
 import { downloadColoring, printColoring } from "./coloring";
 import { signInPageHref } from "./create/account";
 import { DEFAULT_BOOK_ID } from "./create/api-types";
@@ -16,16 +8,16 @@ import {
   assetUrl,
   BookLoadError,
   CREATE_AVAILABLE,
-  catalogKey,
+  emptyDraft,
   hashIsDedication,
   type LoadedBook,
   loadBook,
   needsResave,
   ORDERS_VIA_API,
-  orderIdFrom,
   pictureUrls,
+  previewRefused,
+  readerPlan,
   readHash,
-  shareTokenFrom,
   store,
   writeHash,
 } from "./data";
@@ -59,22 +51,14 @@ const ui = {
 
 // A family book is opened as "/?order=<id>"; without it the foundation book is read.
 // "/?share=<token>" opens a shared family book read-only without sign-in; it wins over "?order=".
-const shareToken = shareTokenFrom(location.search);
-const orderId = shareToken ? null : orderIdFrom(location.search);
-// "/?book=<id>" opens a catalog book; it is ignored when "share" or "order" is present. null: the id is not valid.
-const hasSource =
-  new URLSearchParams(location.search).has("share") || new URLSearchParams(location.search).has("order");
-const bookId: string | null = hasSource ? DEFAULT_BOOK_ID : readBookParam(location.search);
-// A family or shared book is private: search engines are asked to skip the page before anything is drawn.
-if (hasSource) markNoindex();
+// "/?book=<id>" opens a catalog book; it is ignored when "share" or "order" is present.
+// "/?preview=<id>" opens a draft for an admin; it wins over all of them (see `readerPlan`).
+const plan = readerPlan(location.search);
+const { previewId, shareToken, orderId, hasSource, bookId, badShare } = plan;
+const bookKey = plan.positionKey;
+// A preview, family or shared book is private: search engines are asked to skip the page before anything is drawn.
+if (plan.noindex) markNoindex();
 const contentCache = (): string => contentCacheName(bookId ?? DEFAULT_BOOK_ID);
-// A shared book keeps its own reading position (the token itself is never used as a storage key).
-const bookKey: string | null = shareToken
-  ? `share-${shareToken.slice(0, 12)}`
-  : (orderId ?? catalogKey(bookId ?? DEFAULT_BOOK_ID));
-const isFamilyBook = Boolean(shareToken || orderId);
-// A "?share=" value that is not a valid token is still a share attempt: it shows the notice, not the foundation book.
-const badShare = !shareToken && new URLSearchParams(location.search).has("share");
 const MAKE_LABEL = "Make your own family book";
 
 /** A real link to the wizard; shown only in builds that include it. Same-origin Referer would carry a share token, so no referrer is sent. */
@@ -107,7 +91,7 @@ function showWait(state: WaitState): void {
 }
 
 // Until the book's own title is known, another book's page must not name Hanukkah (the static page does).
-if (isFamilyBook || (bookId !== null && bookId !== DEFAULT_BOOK_ID)) {
+if (plan.isPrivate || (bookId !== null && bookId !== DEFAULT_BOOK_ID)) {
   ui.title.textContent = "moedim.dev";
   document.title = "moedim.dev";
 }
@@ -115,19 +99,25 @@ if (isFamilyBook || (bookId !== null && bookId !== DEFAULT_BOOK_ID)) {
 async function start(): Promise<void> {
   if (badShare) throw new BookLoadError("shared book: invalid link", 404);
   if (bookId === null) throw new BookLoadError("book: invalid id", 404);
-  data = await loadBook(orderId, shareToken, bookId, showWait);
+  data = await loadBook(orderId, shareToken, bookId, showWait, previewId);
   const titleLine = data.book.personalization?.titleLine;
   document.title = titleLine ? `${data.book.title} — ${titleLine}` : data.book.title;
-  if (!isFamilyBook && bookId !== null) setSearchTags(bookId, data.book);
-  // Family and shared books are never put into a cache from the page (the service worker ignores /api/ and order files).
-  if (isFamilyBook) {
+  if (plan.searchTags && bookId !== null) setSearchTags(bookId, data.book);
+  // Preview, family and shared books are never put into a cache from the page (the service worker ignores /api/ and order files).
+  if (!plan.offline) {
     ui.offlineBtn.hidden = true;
     ui.offlineStatus.hidden = true;
   }
+  if (previewId) showDraftMarker();
   refreshVoices();
   ui.title.textContent = data.book.title;
   buildSources();
   buildBookInfo();
+
+  if (emptyDraft(previewId, data.pages)) {
+    showNotice("This draft has no pages yet.");
+    return;
+  }
 
   views = [...data.pages];
   const dedication = dedicationView(data.book);
@@ -143,12 +133,39 @@ async function start(): Promise<void> {
   // A new version of this book was published since this device saved it offline: save it again.
   // Order books are never put into a cache from the page.
   if (
-    !isFamilyBook &&
+    plan.offline &&
     data.book.version &&
     needsResave(store.getSavedVersion(bookId ?? DEFAULT_BOOK_ID), data.book.version) &&
     navigator.onLine !== false
   )
     void saveOffline(true);
+}
+
+/** The "Draft preview" bar under the header. It takes its own row (styles.css moves the book down), so it covers nothing. */
+function showDraftMarker(): void {
+  if (document.querySelector(".draft-marker")) return;
+  const marker = el("p", "draft-marker", "Draft preview: readers do not see this yet");
+  marker.setAttribute("role", "note");
+  marker.tabIndex = 0;
+  document.body.classList.add("draft-preview");
+  document.querySelector(".topbar")?.after(marker);
+}
+
+/** A message in place of the book: the reading controls are hidden. */
+function showNotice(text: string, link?: HTMLAnchorElement): void {
+  document.body.classList.add("reader-notice");
+  ui.stage.textContent = "";
+  const box = el("div", "notice-box");
+  const h = el("h2", undefined, text);
+  h.tabIndex = -1;
+  box.append(h);
+  if (link) {
+    const links = el("p", "notice-links");
+    links.append(link);
+    box.append(links);
+  }
+  ui.stage.append(box);
+  h.focus();
 }
 
 // ---------------------------------------------------------------- rendering
@@ -171,7 +188,7 @@ function render(): void {
       page.setAttribute("aria-hidden", "true");
     }
     // "Make your own family book" on the foundation book's cover and last page (wizard builds only).
-    if (CREATE_AVAILABLE && !isFamilyBook && (view.number === 0 || view === views[views.length - 1])) {
+    if (CREATE_AVAILABLE && plan.makeLink && (view.number === 0 || view === views[views.length - 1])) {
       const wrap = el("p", "make-wrap");
       wrap.append(makeLink("make-link"));
       page.querySelector(".page-body")?.append(wrap);
@@ -288,6 +305,7 @@ function go(dir: 1 | -1): void {
 }
 
 function goTo(i: number): void {
+  if (!views.length) return;
   index = Math.max(0, Math.min(views.length - 1, i));
   render();
 }
@@ -447,9 +465,11 @@ function buildBookInfo(): void {
   foot.querySelector(".make-wrap")?.remove();
   foot.querySelector(".library-wrap")?.remove();
   if (CREATE_AVAILABLE) {
-    const wrap = el("p", "make-wrap");
-    wrap.append(makeLink("make-link"));
-    info.before(wrap);
+    if (!previewId) {
+      const wrap = el("p", "make-wrap");
+      wrap.append(makeLink("make-link"));
+      info.before(wrap);
+    }
     // The catalog of books (wizard and dev builds only).
     const lib = el("p", "make-wrap library-wrap");
     const a = el("a", "make-link", "Library");
@@ -1083,10 +1103,17 @@ function fail(err: unknown): void {
   const status = err instanceof BookLoadError ? err.status : 0;
   const sharedHandled = (!!shareToken || badShare) && (status === 404 || status === 401);
   // Only an explicit non-default ?book= id gets the "not found" message; the default book keeps the generic error.
-  const bookMissing = !isFamilyBook && !badShare && !hasSource && bookId !== DEFAULT_BOOK_ID && status === 404;
+  const bookMissing = !plan.isPrivate && !badShare && !hasSource && bookId !== DEFAULT_BOOK_ID && status === 404;
   const handled = bookMissing || sharedHandled || (!!orderId && ORDERS_VIA_API && (status === 401 || status === 404));
-  if (handled) console.warn(err);
+  const refused = previewRefused(previewId, status);
+  if (handled || refused) console.warn(err);
   else console.error(err);
+  if (refused) {
+    const signIn = el("a", "notice-btn", "Go to the admin page");
+    signIn.href = "/admin.html";
+    showNotice("This preview is only for the site's admins. Sign in on the admin page first.", signIn);
+    return;
+  }
   if (bookMissing) {
     // The page header must not name Hanukkah's book above a "not found" message.
     ui.title.textContent = "moedim.dev";
@@ -1137,11 +1164,13 @@ function fail(err: unknown): void {
     h.focus();
     return;
   }
-  const what = shareToken
-    ? "This shared book could not be opened."
-    : orderId
-      ? `This family book (${orderId}) could not be opened.`
-      : "The book could not be opened.";
+  const what = previewId
+    ? "This draft preview could not be opened."
+    : shareToken
+      ? "This shared book could not be opened."
+      : orderId
+        ? `This family book (${orderId}) could not be opened.`
+        : "The book could not be opened.";
   const line = el("p", "loading", `${what} Please check your connection and try again.`);
   line.setAttribute("role", "alert");
   const retry = el("button", "text-btn load-retry", "Try again");
