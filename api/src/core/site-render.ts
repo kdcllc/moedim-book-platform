@@ -99,7 +99,7 @@ const coverOf = (site: string, b: SiteBook, f: BookFacts): string | null => {
 /** The sitemap: the library and every given (published) book, each with its own lastmod and cover. */
 export function renderSitemap(site: string, books: SiteBook[]): string {
   const url = (loc: string, extra = "") => `  <url>\n    <loc>${escapeMarkup(loc)}</loc>\n${extra}  </url>\n`;
-  // Only addresses whose own canonical is that same address: "/" names /books/hanukkah as its canonical, so it is not listed.
+  // Only addresses whose own canonical is that same address: the home page is the reader, not a book page, so it is not listed.
   const out = [url(`${site}/library.html`)];
   for (const b of books) {
     const mod = W3C_DATETIME.test(b.updatedAt) && !Number.isNaN(Date.parse(b.updatedAt));

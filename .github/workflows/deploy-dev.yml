@@ -271,8 +271,8 @@ jobs:
             local body
             body=$(curl -sL --max-time 30 "https://$host$1" 2>/dev/null || true)
             case "$2" in
-              book) printf '%s' "$body" | grep -q 'rel="canonical"' ;;
-              *) printf '%s' "$body" | grep -q '<urlset' ;;
+              book) grep -q 'rel="canonical"' <<<"$body" ;;
+              *) grep -q '<urlset' <<<"$body" ;;
             esac
           }
           for item in "/books/hanukkah book" "/sitemap.xml sitemap"; do

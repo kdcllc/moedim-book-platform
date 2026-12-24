@@ -158,7 +158,7 @@ rendering). The public address is `SITE_URL`; unset (or not an http(s) address) 
 the Host header is never used. Publishing a book changes them at once (no deploy); a cached copy lives 5 minutes plus
 `stale-while-revalidate`.
 
-- `GET /api/site/sitemap.xml`: `application/xml`. Absolute URLs for `/library.html` (the home page is not listed: its canonical is `/books/hanukkah`) and `/books/<id>` of every
+- `GET /api/site/sitemap.xml`: `application/xml`. Absolute URLs for `/library.html` (the home page is not listed: it is the reader) and `/books/<id>` of every
   `published` book, with `lastmod` from the record's `updatedAt` (omitted when it is not a W3C datetime) and the cover as `image:image`.
 - `GET /api/site/books/<id>`: a small HTML page without script: title, subtitle, ages, cover, a short description (at most 160
   characters, cut at a word), the page titles, the first story page, a "Read the book" link (`/?book=<id>`, `/` for `hanukkah`) and a link

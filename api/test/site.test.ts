@@ -139,7 +139,7 @@ describe("the sitemap", () => {
     expect(bad.slice(0, bad.indexOf("</url>"))).not.toContain("lastmod");
   });
 
-  it("lists only addresses whose own canonical is that address (not the home page, which points at /books/hanukkah)", async () => {
+  it("lists only addresses whose own canonical is that address (not the home page, which is the reader)", async () => {
     const { h } = await setup({ title: "Purim" });
     await h.stores.catalog.put(catalogEntry("hanukkah", { personalizable: false }));
     await h.stores.files.put("books", "hanukkah", "v/1.0.0/book.json", enc(JSON.stringify(book())), "application/json");
