@@ -45,6 +45,8 @@ export interface BookActivityDeps {
   workspaceRoot?: string;
   clients?: Parameters<typeof runBookStage>[1] extends infer D ? (D extends { clients?: infer C } ? C : never) : never;
   now?: () => Date;
+  /** Where the run's log lines go (keys are already redacted); the Functions host sends console output to the logs. */
+  log?: (line: string) => void;
 }
 
 const RETRIES = 5;
@@ -226,6 +228,8 @@ export async function runBookStageActivity(input: BookStageInput, deps: BookActi
         {
           config,
           env,
+          // The provider's own error text reaches only this log, never the admin page (scripts/engine/run.mjs).
+          log: (line: string) => (deps.log ?? console.warn)(`book ${bookId} ${req.stage}: ${line}`),
           clients: deps.clients,
           onProgress,
           // Files and cost entry first, then the record: a crash after this loses nothing finished.
