@@ -79,7 +79,8 @@ const parseBucket = (raw: string | null): OrderBucket | null =>
   raw && (BUCKETS as string[]).includes(raw) ? (raw as OrderBucket) : null;
 
 function ownerLink(o: AdminOrder): HTMLElement {
-  return h("a", { href: hrefOf("people", o.ownerId) }, o.ownerEmail || o.ownerId);
+  const who = o.ownerEmail || o.ownerId;
+  return h("a", { href: hrefOf("people", o.ownerId), title: who }, who);
 }
 
 function retryBox(err: unknown, retry: () => void): HTMLElement {
@@ -143,7 +144,7 @@ function listTable(rows: AdminOrder[], control: (o: AdminOrder) => HTMLElement |
       rows.map((o) =>
         row(
           [
-            h("a", { href: hrefOf("orders", o.orderId) }, o.orderId),
+            h("a", { href: hrefOf("orders", o.orderId), title: o.orderId }, o.orderId),
             ownerLink(o),
             o.deleted ? "" : o.baseBook,
             statusBadge(o),
