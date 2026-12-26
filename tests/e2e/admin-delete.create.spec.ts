@@ -77,7 +77,9 @@ test.describe("delete an order", () => {
     expect(m.writes()).toEqual([]);
 
     await deleteOrder(page, "ord-new").click();
+    const answered = page.waitForResponse((r) => r.request().method() === "DELETE");
     await confirm(page).click();
+    expect((await answered).status()).toBe(204);
     await expect(orderRow(page, "ord-new")).toHaveCount(0);
     await expect(orderRow(page, "ord-done")).toHaveCount(1);
     await expect(page.getByText("Order deleted.")).toBeVisible();
@@ -115,7 +117,7 @@ test.describe("delete an order", () => {
     m.data.deleteRefuse = "a run is in progress; wait for it to finish";
     await deleteOrder(page, "ord-new").click();
     await confirm(page).click();
-    await expect(dialog(page).getByRole("alert")).toHaveText("a run is in progress; wait for it to finish");
+    await expect(dialog(page).getByRole("alert")).toHaveText("This book is being made. Try again when it finishes.");
     await dialog(page).getByRole("button", { name: "Cancel" }).click();
     await expect(orderRow(page, "ord-new")).toHaveCount(1);
   });
@@ -146,6 +148,7 @@ test.describe("delete a person", () => {
     const sent = page.waitForRequest((r) => r.method() === "DELETE");
     await confirm(page).click();
     expect((await sent).headers()["content-type"]).toContain("application/json");
+    expect((await (await sent).response())?.status()).toBe(200);
     await expect(page).toHaveURL(/#people$/);
     await expect(page.getByText("Person deleted.")).toBeVisible();
     await expect(page.getByRole("button", { name: "Open bo@example.test" })).toBeVisible();

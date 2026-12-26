@@ -86,6 +86,26 @@ function unmount(): void {
   selected = null;
 }
 
+/** Explicit table roles and a label on each cell, so a table shown as stacked cards on a phone stays a table. */
+function stackable(table: HTMLElement, labels: string[]): HTMLElement {
+  table.classList.add("pp-stack");
+  table.setAttribute("role", "table");
+  for (const [selector, role] of [
+    ["thead, tbody", "rowgroup"],
+    ["tr", "row"],
+    ["th", "columnheader"],
+    ["td", "cell"],
+  ] as const) {
+    for (const el of table.querySelectorAll(selector)) el.setAttribute("role", role);
+  }
+  for (const tr of table.querySelectorAll("tbody tr")) {
+    [...tr.children].forEach((td, i) => {
+      if (!td.hasAttribute("colspan")) td.setAttribute("data-label", labels[i] ?? "");
+    });
+  }
+  return table;
+}
+
 function personBadges(p: AdminPerson): Array<HTMLElement | null> {
   return [p.owner ? badge("owner", "neutral") : p.admin ? badge("admin", "info") : null];
 }
@@ -136,6 +156,7 @@ function peopleSection(): HTMLElement[] {
     if (all.length && !shown.length) {
       tbody.append(h("tr", {}, h("td", { colspan: "5" }, "No one matches that search.")));
     }
+    stackable(table, ["Person", "Name", ...SORT_COLS.map((c) => c.label)]);
     count.textContent = query.trim() ? `${shown.length} of ${all.length} shown.` : "";
     for (const [key, { th }] of sortBtns) {
       th.setAttribute("aria-sort", key === sortKey ? (sortDir === "asc" ? "ascending" : "descending") : "none");
@@ -162,11 +183,12 @@ function peopleSection(): HTMLElement[] {
       return th;
     }),
   ]);
+  const table = h("table", { class: "adm-table pp-table" }, [h("thead", {}, cols), tbody]);
   draw();
 
   return [
     h("div", { class: "pp-tools" }, [searchField.root, count]),
-    tableWrap("People and their spending", h("table", { class: "adm-table pp-table" }, [h("thead", {}, cols), tbody])),
+    tableWrap("People and their spending", table),
     ...(all.length ? [] : [h("p", { class: "hint" }, "Nobody has signed in yet.")]),
   ];
 }
@@ -302,6 +324,9 @@ function renderDetail(root: HTMLElement, books: AdminBook[], openCost: Map<strin
     );
   });
 
+  const bookCols = ["Book", "Links", "Step", "Run", "Spent", "Cap", "Created", "Updated"];
+  const bookTable = h("table", { class: "adm-table" }, [head(bookCols, [4, 5]), h("tbody", {}, bookRows)]);
+
   // cap override
   const capInput = moneyInput(p.capOverrideUsd != null ? String(p.capOverrideUsd) : "");
   const capField = field(
@@ -425,13 +450,7 @@ function renderDetail(root: HTMLElement, books: AdminBook[], openCost: Map<strin
       ),
     ]),
     h("h3", {}, "Books"),
-    tableWrap(
-      "Books of this person",
-      h("table", { class: "adm-table" }, [
-        head(["Book", "Links", "Step", "Run", "Spent", "Cap", "Created", "Updated"], [4, 5]),
-        h("tbody", {}, bookRows),
-      ]),
-    ),
+    tableWrap("Books of this person", stackable(bookTable, bookCols)),
     ...(books.length ? [] : [h("p", { class: "hint" }, "No books yet.")]),
     costsMsg,
     costsHolder,

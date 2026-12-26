@@ -123,3 +123,65 @@
   margin: 0;
   overflow-wrap: anywhere;
 }
+
+/* Phones: each row of the People and Books tables is a card of "label: value" lines. */
+@media (max-width: 29.99rem) {
+  table.adm-table.pp-stack,
+  table.pp-stack tbody,
+  table.pp-stack tr {
+    display: block;
+  }
+  /* The headers stay for screen readers; only the sort buttons are still seen. */
+  table.pp-stack thead tr {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--space-3);
+  }
+  table.pp-stack thead {
+    display: block;
+  }
+  table.adm-table.pp-stack th {
+    border: 0;
+  }
+  table.adm-table.pp-stack th:not(.pp-sort) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  table.adm-table.pp-stack:not(.pp-table) thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  table.pp-stack tbody tr {
+    padding: var(--space-2) 0;
+    border-top: 1px solid var(--border);
+  }
+  table.adm-table.pp-stack td {
+    display: grid;
+    grid-template-columns: 7rem minmax(0, 1fr);
+    align-items: center;
+    justify-items: start;
+    gap: var(--space-2);
+    padding: var(--space-1) var(--space-3);
+    border: 0;
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  table.adm-table.pp-stack td[data-label]::before {
+    content: attr(data-label) ":";
+    color: var(--ink-soft);
+    font-size: var(--text-sm);
+    font-weight: 400;
+  }
+  table.pp-stack td[colspan] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

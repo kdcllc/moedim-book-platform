@@ -1,6 +1,6 @@
 // Orders (`#orders`, `#orders/<orderId>`): read-only list of family-book orders and one order's timeline and costs.
 import { type AdminCost, type AdminOrder, WIZARD_STEPS } from "../../create/api-types";
-import { adminApi } from "../api";
+import { AdminApiError, adminApi } from "../api";
 import { hrefOf } from "../router";
 import {
   type BadgeVariant,
@@ -124,6 +124,8 @@ function askDelete(ctx: ViewContext, o: AdminOrder, done: () => void): void {
       ? { label: `Type the order id (${o.orderId}) to confirm`, matches: (v) => v.trim() === o.orderId }
       : undefined,
     run: () => adminApi.deleteOrder(o.orderId),
+    errorText: (e) =>
+      e instanceof AdminApiError && e.status === 409 ? "This book is being made. Try again when it finishes." : null,
     done: () => {
       ctx.say("Order deleted.");
       done();
