@@ -1198,18 +1198,18 @@ fieldset.book-choice {
   }
 }
 @media (min-width: 60rem) {
-  .wiz-layout:has(> .wiz-side[hidden]) {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  #app.wizard:has(.wiz-side[hidden]) {
-    max-width: 40rem;
-  }
   #app.wizard {
     max-width: 66rem;
   }
   .wiz-layout {
     grid-template-columns: 16rem minmax(0, 1fr);
     align-items: start;
+  }
+  .wiz-layout:has(> .wiz-side[hidden]) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #app.wizard:has(.wiz-side[hidden]) {
+    max-width: 40rem;
   }
   .stepper-line {
     display: none;

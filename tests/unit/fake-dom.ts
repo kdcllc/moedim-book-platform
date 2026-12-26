@@ -1,7 +1,7 @@
 // A very small DOM for unit tests in the node environment: just what src/dom.ts, src/create/ui.ts, the theme toggle,
 // the step list and the book panel use.
 
-export class FakeNode {
+class FakeNode {
   parentElement: FakeElement | null = null;
   childNodes: FakeNode[] = [];
   get textContent(): string {
@@ -24,7 +24,7 @@ export class FakeNode {
   }
 }
 
-export class FakeText extends FakeNode {
+class FakeText extends FakeNode {
   constructor(private readonly text: string) {
     super();
   }

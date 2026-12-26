@@ -100,11 +100,6 @@ a {
   gap: var(--space-3);
   margin-top: var(--space-4);
 }
-/* The unseen radio still covers its segment (the generic input rules above would shrink it). */
-.shell .theme-toggle input[type="radio"] {
-  width: 100%;
-  height: 100%;
-}
 .shell-brand h1 {
   font-family: var(--serif);
   font-size: var(--text-lg);
@@ -173,6 +168,11 @@ a {
   accent-color: var(--accent);
   min-height: 0;
   width: auto;
+}
+/* The unseen radio still covers its segment (the generic input rules would shrink it). */
+.shell .theme-toggle input[type="radio"] {
+  width: 100%;
+  height: 100%;
 }
 .shell input:focus-visible,
 .shell select:focus-visible,
