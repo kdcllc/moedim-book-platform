@@ -1,4 +1,5 @@
 // The admin page frame: skip link, sidebar nav, account widget, phone menu button, main region.
+import { mountThemeToggle } from "../shared/theme";
 import { h } from "./ui";
 
 export interface Shell {
@@ -70,7 +71,8 @@ export function buildShell(app: HTMLElement): Shell {
       menu,
     ]),
     nav,
-    account,
+    // Sidebar footer when wide, top bar on a phone. The shell is built once, so the toggle mounts once.
+    h("div", { class: "shell-foot" }, [mountThemeToggle(), account]),
   ]);
   const skip = h("a", { class: "skip-link", href: "#main" }, "Skip to main content");
   skip.addEventListener("click", (ev) => {

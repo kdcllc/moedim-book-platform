@@ -174,3 +174,94 @@ export function errorBox(err: unknown): HTMLElement {
   const text = err instanceof Error ? err.message : "Something went wrong.";
   return h("div", { class: "error-box", role: "alert", tabindex: "-1" }, h("p", {}, text));
 }
+
+export interface ConfirmDelete {
+  title: string;
+  body: Child[];
+  /** Text the person must type before "Delete" enables. */
+  typed?: { label: string; matches(value: string): boolean };
+  run(typed: string): Promise<unknown>;
+  /** The words for a failure; the API's message when absent. */
+  errorText?(err: unknown): string | null;
+  /** After success, once the dialog is gone. */
+  done(): void;
+}
+
+/**
+ * A modal dialog for an action that cannot be undone, added to `holder`. Escape and "Cancel" close it and return
+ * focus to the control that opened it; a failure shows inside it.
+ */
+export function confirmDelete(holder: HTMLElement, opts: ConfirmDelete): void {
+  const opener = document.activeElement as HTMLElement | null;
+  active?.say("");
+  const input = h("input", { type: "text", name: "confirm", autocomplete: "off", spellcheck: "false" });
+  const typed = opts.typed ? field(opts.typed.label, input) : null;
+  const error = h("p", { class: "adm-dialog-error", role: "alert" });
+  const cancel = button("Cancel", () => close());
+  const ok = button("Delete", () => {}, { type: "submit" });
+  ok.classList.add("danger");
+  const matches = (): boolean => !opts.typed || opts.typed.matches(input.value);
+  ok.disabled = !matches();
+  input.addEventListener("input", () => {
+    ok.disabled = !matches();
+  });
+  let busy = false;
+  const form = h(
+    "form",
+    {
+      novalidate: true,
+      onsubmit: (ev: Event) => {
+        ev.preventDefault();
+        void submit();
+      },
+    },
+    [...opts.body, typed?.root ?? null, error, h("div", { class: "actions" }, [cancel, ok])],
+  );
+  const dialog = h("dialog", { class: "adm-dialog", "aria-labelledby": "adm-dialog-title" }, [
+    h("h3", { id: "adm-dialog-title" }, opts.title),
+    form,
+  ]);
+  function close(): void {
+    dialog.close();
+    dialog.remove();
+    if (opener?.isConnected) opener.focus();
+  }
+  dialog.addEventListener("cancel", (ev) => {
+    ev.preventDefault();
+    if (!busy) close();
+  });
+  // Chrome can close a modal on a second Escape whatever "cancel" says: while the request goes, the key is
+  // blocked, and a dialog that closed anyway opens again so the error or result is seen.
+  const holdEscape = (ev: KeyboardEvent): void => {
+    if (ev.key === "Escape") ev.preventDefault();
+  };
+  dialog.addEventListener("close", () => {
+    if (busy && dialog.isConnected && !dialog.open) dialog.showModal();
+  });
+  async function submit(): Promise<void> {
+    if (busy || !matches()) return;
+    busy = true;
+    ok.disabled = true;
+    cancel.disabled = true;
+    error.textContent = "";
+    // On the document: the focused button is disabled now, so the key may not reach the dialog.
+    document.addEventListener("keydown", holdEscape, true);
+    try {
+      await opts.run(input.value.trim());
+    } catch (e) {
+      busy = false;
+      ok.disabled = !matches();
+      cancel.disabled = false;
+      error.textContent = opts.errorText?.(e) ?? (e instanceof Error ? e.message : "Something went wrong.");
+      cancel.focus();
+      return;
+    } finally {
+      document.removeEventListener("keydown", holdEscape, true);
+    }
+    close();
+    opts.done();
+  }
+  holder.append(dialog);
+  dialog.showModal();
+  (typed ? input : cancel).focus();
+}

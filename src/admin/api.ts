@@ -8,6 +8,8 @@ import type {
   AdminMe,
   AdminOrder,
   AdminPerson,
+  AdminPersonDeleteInput,
+  AdminPersonDeleteResult,
   AdminSettings,
   AdminSupportThreadSummary,
   AdminSupportThreadView,
@@ -86,6 +88,11 @@ export const adminApi = {
     call<AdminPerson>(`/api/admin/people/${enc(userId)}/cap`, "PUT", { capUsd }),
   linkEmail: (userId: string, email: string) =>
     call<AdminPerson>(`/api/admin/people/${enc(userId)}/email`, "PUT", { email }),
+  deletePerson: (userId: string, confirmEmail: string) =>
+    call<AdminPersonDeleteResult>(`/api/admin/people/${enc(userId)}`, "DELETE", {
+      confirmEmail,
+    } satisfies AdminPersonDeleteInput),
+  deleteOrder: (orderId: string) => call<null>(`/api/admin/orders/${enc(orderId)}`, "DELETE"),
   books: (userId: string) => call<AdminBook[]>(`/api/admin/people/${enc(userId)}/books`),
   costs: (orderId: string) => call<AdminCost[]>(`/api/admin/books/${enc(orderId)}/costs`),
   orders: () => call<AdminOrder[]>("/api/admin/orders"),

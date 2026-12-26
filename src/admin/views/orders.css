@@ -81,3 +81,12 @@
 .adm-table td .pill {
   white-space: nowrap;
 }
+.order-delete {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+}
+.adm-table .btn.danger {
+  white-space: nowrap;
+}

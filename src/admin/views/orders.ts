@@ -6,6 +6,7 @@ import {
   type BadgeVariant,
   badge,
   button,
+  confirmDelete,
   emptyState,
   errorBox,
   h,
@@ -93,10 +94,47 @@ function shortWhen(iso: string | null): string {
   return d.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 }
 
-function listTable(rows: AdminOrder[]): HTMLElement {
+/** "Delete order" for an order that is not deleted; while its run goes it is disabled and says why. */
+function deleteControl(ctx: ViewContext, o: AdminOrder, done: () => void): HTMLElement | null {
+  if (o.deleted) return null;
+  const btn = button("Delete order", () => askDelete(ctx, o, done), { ariaLabel: `Delete order ${o.orderId}` });
+  btn.classList.add("danger");
+  if (o.runState !== "running") return btn;
+  btn.disabled = true;
+  const why = h("span", { class: "step-note", id: `del-why-${o.orderId}` }, "Not while it is running.");
+  btn.setAttribute("aria-describedby", why.id);
+  return h("span", { class: "order-delete" }, [btn, why]);
+}
+
+function askDelete(ctx: ViewContext, o: AdminOrder, done: () => void): void {
+  // A finished book (or one that has a PDF) asks for its id as well.
+  const finished = o.runState === "done" || !!o.pdfUrl;
+  confirmDelete(ctx.root, {
+    title: `Delete order ${o.orderId}`,
+    body: [
+      h(
+        "p",
+        {},
+        finished
+          ? "Delete this finished book? Its photos, pictures, PDF and share link are removed. This cannot be undone."
+          : "Delete this unfinished order? Its photos and pictures are removed. This cannot be undone.",
+      ),
+    ],
+    typed: finished
+      ? { label: `Type the order id (${o.orderId}) to confirm`, matches: (v) => v.trim() === o.orderId }
+      : undefined,
+    run: () => adminApi.deleteOrder(o.orderId),
+    done: () => {
+      ctx.say("Order deleted.");
+      done();
+    },
+  });
+}
+
+function listTable(rows: AdminOrder[], control: (o: AdminOrder) => HTMLElement | null): HTMLElement {
   const table = h("table", { class: "adm-table" }, [
     h("caption", { class: "visually-hidden" }, "Family-book orders"),
-    head(["Order", "Owner", "Book", "Status", "Step", "Spend vs cap", "Updated"], [5]),
+    head(["Order", "Owner", "Book", "Status", "Step", "Spend vs cap", "Updated", "Actions"], [5]),
     h(
       "tbody",
       {},
@@ -110,6 +148,7 @@ function listTable(rows: AdminOrder[]): HTMLElement {
             o.step,
             `${usd(o.spentUsd)} of ${usd(o.capUsd)}`,
             shortWhen(o.updatedAt),
+            control(o),
           ],
           { 5: "num nowrap", 6: "nowrap" },
         ),
@@ -144,7 +183,7 @@ async function mountList(ctx: ViewContext): Promise<void> {
     count.textContent = `${orders.length} order${orders.length === 1 ? "" : "s"}`;
     if (!orders.length) result.replaceChildren(emptyState("No family books yet"));
     else if (!rows.length) result.replaceChildren(emptyState("No orders match this filter."));
-    else result.replaceChildren(listTable(rows));
+    else result.replaceChildren(listTable(rows, (o) => deleteControl(ctx, o, () => void reload())));
     chips.replaceChildren(
       ...FILTERS.map((f) => {
         const on = (f.id === "all" ? null : f.id) === bucket;
@@ -165,6 +204,17 @@ async function mountList(ctx: ViewContext): Promise<void> {
         );
       }),
     );
+  }
+  /** After a delete: fresh rows with the same filter and search. */
+  async function reload(): Promise<void> {
+    try {
+      orders = await adminApi.orders();
+    } catch (e) {
+      result.replaceChildren(retryBox(e, () => void reload()));
+      return;
+    }
+    draw();
+    root.querySelector<HTMLElement>("h2")?.focus();
   }
   search.addEventListener("input", () => {
     text = search.value;
@@ -248,6 +298,11 @@ async function mountDetail(ctx: ViewContext, orderId: string): Promise<void> {
     ),
     h("section", {}, [h("h3", {}, "Timeline"), timelineList(order)]),
     h("p", { class: "order-links" }, links),
+    h(
+      "p",
+      { class: "order-links" },
+      deleteControl(ctx, order, () => ctx.navigate("orders")),
+    ),
     h("section", {}, [h("h3", {}, "Cost log"), costs]),
   );
   try {
