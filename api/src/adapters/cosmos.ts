@@ -207,6 +207,9 @@ export function createCosmosStores(endpoint: string, database: string, credentia
         resources.map((r) => asAccount(strip<AccountRecord>(r as unknown as Record<string, unknown>))),
       );
     },
+    async delete(userId) {
+      await deleteDoc(accountsC, userId);
+    },
   };
 
   /** readDoc, except that an expired record reads as null. */
@@ -324,6 +327,28 @@ export function createCosmosStores(endpoint: string, database: string, credentia
       const v = resources[0] as unknown;
       return typeof v === "number" ? v : 0;
     },
+    async deleteByOrders(orderIds) {
+      const ids = [...new Set(orderIds)];
+      for (const id of ids) checkCostId(id);
+      let n = 0;
+      for (const orderId of ids) {
+        const { resources } = await costsC.items
+          .query(
+            { query: "SELECT c.id FROM c WHERE c.orderId = @o", parameters: [{ name: "@o", value: orderId }] },
+            { partitionKey: orderId },
+          )
+          .fetchAll();
+        for (const r of resources as Array<{ id: string }>) {
+          try {
+            await costsC.item(r.id, orderId).delete();
+            n++;
+          } catch (e) {
+            if (code(e) !== 404) throw e;
+          }
+        }
+      }
+      return n;
+    },
   };
 
   const audit: AuditLog = {
@@ -348,6 +373,9 @@ export function createCosmosStores(endpoint: string, database: string, credentia
     async listAll() {
       const { resources } = await supportC.items.query({ query: "SELECT * FROM c" }).fetchAll();
       return resources.map((r) => strip<SupportThreadRecord>(r as unknown as Record<string, unknown>));
+    },
+    async delete(id) {
+      await deleteDoc(supportC, id);
     },
   };
 

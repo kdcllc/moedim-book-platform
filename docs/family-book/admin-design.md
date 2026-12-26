@@ -42,7 +42,18 @@ class selectors, not id selectors. Tokens live on `:root`; dark values apply und
 | `--text-sm`, `--text`, `--text-lg`, `--text-xl`, `--text-2xl` | `0.875rem, 1rem, 1.125rem, 1.375rem, 1.75rem` | same | type scale; body 1rem, line height 1.5 |
 
 The palette matches the book family in `src/create/create.css` (`--ink`, `--ink-soft`, `--accent`, `--serif`,
-`--sans`) but admin files define their own copies; `create.css` is not changed.
+`--sans`). The values are shared by the whole site, not copied per page (see Shared design system).
+
+## Shared design system
+
+The tokens above apply to every page. They live in `src/shared/tokens.css` (only `:root` rules: light values, the dark
+values under `@media (prefers-color-scheme: dark)` and `[data-theme="dark"]`, and `color-scheme`), and the admin,
+wizard, sign-in, signed-out, library and reader styles import it; none keeps its own copy of a token value. A change to
+a value goes into that file and the table above together. Values that only one page needs stay in that page's
+stylesheet, with a contrast comment beside them.
+
+The theme control (`src/shared/theme.ts`, styled by `src/shared/theme.css`) is described under Shell and is in the
+header of every page.
 
 ## Shell
 
@@ -57,8 +68,21 @@ The palette matches the book family in `src/create/create.css` (`--ink`, `--ink-
   router focuses it after a route change): People, Person, Support, Support thread, Settings, Admins, Books, and the
   new Overview, Orders, Order. Sections inside a view use `h3`. The existing specs assert level 2 for Support and
   Support thread, so views must not promote their titles to `h1`.
-- A theme toggle is optional; if present it sets `[data-theme]` on `<html>` and stores the choice.
+- A theme toggle is required, here and on every page: a group "Theme" of three radio buttons "System", "Light" and
+  "Dark" (`mountThemeToggle()`). It sets `[data-theme]` on `<html>` (removed for System), stores the choice in
+  `localStorage` under `moedim-theme`, defaults to System and follows changes made in other tabs. Every page loads
+  `<script src="/theme-init.js"></script>` in `<head>`, so the stored theme is applied before the first paint (a file,
+  not an inline script: CSP `script-src 'self'`). Targets are at least 24 px, 44 px with a coarse pointer.
 - No horizontal page scroll at any width; tables scroll inside their own wrapper.
+
+## Wizard step list and book panel
+
+The family-book wizard (`/create.html`) keeps its ten steps, routes and API contract, and shows all of them at once.
+
+- From 60rem up the step list is a sidebar beside the step. Below that it is a compact bar above the step.
+- Every step is in one of three states: done, current or not yet. The state is carried in words or an icon shape, never
+  colour alone; the current step has `aria-current="step"`.
+- A panel "Your book so far" summarizes the parts of the book made up to now.
 
 ## Routes
 

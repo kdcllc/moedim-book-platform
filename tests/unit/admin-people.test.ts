@@ -13,6 +13,10 @@ const p = (userId: string, over: Partial<AdminPerson> = {}): AdminPerson => ({
   capOverrideUsd: null,
   admin: false,
   owner: false,
+  name: null,
+  heardFrom: null,
+  place: null,
+  updatesOptIn: false,
   ...over,
 });
 

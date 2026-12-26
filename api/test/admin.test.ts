@@ -224,6 +224,10 @@ describe("GET /api/admin/people", () => {
       capOverrideUsd: 40,
       admin: false,
       owner: false,
+      name: null,
+      heardFrom: null,
+      place: null,
+      updatesOptIn: false,
     });
     expect(r.json[0]).toMatchObject({
       books: 1,

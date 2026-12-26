@@ -219,7 +219,7 @@ async function verify(ctx: AuthContext, req: CoreRequest): Promise<CoreResponse>
   };
   await ctx.stores.sessions!.create(session);
   await ctx.stores.audit.add({ at: ctx.iso(), action: "auth.signin", orderId: null, userHash: ctx.userHash(userId) });
-  const view: AuthMeView = { email };
+  const view: AuthMeView = { email, profile: null, needsProfile: true };
   const res = jsonResponse(200, view);
   res.headers["set-cookie"] = signInCookie(token, days);
   return res;
@@ -267,7 +267,7 @@ async function signInAccount(ctx: AuthContext, email: string): Promise<string> {
 async function me(ctx: AuthContext, req: CoreRequest): Promise<CoreResponse> {
   const who = await ctx.readPrincipal(req);
   if (!who) throw new HttpError(401, "sign in first");
-  const view: AuthMeView = { email: who.email ?? "dev user" };
+  const view: AuthMeView = { email: who.email ?? "dev user", profile: null, needsProfile: true };
   return jsonResponse(200, view);
 }
 

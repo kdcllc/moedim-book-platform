@@ -235,6 +235,10 @@ export function createFsStores(rootDir: string): Stores {
       const hits = (await accounts.list()).filter((a) => typeof a.email === "string" && a.email.toLowerCase() === want);
       return pickAccount(hits);
     },
+    async delete(userId) {
+      const file = accountFile(userId);
+      await withLock(file, () => fsp.rm(file, { force: true }));
+    },
   };
 
   // Login codes, rate windows and sessions: auth/<codes|sessions>/<id>.json, same lock and etag rule as accounts.
@@ -456,6 +460,16 @@ export function createFsStores(rootDir: string): Stores {
       }
       return sum;
     },
+    async deleteByOrders(orderIds) {
+      const ids = [...new Set(orderIds)];
+      for (const id of ids) checkCostId(id);
+      let n = 0;
+      for (const id of ids) {
+        n += (await costs.listByOrder(id)).length;
+        await fsp.rm(inside(root, path.join(root, "costs", `${id}.jsonl`)), { force: true });
+      }
+      return n;
+    },
   };
 
   const audit: AuditLog = {
@@ -504,6 +518,11 @@ export function createFsStores(rootDir: string): Stores {
       return (await readThreads()).filter((t) => t.ownerId === ownerId);
     },
     listAll: readThreads,
+    async delete(id) {
+      if (!THREAD_ID.test(id)) return;
+      const file = supportFile(id);
+      await withLock(file, () => fsp.rm(file, { force: true }));
+    },
   };
 
   // Catalog: one JSON file per book (catalog/<id>.json). Duplicate of BOOK_ID (src/create/api-types.ts).

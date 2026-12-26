@@ -1,0 +1,63 @@
+/* The System / Light / Dark control made by mountThemeToggle (theme.ts). Colours come from tokens.css. */
+.theme-toggle {
+  display: inline-flex;
+  flex: none;
+  gap: 2px;
+  min-width: 0;
+  margin: 0;
+  padding: 2px;
+  border: 1px solid var(--input-border);
+  border-radius: var(--radius);
+  background: var(--surface-raised);
+  font-family: var(--sans);
+  font-size: var(--text-sm);
+}
+.theme-toggle legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.theme-toggle label {
+  position: relative;
+  display: flex;
+  margin: 0;
+}
+/* The native radio covers its segment, unseen: it keeps the pointer, keyboard and screen-reader behaviour. */
+.theme-toggle input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.theme-toggle span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+  color: var(--ink);
+  pointer-events: none;
+}
+.theme-toggle input:checked + span {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.theme-toggle input:focus-visible + span {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+@media (pointer: coarse) {
+  .theme-toggle span {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}

@@ -166,6 +166,23 @@ export interface AdminPerson {
   capOverrideUsd: number | null;
   admin: boolean;
   owner: boolean;
+  /** From the person's profile; null (and updatesOptIn false) until they fill it in. */
+  name: string | null;
+  heardFrom: HeardFrom | null;
+  place: string | null;
+  updatesOptIn: boolean;
+}
+
+/** DELETE /api/admin/people/{userId}: the typed email that confirms a full erase. */
+export interface AdminPersonDeleteInput {
+  confirmEmail: string;
+}
+
+/** What a full erase removed. */
+export interface AdminPersonDeleteResult {
+  userId: string;
+  orders: number;
+  threads: number;
 }
 
 export interface AdminBook {
@@ -224,6 +241,41 @@ export interface AdminMe {
 /** GET /api/auth/me: the signed-in person. */
 export interface AuthMeView {
   email: string;
+  profile: ProfileView | null;
+  /** True exactly when `profile` is null or its name is empty. */
+  needsProfile: boolean;
+}
+
+// ---- Profile ("About you"; see docs/family-book/ux-api.md § Sign-in) ----
+
+export const HEARD_FROM = ["friend", "congregation", "moedim", "search", "other"] as const;
+export type HeardFrom = (typeof HEARD_FROM)[number];
+
+export const HEARD_FROM_LABELS: Record<HeardFrom, string> = {
+  friend: "Friend or family",
+  congregation: "My congregation",
+  moedim: "moedim.dev",
+  search: "A web search",
+  other: "Other",
+};
+
+export const PROFILE_NAME_MAX = 80;
+export const PROFILE_PLACE_MAX = 80;
+
+export interface ProfileView {
+  name: string;
+  heardFrom: HeardFrom | null;
+  place: string | null;
+  updatesOptIn: boolean;
+  updatedAt: string;
+}
+
+/** PUT /api/auth/profile. Absent: heardFrom null, place null, updatesOptIn false. */
+export interface ProfileInput {
+  name: string;
+  heardFrom?: HeardFrom | null;
+  place?: string | null;
+  updatesOptIn?: boolean;
 }
 
 // ---- Support messaging (see docs/family-book/ux-api.md § Support) ----

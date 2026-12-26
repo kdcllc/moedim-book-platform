@@ -3,8 +3,11 @@ import "./library.css";
 import { coverUrl, fetchRetrying, WAKING_LINE, type WaitState } from "../books";
 import type { CatalogEntryView, CatalogListView } from "../create/api-types";
 import { DEFAULT_BOOK_ID } from "../create/api-types";
+import { mountThemeToggle } from "../shared/theme";
 
 const app = document.getElementById("app") as HTMLElement;
+// Mounted once: each mount adds a storage listener. The header of every state takes this same node.
+const themeToggle = mountThemeToggle();
 
 function make<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text?: string): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag);
@@ -51,7 +54,7 @@ function homeLink(): HTMLElement {
   logo.height = 64;
   const home = make("a", "lib-link", "Back to the story");
   home.href = "/";
-  head.append(logo, home);
+  head.append(logo, home, themeToggle);
   return head;
 }
 

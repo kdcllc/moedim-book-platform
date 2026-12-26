@@ -390,7 +390,7 @@ describe("cosmos accounts, settings, listByOwner and sumByOrders", () => {
     expect(Object.keys(made).filter((k) => k.startsWith("_"))).toEqual([]);
     expect(made).toMatchObject({ id: "user-dana-1", email: "dana@example.com", orderIds: ["fam-aaaaaaaa"] });
     expect(az.docs.get("accounts")!.get("user-dana-1")!.etag).toBeUndefined();
-    expect(await s.accounts.get("user-dana-1")).toEqual(made);
+    expect(await s.accounts.get("user-dana-1")).toEqual({ ...made, profile: null });
   });
 
   it("accounts: a stored record without email and orderIds reads as no email and no books", async () => {

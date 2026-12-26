@@ -1118,6 +1118,7 @@ const faulty =
         fault("put", t);
         return s.support.put(t);
       },
+      delete: async (id) => s.support.delete(id),
       listByOwner: async (o) => {
         fault("listByOwner");
         return s.support.listByOwner(o);

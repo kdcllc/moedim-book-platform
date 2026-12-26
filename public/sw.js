@@ -22,7 +22,7 @@ const bookCache = id => `book-${id}-content`;
 // (pictures included) when a new version comes out. A book that was only opened keeps nothing but its book.json.
 const savedMarker = id => `/api/books/${id}/.saved`;
 
-const SHELL = ["/", "/index.html", "/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png"];
+const SHELL = ["/", "/index.html", "/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png", "/theme-init.js"];
 
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(SHELL_CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -144,6 +144,8 @@ self.addEventListener("fetch", event => {
     event.respondWith(networkFirst(req, SHELL_CACHE, "/index.html"));
   } else if (url.pathname.endsWith(".json")) {
     event.respondWith(networkFirst(req, CONTENT_CACHE));
+  } else if (url.pathname === "/theme-init.js") {
+    event.respondWith(cacheFirst(req, SHELL_CACHE)); // precached with the shell, renewed with the app version
   } else if (url.pathname.startsWith("/assets/")) {
     event.respondWith(cacheFirst(req, SHELL_CACHE)); // hashed names never change
   } else if (/\.(webp|png|jpe?g|avif|svg)$/i.test(url.pathname)) {

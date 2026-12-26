@@ -229,7 +229,7 @@ Message text is never logged and never put in audit entries or errors. Audit act
 
 The hosted API signs people in itself with emailed one-time codes (code in `api/src/auth/routes.ts`; rules and settings
 in [backend.md](backend.md), "Sign-in (own accounts)"). The local dev API has no `/api/auth` routes. Type: `AuthMeView
-{ email }` in `src/create/api-types.ts`.
+{ email, profile, needsProfile }` in `src/create/api-types.ts`.
 
 For every `/api/auth/*` route:
 
@@ -238,7 +238,8 @@ For every `/api/auth/*` route:
 - 403 `wrong origin` from the Origin rule (see "Hosted API" below), before anything else.
 - 503 `sign-in is not set up` when the code or session store (or the account lookup by email) is missing.
 - A JSON body must be sent as `application/json` (415 otherwise), at most 4 KB (413) and valid JSON (400).
-- None of these routes needs a signed-in user; only `GET /api/auth/me` answers 401 when signed out.
+- None of these routes needs a signed-in user; only `GET /api/auth/me` and `PUT /api/auth/profile` answer 401 when
+  signed out.
 
 Routes:
 
@@ -253,19 +254,27 @@ Routes:
      not be sent; try again` (the code is dropped).
 2. `POST /api/auth/verify`
    - Body: `{ email, code }`.
-   - Success: 200 `AuthMeView { email }` with `Set-Cookie: __Host-fb_session=<token>; Path=/; HttpOnly; Secure;
+   - Success: 200 `AuthMeView { email, profile, needsProfile }` (as in `me`) with `Set-Cookie: __Host-fb_session=<token>; Path=/; HttpOnly; Secure;
      SameSite=Lax; Max-Age=<AUTH_SESSION_DAYS × 86400>`. The person's account is found by email (ignoring case) or made.
    - Errors: 429 `too many tries; wait a little and try again` (more than 30 tries from one IP in an hour; checked
      before the body's fields); 400 `enter a valid email address`; 400 `the code is wrong or has expired` (a wrong, expired
      or missing code, not 6 digits, or a code already tried 5 times, which is then void).
 3. `GET /api/auth/me`
-   - Success: 200 `AuthMeView { email }` of the signed-in person (under `AUTH_MODE=dev`, `DEV_USER_EMAIL` or `dev user`).
+   - Success: 200 `AuthMeView { email, profile, needsProfile }` of the signed-in person (under `AUTH_MODE=dev`,
+     `DEV_USER_EMAIL` or `dev user`). `profile` (`ProfileView` or null) comes from the signed-in account;
+     `needsProfile` is true exactly when there is no profile or its name is empty.
    - Errors: 401 `sign in first`.
 4. `POST /api/auth/logout`
    - Body: none, or `{ everywhere?: boolean }`.
    - Success: 204, no body, with `Set-Cookie: __Host-fb_session=; ...; Max-Age=0`. Ends this browser's session; with
      `everywhere: true` (and a live session) it ends every session of that person. Also 204 without a cookie.
    - Errors: 400 `the body must be a JSON object`; 400 `everywhere must be true or false`.
+5. `PUT /api/auth/profile` (signed in)
+   - Body: `ProfileInput` `{ name, heardFrom?, place?, updatesOptIn? }`. Strings are trimmed. `name` is 1 to 80
+     characters with no control characters; `place` is at most 80 characters, and empty means null; `heardFrom` is one
+     of `HEARD_FROM` or null. Absent: `heardFrom` null, `place` null, `updatesOptIn` false.
+   - Success: 200 `ProfileView`, stored on the signed-in person's account. Nothing is sent for `updatesOptIn`.
+   - Errors: 400 with a plain message for an invalid body or field; 401 `sign in first`.
 
 The sign-in page (`sign-in.html`, `src/sign-in.ts`), opened as `/sign-in.html?next=<path>`:
 
@@ -315,6 +324,16 @@ Types are in `src/create/api-types.ts` (`Admin*`). The support routes under `/ap
 
 - `GET /api/admin/me` → 200 `AdminMe`.
 - `GET /api/admin/people` → 200 `AdminPerson[]`, sorted by `lastSeen` descending.
+  `AdminPerson` includes `name`, `heardFrom`, `place` (each null without a profile) and `updatesOptIn` (false without
+  one).
+- `DELETE /api/admin/orders/{orderId}` → 204. Removes the order's files and record, as the owner's own delete does.
+  The cost entries stay, and the id stays in the owner's `orderIds`, so the spend still counts. 404 unknown order; 409
+  while its run is running. Audit action `admin.order.delete`.
+- `DELETE /api/admin/people/{userId}`, body `AdminPersonDeleteInput` `{ confirmEmail }` → 200
+  `AdminPersonDeleteResult` `{ userId, orders, threads }`. A full erase: the person's orders and their files, cost
+  entries, support threads, sessions, the login code record, then the account. 400 when `confirmEmail` does not match
+  the stored email (ignoring case); 404 unknown person; 403 for the owner, an admin or oneself; 409 when any of their
+  orders is running. Audit action `admin.person.delete`, with the user hash only.
 - `PUT /api/admin/people/{userId}/cap`, body `{ capUsd: number | null }` (null clears; else a number above 0 and at most 500) → 200
   `AdminPerson`; 400 on a bad value; 404 unknown person; 409 if the person changed at the same time (retry).
 - `PUT /api/admin/people/{userId}/email`, body `{ email: string }` → 200 `AdminPerson`. The owner links a sign-in

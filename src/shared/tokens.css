@@ -1,0 +1,90 @@
+/* Shared design tokens for every page. Contract and contrast ratios: docs/family-book/admin-design.md */
+:root {
+  --surface: #fbf7ee;
+  --surface-raised: #ffffff;
+  --ink: #3a2a1a;
+  --ink-soft: #6b5640;
+  --border: #e3d8bd;
+  --input-border: #8a7a62;
+  --accent: #8a3b1f;
+  --accent-ink: #ffffff;
+  --focus: #8a3b1f;
+  --success-ink: #1f5c33;
+  --success-bg: #e3f1e6;
+  --warning-ink: #7a4a00;
+  --warning-bg: #fbecc8;
+  --danger-ink: #9b1c1c;
+  --danger-bg: #fbe4e1;
+  --info-ink: #1d4f7a;
+  --info-bg: #e1edf8;
+  --neutral-ink: #4a3d2e;
+  --neutral-bg: #ece4d2;
+  --radius-sm: 4px;
+  --radius: 8px;
+  --radius-lg: 14px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --shadow: 0 1px 2px rgb(58 42 26 / 12%);
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+  --text-sm: 0.875rem;
+  --text: 1rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.375rem;
+  --text-2xl: 1.75rem;
+  color-scheme: light dark;
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --surface: #1c1813;
+    --surface-raised: #26211a;
+    --ink: #f1e7d3;
+    --ink-soft: #c2b399;
+    --border: #3d3528;
+    --input-border: #8c7c64;
+    --accent: #e0a27a;
+    --accent-ink: #1c1813;
+    --focus: #e0a27a;
+    --success-ink: #8fd6a3;
+    --success-bg: #16301e;
+    --warning-ink: #f0c36d;
+    --warning-bg: #3a2a08;
+    --danger-ink: #f5a49c;
+    --danger-bg: #401614;
+    --info-ink: #9cc7ee;
+    --info-bg: #12293f;
+    --neutral-ink: #d8cdb6;
+    --neutral-bg: #3a3228;
+    --shadow: 0 1px 2px rgb(0 0 0 / 50%);
+  }
+}
+:root[data-theme="dark"] {
+  --surface: #1c1813;
+  --surface-raised: #26211a;
+  --ink: #f1e7d3;
+  --ink-soft: #c2b399;
+  --border: #3d3528;
+  --input-border: #8c7c64;
+  --accent: #e0a27a;
+  --accent-ink: #1c1813;
+  --focus: #e0a27a;
+  --success-ink: #8fd6a3;
+  --success-bg: #16301e;
+  --warning-ink: #f0c36d;
+  --warning-bg: #3a2a08;
+  --danger-ink: #f5a49c;
+  --danger-bg: #401614;
+  --info-ink: #9cc7ee;
+  --info-bg: #12293f;
+  --neutral-ink: #d8cdb6;
+  --neutral-bg: #3a3228;
+  --shadow: 0 1px 2px rgb(0 0 0 / 50%);
+  color-scheme: dark;
+}

@@ -66,6 +66,10 @@ export async function handleAdmin(
     capOverrideUsd: a.capOverrideUsd,
     admin: isAdmin({ userId: a.id, email: a.email }, settings, env),
     owner: isOwner({ userId: a.id, email: a.email }, env),
+    name: null,
+    heardFrom: null,
+    place: null,
+    updatesOptIn: false,
   });
 
   /** One book row (live or deleted) of an order id; `baseBook` is the order's own, undefined when it is gone. */
