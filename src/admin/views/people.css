@@ -31,6 +31,12 @@
   align-items: center;
   gap: var(--space-2);
 }
+.pp-sort-label {
+  display: none;
+  margin: 0 0 var(--space-1);
+  color: var(--ink-soft);
+  font-size: var(--text-sm);
+}
 .pp-sort button {
   min-height: 44px;
   padding: 0 var(--space-2);
@@ -126,6 +132,9 @@
 
 /* Phones: each row of the People and Books tables is a card of "label: value" lines. */
 @media (max-width: 29.99rem) {
+  .pp-sort-label {
+    display: block;
+  }
   table.adm-table.pp-stack,
   table.pp-stack tbody,
   table.pp-stack tr {

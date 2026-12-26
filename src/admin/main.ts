@@ -67,7 +67,7 @@ async function start(): Promise<void> {
     views: { overview, people, orders, books, support, settings },
     base: {
       me,
-      say: shell.say,
+      say: shell.notice,
       navigate: (hash) => {
         location.hash = hash;
       },

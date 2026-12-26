@@ -179,15 +179,19 @@ function peopleSection(): HTMLElement[] {
       const th = h("th", { scope: "col", class: key === "lastSeen" ? "pp-sort" : "num pp-sort" }, [
         button(label, () => sortBy(key)),
       ]);
+      th.querySelector("button")?.setAttribute("aria-describedby", "pp-sort-label");
       sortBtns.set(key, { th });
       return th;
     }),
   ]);
   const table = h("table", { class: "adm-table pp-table" }, [h("thead", {}, cols), tbody]);
   draw();
+  // The label of the sort buttons, seen on a phone where they stand alone above the cards.
+  cols.setAttribute("aria-labelledby", "pp-sort-label");
 
   return [
     h("div", { class: "pp-tools" }, [searchField.root, count]),
+    h("p", { class: "pp-sort-label", id: "pp-sort-label" }, "Sort by"),
     tableWrap("People and their spending", table),
     ...(all.length ? [] : [h("p", { class: "hint" }, "Nobody has signed in yet.")]),
   ];
@@ -450,8 +454,9 @@ function renderDetail(root: HTMLElement, books: AdminBook[], openCost: Map<strin
       ),
     ]),
     h("h3", {}, "Books"),
-    tableWrap("Books of this person", stackable(bookTable, bookCols)),
-    ...(books.length ? [] : [h("p", { class: "hint" }, "No books yet.")]),
+    books.length
+      ? tableWrap("Books of this person", stackable(bookTable, bookCols))
+      : h("p", { class: "hint" }, "No books yet."),
     costsMsg,
     costsHolder,
     h("div", { class: "pp-cards" }, [

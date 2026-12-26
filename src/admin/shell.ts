@@ -7,6 +7,8 @@ export interface Shell {
   errHolder: HTMLElement;
   account: HTMLElement;
   say(msg: string): void;
+  /** A success notice above the view title; "" clears it. */
+  notice(msg: string): void;
   showNav(): void;
   setBadge(view: string, n: number): void;
   setActive(view: string): void;
@@ -26,9 +28,17 @@ export function buildShell(app: HTMLElement): Shell {
   const account = h("div", { class: "wiz-account" });
   account.hidden = true;
   const status = h("div", { class: "adm-status", role: "status", "aria-live": "polite" });
+  // Always in the page so it is announced; it is a status only while it has words.
+  const done = h("p", { class: "adm-notice", "aria-live": "polite" });
+  const notice = (m: string): void => {
+    if (m) done.setAttribute("role", "status");
+    else done.removeAttribute("role");
+    done.textContent = m;
+  };
+  let activeView = "";
   const errHolder = h("div", {});
   const root = h("div", { class: "view" });
-  const main = h("main", { id: "main", tabindex: "-1", class: "shell-main" }, [status, errHolder, root]);
+  const main = h("main", { id: "main", tabindex: "-1", class: "shell-main" }, [status, errHolder, done, root]);
   const links = new Map<string, HTMLAnchorElement>();
   const badges = new Map<string, HTMLElement>();
   const nav = h("nav", { id: "admin-nav", class: "shell-nav", "aria-label": "Admin" });
@@ -87,6 +97,7 @@ export function buildShell(app: HTMLElement): Shell {
     say: (m) => {
       status.textContent = m;
     },
+    notice,
     showNav() {
       nav.hidden = false;
       menu.hidden = false;
@@ -99,6 +110,8 @@ export function buildShell(app: HTMLElement): Shell {
       b.setAttribute("aria-label", `${n} unread`);
     },
     setActive(view) {
+      if (view !== activeView) notice("");
+      activeView = view;
       for (const [id, a] of links) {
         if (id === view) a.setAttribute("aria-current", "page");
         else a.removeAttribute("aria-current");
