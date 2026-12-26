@@ -42,7 +42,7 @@
     "@biomejs/biome": "^2.6.11",
     "@fontsource/literata": "^5.3.1",
     "@playwright/test": "^1.66.1",
-    "@types/node": "^24.19.4",
+    "@types/node": "^24.19.5",
     "dependency-cruiser": "^18.9.1",
     "knip": "^6.57.0",
     "lefthook": "^2.3.3",
