@@ -1,5 +1,5 @@
 // "Your book so far": the parts of the order made up to now, from the order the wizard already holds.
-// Beside the step from 60rem (always open), a collapsible block above it below that.
+// Beside the step from 60rem (a plain heading, always shown), a collapsible block above it below that.
 
 import { DEFAULT_BOOK_ID, type OrderView, type WizardStep } from "./api-types";
 import { canOpen } from "./router";
@@ -40,19 +40,23 @@ export function createBookPanel(): {
   ): void;
 } {
   const list = h("dl", {});
-  const summary = h("summary", {}, h("h2", { id: "book-panel-title" }, "Your book so far"));
-  const details = h("details", {}, [summary, list]);
-  const root = h("section", { class: "book-panel", "aria-labelledby": "book-panel-title" }, [details]);
+  const title = h("h2", { id: "book-panel-title" }, "Your book so far");
+  const summary = h("summary", {});
+  const details = h("details", {});
+  const root = h("section", { class: "book-panel", "aria-labelledby": "book-panel-title" }, []);
   root.hidden = true;
 
   const wide = window.matchMedia("(min-width: 60rem)");
   const fit = () => {
-    details.open = wide.matches;
-    summary.tabIndex = wide.matches ? -1 : 0;
+    if (wide.matches) {
+      root.replaceChildren(title, list);
+      return;
+    }
+    summary.replaceChildren(title);
+    details.replaceChildren(summary, list);
+    details.open = false;
+    root.replaceChildren(details);
   };
-  summary.addEventListener("click", (ev) => {
-    if (wide.matches) ev.preventDefault();
-  });
   wide.addEventListener("change", fit);
   fit();
 

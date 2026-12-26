@@ -193,10 +193,11 @@ describe("createBookPanel", () => {
     expect(must(p.root.byTag("dl")[0]).childNodes[0]).toBe(first);
   });
 
-  it("is open and out of the tab order when wide, closed and reachable when narrow", () => {
+  it("is a plain heading when wide, a closed reachable block when narrow", () => {
     const big = panel().root;
-    expect(must(big.byTag("details")[0]).open).toBe(true);
-    expect(must(big.byTag("summary")[0]).tabIndex).toBe(-1);
+    expect(big.byTag("summary")).toEqual([]);
+    expect(big.byTag("details")).toEqual([]);
+    expect(must(big.byTag("h2")[0]).textContent).toBe("Your book so far");
     wide = false;
     const small = panel().root;
     expect(must(small.byTag("details")[0]).open).toBe(false);

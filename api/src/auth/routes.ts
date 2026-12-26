@@ -297,7 +297,7 @@ function profileOf(body: unknown, updatedAt: string): ProfileView {
     throw new HttpError(400, `enter your name (at most ${NAME_MAX} characters)`);
   const rawPlace = body.place ?? "";
   const place = typeof rawPlace === "string" ? rawPlace.trim() : null;
-  if (place === null || place.length > PLACE_MAX)
+  if (place === null || place.length > PLACE_MAX || /\p{Cc}/u.test(place))
     throw new HttpError(400, `the congregation or city must be at most ${PLACE_MAX} characters`);
   const heardFrom = body.heardFrom ?? null;
   if (heardFrom !== null && !HEARD.includes(heardFrom))

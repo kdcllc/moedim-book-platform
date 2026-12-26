@@ -85,6 +85,8 @@ describe("PUT /api/auth/profile", () => {
     ["unknown heardFrom", { name: "Ada", heardFrom: "billboard" }],
     ["81-character place", { name: "Ada", place: "p".repeat(81) }],
     ["non-string place", { name: "Ada", place: 9 }],
+    ["control character in the place", { name: "Ada", place: "Hai\u0007fa" }],
+    ["newline in the place", { name: "Ada", place: "Hai\nfa" }],
     ["non-boolean updatesOptIn", { name: "Ada", updatesOptIn: "yes" }],
     ["a body that is not an object", ["Ada"]],
   ])("400 for %s, storing nothing", async (_label, body) => {

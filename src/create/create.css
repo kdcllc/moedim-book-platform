@@ -18,15 +18,15 @@
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --paper: #1c1813;
-    --paper-edge: #3d3528;
+    --paper: var(--surface);
+    --paper-edge: var(--border);
     --accent-hover: #edbc9c;
     --backdrop: rgb(0 0 0 / 70%);
   }
 }
 :root[data-theme="dark"] {
-  --paper: #1c1813;
-  --paper-edge: #3d3528;
+  --paper: var(--surface);
+  --paper-edge: var(--border);
   --accent-hover: #edbc9c;
   --backdrop: rgb(0 0 0 / 70%);
 }
@@ -1129,6 +1129,7 @@ fieldset.book-choice {
   border: 2px solid var(--paper-edge);
   border-radius: var(--radius-lg);
   background: var(--surface-raised);
+  font-family: var(--sans);
 }
 .book-panel details {
   margin: 0;
@@ -1229,11 +1230,8 @@ fieldset.book-choice {
     justify-content: flex-start;
     text-align: left;
   }
-  .book-panel summary {
-    list-style: none;
-    cursor: default;
-  }
-  .book-panel summary::-webkit-details-marker {
-    display: none;
+  .book-panel h2 {
+    display: block;
+    padding: 0.6rem 0;
   }
 }
