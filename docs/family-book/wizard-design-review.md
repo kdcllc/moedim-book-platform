@@ -115,11 +115,15 @@ Guideline sources are written as `WIG` (web-design-guidelines: category) and `UX
 
 ## 12. Header bar ("Step n of 10")
 
+Current state: the step list is drawn by `src/create/stepper.ts` (a sidebar from 60rem, a horizontally scrolling strip
+below that), beside or above the step with the "Your book so far" panel (`src/create/book-panel.ts`). The hidden words
+for a step not reached are now "Step n, " and ", not done yet". The findings below are the review as made.
+
 | finding | guideline source | severity | fixed in |
 |---|---|---|---|
 | The bar had only `aria-label` and no value text, and a separate visible label | WIG: Accessibility; UXPM: Progress indicators | high | `src/create/main.ts` (`drawHeader`: `aria-labelledby` the visible label, `aria-valuemin/max/now`, `aria-valuetext` "Step n of 10: name") |
 | The old bar had a faint track and a different look from the per-step bar | UXPM: Consistency | medium | `src/create/main.ts`, `src/create/create.css` (now the `.pbar-track` / `.pbar-fill` look); width set through the CSSOM only; reduced motion removes the transition (checked: `0s`) |
-| Step names that are not reachable yet were `<span aria-label>`, which assistive tech ignores | WIG: Accessibility (names on non-interactive elements) | medium | `src/create/main.ts` (visually hidden "Step n, " and ", not available yet") |
+| Step names that are not reachable yet were `<span aria-label>`, which assistive tech ignores | WIG: Accessibility (names on non-interactive elements) | medium | `src/create/main.ts` (visually hidden "Step n, " and ", not available yet"; now `src/create/stepper.ts`, ", not done yet") |
 | Ten step buttons come before the page content with no way past them | WIG: Accessibility (skip link) | medium | `src/create/main.ts`, `src/create/create.css` ("Skip to this step" button; not a `#` link because the hash is the router's) |
 | Gap between step buttons was 5.6 px | UXPM: Touch spacing (8 px) | low | `src/create/create.css` (8 px) |
 | No hover feedback on buttons; headings could wrap with an orphan; no declared colour scheme | WIG: Hover states, Typography, Theming | low | `src/create/create.css` (hover where a pointer exists, `text-wrap: balance`, `color-scheme: light`) |

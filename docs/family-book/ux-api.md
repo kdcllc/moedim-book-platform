@@ -254,8 +254,9 @@ Routes:
      not be sent; try again` (the code is dropped).
 2. `POST /api/auth/verify`
    - Body: `{ email, code }`.
-   - Success: 200 `AuthMeView { email, profile, needsProfile }` (as in `me`) with `Set-Cookie: __Host-fb_session=<token>; Path=/; HttpOnly; Secure;
-     SameSite=Lax; Max-Age=<AUTH_SESSION_DAYS × 86400>`. The person's account is found by email (ignoring case) or made.
+   - Success: 200 `AuthMeView { email, profile, needsProfile }` (as in `me`) with `Set-Cookie:
+     __Host-fb_session=<token>; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=<AUTH_SESSION_DAYS × 86400>`. The
+     person's account is found by email (ignoring case) or made.
    - Errors: 429 `too many tries; wait a little and try again` (more than 30 tries from one IP in an hour; checked
      before the body's fields); 400 `enter a valid email address`; 400 `the code is wrong or has expired` (a wrong, expired
      or missing code, not 6 digits, or a code already tried 5 times, which is then void).
@@ -271,10 +272,11 @@ Routes:
    - Errors: 400 `the body must be a JSON object`; 400 `everywhere must be true or false`.
 5. `PUT /api/auth/profile` (signed in)
    - Body: `ProfileInput` `{ name, heardFrom?, place?, updatesOptIn? }`. Strings are trimmed. `name` is 1 to 80
-     characters with no control characters; `place` is at most 80 characters, and empty means null; `heardFrom` is one
-     of `HEARD_FROM` or null. Absent: `heardFrom` null, `place` null, `updatesOptIn` false.
+     characters with no control characters; `place` is at most 80 characters with no control characters, and empty
+     means null; `heardFrom` is one of `HEARD_FROM` or null. Absent: `heardFrom` null, `place` null, `updatesOptIn` false.
    - Success: 200 `ProfileView`, stored on the signed-in person's account. Nothing is sent for `updatesOptIn`.
-   - Errors: 400 with a plain message for an invalid body or field; 401 `sign in first`.
+   - Errors: 400 with a plain message for an invalid body or field; 401 `sign in first`; 409 `your details changed at
+     the same time; try again` (the save hit a concurrent change twice).
 
 The sign-in page (`sign-in.html`, `src/sign-in.ts`), opened as `/sign-in.html?next=<path>`:
 
@@ -282,11 +284,17 @@ The sign-in page (`sign-in.html`, `src/sign-in.ts`), opened as `/sign-in.html?ne
    field people leave empty).
 2. On 202 it shows step 2, "We sent a 6-digit code to …", with a code field, "Sign in", "Send a new code" (`start`
    again) and "Use another email" (back to step 1).
-3. "Sign in" sends `POST /api/auth/verify` with `{ email, code }`; on 200 the page goes to `next`. `next` must be a path on
+3. "Sign in" sends `POST /api/auth/verify` with `{ email, code }`; on 200 the page reads `GET /api/auth/me`. With
+   `needsProfile` it shows the form "About you", which saves with `PUT /api/auth/profile` and then goes to `next`;
+   else it goes to `next` at once. `next` must be a path on
    this site (starts with `/`, not `//` or `/\`, at most 300 characters, no spaces or control characters, same origin);
    anything else goes to `/create.html`.
 4. Each other answer shows one plain sentence (400, 429, 502, 503, a network failure, anything else). The email and the
    code stay in the page's memory only.
+
+`/sign-in.html?about=1` opens the same form again (headed "Your details" once there is a name). A signed-in person
+goes straight to it; a signed-out person signs in first. The wizard's account line has a "Your details" link to it
+(`/sign-in.html?about=1&next=/create.html`).
 
 The wizard's 401 panel, the reader's sign-in notice and the admin page link to `/sign-in.html?next=` plus the page the
 person is on (path, query and hash); the signed-out page's "Sign in again" uses `next=/create.html`. The wizard and the
@@ -331,9 +339,10 @@ Types are in `src/create/api-types.ts` (`Admin*`). The support routes under `/ap
   while its run is running. Audit action `admin.order.delete`.
 - `DELETE /api/admin/people/{userId}`, body `AdminPersonDeleteInput` `{ confirmEmail }` → 200
   `AdminPersonDeleteResult` `{ userId, orders, threads }`. A full erase: the person's orders and their files, cost
-  entries, support threads, sessions, the login code record, then the account. 400 when `confirmEmail` does not match
-  the stored email (ignoring case); 404 unknown person; 403 for the owner, an admin or oneself; 409 when any of their
-  orders is running. Audit action `admin.person.delete`, with the user hash only.
+  entries, support threads, sessions, the login code (`c-`) and send-rate (`r-email-`) records, then the account. The
+  body is checked first (415, 413, 400); then 404 unknown person; 403 for the owner, an admin or oneself; 400 when
+  `confirmEmail` does not match the stored email (ignoring case); 409 when any of their orders is running. An account
+  with no stored email cannot be erased (400). Audit action `admin.person.delete`, with the user hash only.
 - `PUT /api/admin/people/{userId}/cap`, body `{ capUsd: number | null }` (null clears; else a number above 0 and at most 500) → 200
   `AdminPerson`; 400 on a bad value; 404 unknown person; 409 if the person changed at the same time (retry).
 - `PUT /api/admin/people/{userId}/email`, body `{ email: string }` → 200 `AdminPerson`. The owner links a sign-in

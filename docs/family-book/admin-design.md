@@ -73,13 +73,15 @@ header of every page.
   `localStorage` under `moedim-theme`, defaults to System and follows changes made in other tabs. Every page loads
   `<script src="/theme-init.js"></script>` in `<head>`, so the stored theme is applied before the first paint (a file,
   not an inline script: CSP `script-src 'self'`). Targets are at least 24 px, 44 px with a coarse pointer.
-- No horizontal page scroll at any width; tables scroll inside their own wrapper.
+- No horizontal page scroll at any width; tables scroll inside their own wrapper. Below 30rem the People and Person
+  tables (the people list, and the person's Books table) instead become stacked cards of "label: value" lines.
 
 ## Wizard step list and book panel
 
 The family-book wizard (`/create.html`) keeps its ten steps, routes and API contract, and shows all of them at once.
 
-- From 60rem up the step list is a sidebar beside the step. Below that it is a compact bar above the step.
+- From 60rem up the step list is a sidebar beside the step. Below that it is a horizontally scrolling strip of all ten
+  steps above the step, under a line "Step N of 10: name".
 - Every step is in one of three states: done, current or not yet. The state is carried in words or an icon shape, never
   colour alone; the current step has `aria-current="step"`.
 - A panel "Your book so far" summarizes the parts of the book made up to now.
@@ -145,10 +147,16 @@ Built in `src/admin/ui.ts`; views reuse them.
   (`overflow-x: auto`, focusable region with an accessible name). Numbers right-aligned with `tabular-nums`.
 - Empty state: short sentence and, where useful, one action. Loading state: text "Loading…" in a `role="status"` area.
 - Error box: `role="alert"`, message from the API, plain wording.
+- Success notice: a view's `say` messages (such as "Order deleted." and "Person deleted.") show above the view title
+  (`--success-ink` on `--success-bg`, `role="status"` while filled, cleared on a view change).
 - Stepper: an ordered list; the current step has `aria-current="step"`; each step shows its number and name.
 - Checklist item: label, state text and optional fix command. States `ready`, `missing`, `unknown` each have a text
   word and an icon shape; never colour alone.
 - Confirm-in-page (an inline pattern in the view, not a helper in `ui.ts`): a destructive action first swaps to a "Yes, …" / "Keep …" pair in place (no `window.confirm`).
+- Destructive dialog (`confirmDelete()`): a modal dialog for Delete order and Delete person, with "Cancel" and
+  "Delete". It can require typed text before "Delete" enables: the order id for a finished order, the person's email
+  for a person. A failure shows inside the dialog; a 409 on an order delete reads "This book is being made. Try again
+  when it finishes."
 
 ## Status badges
 
@@ -277,7 +285,7 @@ Later tasks keep these accessible names so the existing end-to-end tests keep pa
   update never", "Leave empty to use the default ($N.NN)", and every API error text shown in a `role="alert"` box.
 - More messages kept word for word: "Signed in as an admin." (and the owner variant), "Cap set to $X.", "Now using the
   default cap.", "Settings saved.", "<email> is now an admin.", "<email> added.", "<email> removed."; run-state texts
-  `done`, `idle`, `stopped (spend cap)`, `deleted`; People table column headers "Person", "Books", "Spent",
+  `done`, `idle`, `stopped (spend cap)`, `deleted`; People table column headers "Person", "Name", "Books", "Spent",
   "Last activity".
 - The Books table inside the Person view keeps those run-state texts (`runLabel`). The status badge labels in the
   Status badges section are for the Orders view only and must not replace them.
