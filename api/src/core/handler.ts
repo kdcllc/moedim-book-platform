@@ -750,12 +750,17 @@ export function createCoreHandler(deps: CoreDeps): (req: CoreRequest) => Promise
     return fileResponse(hit.bytes, "application/pdf", { "content-disposition": `attachment; filename="${id}.pdf"` });
   }
 
+  /** Removes an order's files and record unless a run is going (the owner's and the admin's delete). */
+  async function removeOrder(o: OrderRecord): Promise<void> {
+    notRunning(await refresh(o));
+    await stores.files.deleteOrder(o.id);
+    await stores.orders.delete(o.id);
+  }
+
   async function deleteOrder(id: string, who: Principal): Promise<CoreResponse> {
     const o = await stores.orders.get(id);
     if (!o || o.ownerId !== who.userId) throw new HttpError(403, "this order was not made by you");
-    notRunning(await refresh(o));
-    await stores.files.deleteOrder(id);
-    await stores.orders.delete(id);
+    await removeOrder(o);
     await stores.audit.add({ at: iso(), action: "order.delete", orderId: id, userHash: userHashOf(who.userId) });
     return emptyResponse(204);
   }
@@ -880,7 +885,19 @@ export function createCoreHandler(deps: CoreDeps): (req: CoreRequest) => Promise
     if (seg[0] === "admin") {
       if (!(await adminWho(who))) throw new HttpError(404, "not found");
       return handleAdmin(
-        { stores, env, iso, userHash: userHashOf, jsonBody, settingsNow, support: supportCtx, catalog, workflow },
+        {
+          stores,
+          env,
+          iso,
+          userHash: userHashOf,
+          jsonBody,
+          settingsNow,
+          support: supportCtx,
+          catalog,
+          workflow,
+          refresh,
+          removeOrder,
+        },
         req,
         who,
         seg.slice(1),
@@ -1011,7 +1028,9 @@ export function createCoreHandler(deps: CoreDeps): (req: CoreRequest) => Promise
         req.path === "/api/support" ||
         req.path.startsWith("/api/support/") ||
         req.path === "/api/admin/support" ||
-        req.path.startsWith("/api/admin/support/")
+        req.path.startsWith("/api/admin/support/") ||
+        // the full erase reads and deletes support threads too
+        (req.method.toUpperCase() === "DELETE" && req.path.startsWith("/api/admin/people/"))
       ) {
         // Support stores hold message text: never pass the raw error, only its name.
         const safe = new Error("support route failed");

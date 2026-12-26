@@ -4,6 +4,8 @@ import { createHash, randomBytes, randomInt, timingSafeEqual } from "node:crypto
 import { ConflictError, type CoreRequest } from "../ports.js";
 import { CODE_LENGTH, type CodeStore, type LoginCodeRecord, type RateRecord } from "./ports.js";
 
+export { codeIdOf, emailRateIdOf } from "../core/code-id.js";
+
 type Env = Record<string, string | undefined>;
 
 const sha256 = (s: string): string => createHash("sha256").update(s).digest("hex");
@@ -28,10 +30,6 @@ export function codeMatches(rec: Pick<LoginCodeRecord, "salt" | "codeHash">, ema
   return want.length === got.length && timingSafeEqual(want, got);
 }
 
-/** The code record id of an email: "c-" + hex SHA-256 of the lower-cased email. */
-export const codeIdOf = (email: string): string => `c-${sha256(email.toLowerCase())}`;
-/** Send window of one email. */
-export const emailRateIdOf = (email: string): string => `r-email-${sha256(email.toLowerCase())}`;
 /** Send window of one IP. */
 export const ipRateIdOf = (ip: string): string => `r-ip-${sha256(ip.toLowerCase())}`;
 /** Verify window of one IP. */

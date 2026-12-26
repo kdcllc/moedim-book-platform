@@ -15,12 +15,14 @@ import {
   type CoreRequest,
   type CoreResponse,
   NotFoundError,
+  type OrderRecord,
   type Principal,
   type SettingsRecord,
 } from "../ports.js";
+import { eraseAccount } from "./account-erase.js";
 import { MAX_ADMIN_CAP_USD, type ProjectContext } from "./book-project-run.js";
 import { handleAdminProjects } from "./book-projects.js";
-import { HttpError, isObject, jsonResponse } from "./http.js";
+import { emptyResponse, HttpError, isObject, jsonResponse } from "./http.js";
 import { type EffectiveSettings, envUserCap, isAdmin, isOwner, personCap } from "./limits.js";
 import { envCap, readerUrlOf } from "./order-view.js";
 import { handleAdminSupport, type SupportContext } from "./support.js";
@@ -38,6 +40,10 @@ const BOOK_COST_ID = /^book-[a-z0-9][a-z0-9-]{0,39}$/;
 export interface AdminContext extends ProjectContext {
   /** The support routes' context (email sender, rate clock, error reporter). */
   support: SupportContext;
+  /** Settles a run whose workflow has ended (the handler's order refresh). */
+  refresh: (o: OrderRecord) => Promise<OrderRecord>;
+  /** The owner delete's own removal: 409 while a run is going, then the files and the record. */
+  removeOrder: (o: OrderRecord) => Promise<void>;
 }
 
 const validCap = (v: unknown): v is number =>
@@ -66,10 +72,10 @@ export async function handleAdmin(
     capOverrideUsd: a.capOverrideUsd,
     admin: isAdmin({ userId: a.id, email: a.email }, settings, env),
     owner: isOwner({ userId: a.id, email: a.email }, env),
-    name: null,
-    heardFrom: null,
-    place: null,
-    updatesOptIn: false,
+    name: a.profile?.name || null,
+    heardFrom: a.profile?.heardFrom ?? null,
+    place: a.profile?.place ?? null,
+    updatesOptIn: a.profile?.updatesOptIn ?? false,
   });
 
   /** One book row (live or deleted) of an order id; `baseBook` is the order's own, undefined when it is gone. */
@@ -170,6 +176,39 @@ export async function handleAdmin(
     const people = await Promise.all(accounts.map(personOf));
     people.sort((a, b) => (a.lastSeen < b.lastSeen ? 1 : a.lastSeen > b.lastSeen ? -1 : 0));
     return jsonResponse(200, people);
+  }
+
+  // DELETE /api/admin/people/{userId}
+  if (key === "people" && rest.length === 2 && method === "DELETE") {
+    const body = ctx.jsonBody(req);
+    const result = await eraseAccount(stores, {
+      userId: rest[1],
+      confirmEmail: isObject(body) ? body.confirmEmail : undefined,
+      caller: who,
+      env,
+      settle: ctx.refresh,
+    });
+    await stores.audit.add({
+      at: ctx.iso(),
+      action: "admin.person.delete",
+      orderId: null,
+      userHash: ctx.userHash(result.userId),
+    });
+    return jsonResponse(200, result);
+  }
+
+  // DELETE /api/admin/orders/{orderId}: the cost entries and the owner's orderIds stay, so the spend still counts
+  if (key === "orders" && rest.length === 2 && method === "DELETE") {
+    const o = ORDER_ID.test(rest[1]) ? await stores.orders.get(rest[1]) : null;
+    if (!o) throw new HttpError(404, "unknown order");
+    await ctx.removeOrder(o);
+    await stores.audit.add({
+      at: ctx.iso(),
+      action: "admin.order.delete",
+      orderId: o.id,
+      userHash: ctx.userHash(who.userId),
+    });
+    return emptyResponse(204);
   }
 
   // PUT /api/admin/people/{userId}/cap
