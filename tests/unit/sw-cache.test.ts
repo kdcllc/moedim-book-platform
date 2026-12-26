@@ -17,7 +17,13 @@ const bookJson = (version: string, ...files: string[]): string =>
 
 /** The worker in a sandbox with in-memory caches (name -> path -> Response) and a scripted network. */
 function loadWorker(
-  opts: { stores?: Record<string, Record<string, Response>>; fetch?: Fetch; failPut?: (path: string) => boolean } = {},
+  opts: {
+    stores?: Record<string, Record<string, Response>>;
+    fetch?: Fetch;
+    failPut?: (path: string) => boolean;
+    /** Filled with what the install step precaches. */
+    added?: string[];
+  } = {},
 ) {
   const handlers: Record<string, Handler> = {};
   const stores = opts.stores ?? {};
@@ -37,7 +43,9 @@ function loadWorker(
       delete: async (r: string | { url: string }) => {
         delete store[keyOf(r)];
       },
-      addAll: async () => undefined,
+      addAll: async (list: string[]) => {
+        opts.added?.push(...list);
+      },
     };
   };
   const caches = {
@@ -52,6 +60,7 @@ function loadWorker(
     },
   };
   const self = {
+    skipWaiting: async () => undefined,
     addEventListener: (t: string, h: Handler) => {
       handlers[t] = h;
     },
@@ -304,6 +313,31 @@ describe("service worker: book answers from /api/books/", () => {
 });
 
 describe("service worker: the rest", () => {
+  it("precaches /theme-init.js with the shell", async () => {
+    const added: string[] = [];
+    const w = loadWorker({ added });
+    let done: Promise<unknown> = Promise.resolve();
+    w.handlers.install?.({
+      waitUntil: (p: Promise<unknown>) => {
+        done = p;
+      },
+    });
+    await done;
+    expect(added).toContain("/theme-init.js");
+  });
+
+  it("answers /theme-init.js cache-first from the shell cache, and fetches it when it is not there", async () => {
+    const name = `maccabees-shell-${VERSION}`;
+    const stores = { [name]: { "/theme-init.js": new Response("saved") } };
+    const hit = await request("/theme-init.js", "no-cors", { stores, fetch: () => new Promise(() => undefined) });
+    expect(await (await hit.response)?.text()).toBe("saved");
+    expect(hit.network).toEqual([]);
+    const miss = await request("/theme-init.js", "no-cors", { fetch: async () => new Response("net") });
+    expect(await (await miss.response)?.text()).toBe("net");
+    expect(miss.opened).toContain(name);
+    expect(Object.keys(miss.stores[name] ?? {})).toEqual(["/theme-init.js"]);
+  });
+
   it("serves /library.html network-first through the shell cache", async () => {
     const r = await request("/library.html", "navigate");
     expect(r.handled).toBe(true);

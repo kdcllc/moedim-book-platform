@@ -227,6 +227,82 @@ describe("fs cost and audit logs", () => {
   });
 });
 
+describe("fs deletes used by the person erase", () => {
+  const cost = (orderId: string, usd: number) => ({
+    orderId,
+    at: "2026-12-01T12:00:00Z",
+    kind: "claude" as const,
+    model: "m",
+    latencyMs: 1,
+    outcome: "ok" as const,
+    usd,
+  });
+
+  it("accounts.delete removes only that account and is silent for a missing one", async () => {
+    const { s } = fresh();
+    for (const id of ["u-ada", "u-bo"])
+      await s.accounts.put({
+        id,
+        email: `${id}@example.test`,
+        firstSeen: "t",
+        lastSeen: "t",
+        orderIds: [],
+        capOverrideUsd: null,
+      });
+    await s.accounts.delete("u-ada");
+    expect(await s.accounts.get("u-ada")).toBeNull();
+    expect(await s.accounts.get("u-bo")).not.toBeNull();
+    await expect(s.accounts.delete("u-ada")).resolves.toBeUndefined();
+  });
+
+  it("support.delete removes only that thread and is silent for a missing or malformed id", async () => {
+    const { s } = fresh();
+    const thread = (id: string): SupportThreadRecord => ({
+      id,
+      ownerId: "u-ada",
+      ownerEmail: "ada@example.test",
+      subject: "S",
+      orderId: null,
+      status: "open",
+      createdAt: "2026-12-01T12:00:00.000Z",
+      updatedAt: "2026-12-01T12:00:00.000Z",
+      entries: [],
+      customerReadAt: null,
+      adminReadAt: null,
+      assignee: null,
+    });
+    const a = "a".repeat(30);
+    const b = "b".repeat(30);
+    await s.support.create(thread(a));
+    await s.support.create(thread(b));
+    await s.support.delete(a);
+    expect((await s.support.listByOwner("u-ada")).map((t) => t.id)).toEqual([b]);
+    await expect(s.support.delete(a)).resolves.toBeUndefined();
+    await expect(s.support.delete("../x")).resolves.toBeUndefined();
+  });
+
+  it("costs.deleteByOrders removes only the given orders, counts each entry once and ignores missing ids", async () => {
+    const { s } = fresh();
+    await s.costs.add(cost("fam-aaaaaaaa", 1));
+    await s.costs.add(cost("fam-aaaaaaaa", 2));
+    await s.costs.add(cost("fam-bbbbbbbb", 3));
+    await s.costs.add(cost("fam-cccccccc", 4));
+    const ids = ["fam-aaaaaaaa", "fam-bbbbbbbb", "fam-aaaaaaaa", "fam-zzzzzzzz"];
+    expect(await s.costs.deleteByOrders(ids)).toBe(3);
+    expect(await s.costs.sumByOrders(["fam-aaaaaaaa", "fam-bbbbbbbb"])).toBe(0);
+    expect(await s.costs.listByOrder("fam-cccccccc")).toHaveLength(1);
+    expect(await s.costs.deleteByOrders(ids)).toBe(0);
+    expect(await s.costs.deleteByOrders([])).toBe(0);
+  });
+
+  it("costs.deleteByOrders refuses a bad id before removing anything", async () => {
+    const { s } = fresh();
+    await s.costs.add(cost("fam-aaaaaaaa", 1));
+    await expect(s.costs.deleteByOrders(["fam-aaaaaaaa", "../x"])).rejects.toThrow("bad path");
+    expect(await s.costs.listByOrder("fam-aaaaaaaa")).toHaveLength(1);
+  });
+});
+
 describe("fs path safety: refused before any I/O", () => {
   const bad = [
     "../x.json",

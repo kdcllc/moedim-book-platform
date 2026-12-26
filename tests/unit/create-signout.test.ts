@@ -89,7 +89,15 @@ describe("signed-out.html", () => {
     expect(html).toMatch(/<a href="\/sign-in\.html\?next=\/create\.html">Sign in again<\/a>/);
     expect(html).toMatch(/<a href="\/">Read the Hanukkah book<\/a>/);
     expect(html).toContain('<script type="module" src="/src/signed-out.ts"></script>');
-    expect(readFileSync(join(REPO, "src/signed-out.ts"), "utf8").trim()).toBe('import "./create/create.css";');
+    // the page only loads its styles and mounts the theme toggle, once
+    expect(readFileSync(join(REPO, "src/signed-out.ts"), "utf8").trim()).toBe(
+      [
+        'import "./create/create.css";',
+        'import { mountThemeToggle } from "./shared/theme";',
+        "",
+        'document.getElementById("page-head")?.append(mountThemeToggle());',
+      ].join("\n"),
+    );
   });
 
   it("the service worker leaves it to the network", () => {

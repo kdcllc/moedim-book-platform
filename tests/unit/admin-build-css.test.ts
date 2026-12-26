@@ -26,14 +26,14 @@ function stylesOf(page: string): string {
   return css.replace(/\s+/g, ""); // the same text whether or not the build shortens it
 }
 
-/** The styles outside the wizard's cascade layer. */
+/** The styles outside the wizard's cascade layer (create.css's @imports build into several layer blocks). */
 function withoutLayer(css: string): string {
   const at = css.indexOf("@layerwizard{");
   if (at < 0) return css;
   let depth = 0;
   for (let i = css.indexOf("{", at); i < css.length; i++) {
     if (css[i] === "{") depth++;
-    if (css[i] === "}" && --depth === 0) return css.slice(0, at) + css.slice(i + 1);
+    if (css[i] === "}" && --depth === 0) return withoutLayer(css.slice(0, at) + css.slice(i + 1));
   }
   return css;
 }

@@ -320,7 +320,7 @@ test.describe("people", () => {
     await expect(row(t, /noa@example\.com/)).not.toContainText("own cap");
     await expect(row(t, /noa@example\.com/)).toContainText("admin");
     await expect(row(t, /owner@example\.com/)).toContainText("owner");
-    await expect(t.getByRole("columnheader")).toHaveText(["Person", "Books", "Spent", "Last activity"]);
+    await expect(t.getByRole("columnheader")).toHaveText(["Person", "Name", "Books", "Spent", "Last activity"]);
     await go(page, "#settings");
     await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Admins" })).toBeVisible();

@@ -27,6 +27,10 @@ export interface MockData {
   failing: string[];
   /** The next catalog PUT that ticks "personalizable" answers 400 with this reason, once. */
   familiesRefuse: string | null;
+  /** The next DELETE of a person or an order answers 409 with this message, once. */
+  deleteRefuse: string | null;
+  /** The bodies of the person DELETEs, in order. */
+  personDeletes: Array<Record<string, unknown>>;
 }
 
 export const TID = "t".repeat(30);
@@ -42,6 +46,10 @@ const person = (over: Record<string, unknown> = {}) => ({
   capOverrideUsd: null,
   admin: false,
   owner: false,
+  name: null,
+  heardFrom: null,
+  place: null,
+  updatesOptIn: false,
   ...over,
 });
 
@@ -139,6 +147,8 @@ function defaultData(): MockData {
     failing: [],
     catalogWrites: [],
     familiesRefuse: null,
+    deleteRefuse: null,
+    personDeletes: [],
   };
 }
 
@@ -170,6 +180,7 @@ export async function mockAdmin(page: Page, over: Partial<MockData> = {}): Promi
       return json(route, 200, { userCapUsd: 20, orderCapUsd: 20, updatedAt: null, source: "defaults" });
     if (path === "admins") return json(route, 200, { owner: "owner@example.com", admins: [] });
     if (path === "catalog") return json(route, 200, { books: data.catalog, source: "database" });
+    if (req.method() === "DELETE" && /^(people|orders)\/[^/]+$/.test(path)) return answerDelete(route, path, data);
     const cat = /^catalog\/([^/]+)$/.exec(path);
     if (cat && req.method() === "PUT") {
       const id = decodeURIComponent(cat[1] ?? "");
@@ -214,6 +225,36 @@ export async function mockAdmin(page: Page, over: Partial<MockData> = {}): Promi
     writes: () => calls.filter((c) => c.method !== "GET"),
     count: (method, p) => calls.filter((c) => c.method === method && c.path === p).length,
   };
+}
+
+/** DELETE /api/admin/orders/{id} (204) and /api/admin/people/{userId} (the typed email must match), as ux-api.md. */
+function answerDelete(route: Route, path: string, data: MockData): Promise<void> {
+  const [kind, id] = path.split("/") as [string, string];
+  if (data.deleteRefuse) {
+    const error = data.deleteRefuse;
+    data.deleteRefuse = null;
+    return json(route, 409, { error });
+  }
+  if (kind === "orders") {
+    const all = data.orders as Array<{ orderId: string; deleted: boolean }>;
+    const found = all.find((o) => o.orderId === id);
+    if (!found) return json(route, 404, { error: "unknown order" });
+    data.orders = all.filter((o) => o !== found);
+    return route.fulfill({ status: 204 });
+  }
+  const body = jsonBody(route);
+  data.personDeletes.push(body);
+  const people = data.people as Array<{ userId: string; email: string; books: number }>;
+  const who = people.find((p) => p.userId === id);
+  if (!who) return json(route, 404, { error: "unknown person" });
+  if (
+    String(body.confirmEmail ?? "")
+      .trim()
+      .toLowerCase() !== who.email.toLowerCase()
+  )
+    return json(route, 400, { error: "the email does not match this person" });
+  data.people = people.filter((p) => p !== who);
+  return json(route, 200, { userId: id, orders: who.books, threads: 0 });
 }
 
 // --- book projects (the engine's /api/admin/projects routes), kept in memory ---
