@@ -1,94 +1,22 @@
 /* Admin design system: docs/family-book/admin-design.md */
 /* The wizard's styles sit in a layer, so every admin rule wins whatever order the build loads the files in. */
+/* Tokens and the theme control come first and unlayered, so they win over the copies inside the wizard's layer. */
+@import "../shared/tokens.css";
+@import "../shared/theme.css";
 @import "../create/create.css" layer(wizard);
 :root {
-  --surface: #fbf7ee;
-  --surface-raised: #ffffff;
-  --ink: #3a2a1a;
-  --ink-soft: #6b5640;
-  --border: #e3d8bd;
-  --input-border: #8a7a62;
-  --accent: #8a3b1f;
-  --accent-ink: #ffffff;
-  --focus: #8a3b1f;
-  --success-ink: #1f5c33;
-  --success-bg: #e3f1e6;
-  --warning-ink: #7a4a00;
-  --warning-bg: #fbecc8;
-  --danger-ink: #9b1c1c;
-  --danger-bg: #fbe4e1;
-  --info-ink: #1d4f7a;
-  --info-bg: #e1edf8;
-  --neutral-ink: #4a3d2e;
-  --neutral-bg: #ece4d2;
-  --radius-sm: 4px;
-  --radius: 8px;
-  --radius-lg: 14px;
-  --space-1: 4px;
-  --space-2: 8px;
-  --space-3: 12px;
-  --space-4: 16px;
-  --space-5: 24px;
-  --space-6: 32px;
-  --shadow: 0 1px 2px rgb(58 42 26 / 12%);
-  --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
-  --text-sm: 0.875rem;
-  --text: 1rem;
-  --text-lg: 1.125rem;
-  --text-xl: 1.375rem;
-  --text-2xl: 1.75rem;
   --paper: var(--surface);
   --paper-edge: var(--border);
-  color-scheme: light;
+  --logo-plate: transparent;
 }
+/* Dark mode: the logo picture has dark lettering, so it sits on a light plate (as in the library). */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --surface: #1c1813;
-    --surface-raised: #26211a;
-    --ink: #f1e7d3;
-    --ink-soft: #c2b399;
-    --border: #3d3528;
-    --input-border: #8c7c64;
-    --accent: #e0a27a;
-    --accent-ink: #1c1813;
-    --focus: #e0a27a;
-    --success-ink: #8fd6a3;
-    --success-bg: #16301e;
-    --warning-ink: #f0c36d;
-    --warning-bg: #3a2a08;
-    --danger-ink: #f5a49c;
-    --danger-bg: #401614;
-    --info-ink: #9cc7ee;
-    --info-bg: #12293f;
-    --neutral-ink: #d8cdb6;
-    --neutral-bg: #3a3228;
-    --shadow: 0 1px 2px rgb(0 0 0 / 50%);
-    color-scheme: dark;
+    --logo-plate: #f7efdc; /* exception: plate behind the logo picture */
   }
 }
-[data-theme="dark"] {
-  --surface: #1c1813;
-  --surface-raised: #26211a;
-  --ink: #f1e7d3;
-  --ink-soft: #c2b399;
-  --border: #3d3528;
-  --input-border: #8c7c64;
-  --accent: #e0a27a;
-  --accent-ink: #1c1813;
-  --focus: #e0a27a;
-  --success-ink: #8fd6a3;
-  --success-bg: #16301e;
-  --warning-ink: #f0c36d;
-  --warning-bg: #3a2a08;
-  --danger-ink: #f5a49c;
-  --danger-bg: #401614;
-  --info-ink: #9cc7ee;
-  --info-bg: #12293f;
-  --neutral-ink: #d8cdb6;
-  --neutral-bg: #3a3228;
-  --shadow: 0 1px 2px rgb(0 0 0 / 50%);
-  color-scheme: dark;
+:root[data-theme="dark"] {
+  --logo-plate: #f7efdc; /* exception: plate behind the logo picture */
 }
 body {
   background: var(--surface);
@@ -108,6 +36,11 @@ body {
   background: var(--accent);
   color: var(--accent-ink);
   border-color: var(--accent);
+}
+.btn.danger {
+  background: var(--danger-bg);
+  color: var(--danger-ink);
+  border-color: var(--danger-ink);
 }
 .btn:disabled {
   opacity: 0.6;
@@ -157,6 +90,15 @@ a {
   height: 2.75rem;
   width: auto;
   margin: 0 0 var(--space-2);
+  border-radius: var(--radius);
+  background: var(--logo-plate);
+}
+.shell-foot {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
 }
 .shell-brand h1 {
   font-family: var(--serif);
@@ -226,6 +168,11 @@ a {
   accent-color: var(--accent);
   min-height: 0;
   width: auto;
+}
+/* The unseen radio still covers its segment (the generic input rules would shrink it). */
+.shell .theme-toggle input[type="radio"] {
+  width: 100%;
+  height: 100%;
 }
 .shell input:focus-visible,
 .shell select:focus-visible,
@@ -325,7 +272,12 @@ a {
   }
   .menu-btn:not([hidden]) {
     display: inline-flex;
+    flex: none;
     align-items: center;
+    padding: 0 var(--space-3);
+  }
+  .shell-brand h1 {
+    min-width: 0;
   }
   .shell-nav {
     display: none;
@@ -374,6 +326,18 @@ a {
   font-size: var(--text-sm);
   font-weight: 400;
   color: var(--ink-soft);
+}
+.adm-notice {
+  margin: 0;
+  font-family: var(--sans);
+}
+.adm-notice:not(:empty) {
+  margin: 0 0 var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius);
+  background: var(--success-bg);
+  color: var(--success-ink);
+  font-weight: 700;
 }
 .table-wrap {
   max-width: 100%;
@@ -629,4 +593,48 @@ input[type="email"][aria-invalid="true"] {
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+/* Confirm dialog of a destructive action (confirmDelete in ui.ts). */
+.adm-dialog {
+  box-sizing: border-box;
+  width: min(32rem, calc(100vw - 2rem));
+  max-height: calc(100vh - 2rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-5);
+  border: 2px solid var(--danger-ink);
+  border-radius: var(--radius-lg);
+  background: var(--surface-raised);
+  color: var(--ink);
+  font-family: var(--sans);
+  overflow-wrap: anywhere;
+}
+.adm-dialog::backdrop {
+  background: color-mix(in srgb, var(--neutral-bg) 75%, transparent);
+}
+.adm-dialog h3 {
+  margin: 0 0 var(--space-3);
+  font-family: var(--serif);
+  font-size: var(--text-xl);
+}
+.shell .adm-dialog input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  font: inherit;
+}
+.adm-dialog-error {
+  color: var(--danger-ink);
+  font-weight: 600;
+}
+.adm-dialog-error:empty {
+  margin: 0;
+}
+.adm-dialog .actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
 }

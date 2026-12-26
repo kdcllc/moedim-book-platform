@@ -390,7 +390,7 @@ describe("cosmos accounts, settings, listByOwner and sumByOrders", () => {
     expect(Object.keys(made).filter((k) => k.startsWith("_"))).toEqual([]);
     expect(made).toMatchObject({ id: "user-dana-1", email: "dana@example.com", orderIds: ["fam-aaaaaaaa"] });
     expect(az.docs.get("accounts")!.get("user-dana-1")!.etag).toBeUndefined();
-    expect(await s.accounts.get("user-dana-1")).toEqual(made);
+    expect(await s.accounts.get("user-dana-1")).toEqual({ ...made, profile: null });
   });
 
   it("accounts: a stored record without email and orderIds reads as no email and no books", async () => {
@@ -542,6 +542,82 @@ describe("cosmos accounts, settings, listByOwner and sumByOrders", () => {
   it("costs.sumByOrders refuses a bad order id before any query", async () => {
     const s = stores();
     await expect(s.costs.sumByOrders(["fam-aaaaaaaa", "../x"])).rejects.toThrow("bad path");
+    expect(az.queries).toHaveLength(0);
+  });
+});
+
+describe("cosmos deletes used by the person erase", () => {
+  const stores = () => createCosmosStores("http://127.0.0.1:8081", "familybook", cred);
+  const cost = (orderId: string, usd: number) => ({
+    orderId,
+    at: "2026-12-01T12:00:00Z",
+    kind: "claude" as const,
+    model: "m",
+    latencyMs: 1,
+    outcome: "ok" as const,
+    usd,
+  });
+
+  it("accounts.delete removes only that account; a missing one (404) is not an error", async () => {
+    const s = stores();
+    for (const id of ["u-ada", "u-bo"])
+      await s.accounts.put({
+        id,
+        email: `${id}@example.test`,
+        firstSeen: "t",
+        lastSeen: "t",
+        orderIds: [],
+        capOverrideUsd: null,
+      });
+    await s.accounts.delete("u-ada");
+    expect([...az.docs.get("accounts")!.keys()]).toEqual(["u-bo"]);
+    await expect(s.accounts.delete("u-ada")).resolves.toBeUndefined();
+  });
+
+  it("support.delete removes only that thread; a missing one is not an error", async () => {
+    const s = stores();
+    const thread = (id: string): SupportThreadRecord => ({
+      id,
+      ownerId: "u-ada",
+      ownerEmail: "ada@example.test",
+      subject: "S",
+      orderId: null,
+      status: "open",
+      createdAt: "t",
+      updatedAt: "t",
+      entries: [],
+      customerReadAt: null,
+      adminReadAt: null,
+      assignee: null,
+    });
+    await s.support.create(thread("a".repeat(30)));
+    await s.support.create(thread("b".repeat(30)));
+    await s.support.delete("a".repeat(30));
+    expect([...az.docs.get("support")!.keys()]).toEqual(["b".repeat(30)]);
+    await expect(s.support.delete("a".repeat(30))).resolves.toBeUndefined();
+  });
+
+  it("costs.deleteByOrders queries each order's partition once, removes only those entries and returns the count", async () => {
+    const s = stores();
+    await s.costs.add(cost("fam-aaaaaaaa", 1));
+    await s.costs.add(cost("fam-aaaaaaaa", 2));
+    await s.costs.add(cost("fam-cccccccc", 4));
+    az.queries.length = 0;
+    expect(await s.costs.deleteByOrders(["fam-aaaaaaaa", "fam-zzzzzzzz", "fam-aaaaaaaa"])).toBe(2);
+    expect([...az.docs.get("costs")!.values()].map((d) => d.orderId)).toEqual(["fam-cccccccc"]);
+    expect(az.queries.map((q) => q.options.partitionKey)).toEqual(["fam-aaaaaaaa", "fam-zzzzzzzz"]);
+    expect(await s.costs.deleteByOrders(["fam-aaaaaaaa"])).toBe(0);
+  });
+
+  it("costs.deleteByOrders: an entry that is already gone (404) is skipped, not counted", async () => {
+    const s = stores();
+    az.queryResult = [{ id: "already-gone" }];
+    expect(await s.costs.deleteByOrders(["fam-aaaaaaaa"])).toBe(0);
+  });
+
+  it("costs.deleteByOrders refuses a bad order id before any query", async () => {
+    const s = stores();
+    await expect(s.costs.deleteByOrders(["fam-aaaaaaaa", "../x"])).rejects.toThrow("bad path");
     expect(az.queries).toHaveLength(0);
   });
 });

@@ -1,10 +1,11 @@
 // People list and Person detail (`#people`, `#people/<userId>`).
-import type { AdminBook, AdminCost, AdminPerson } from "../../create/api-types";
-import { adminApi } from "../api";
+import { type AdminBook, type AdminCost, type AdminPerson, HEARD_FROM_LABELS } from "../../create/api-types";
+import { AdminApiError, adminApi } from "../api";
 import {
   act,
   badge,
   button,
+  confirmDelete,
   errorBox,
   field,
   h,
@@ -85,6 +86,26 @@ function unmount(): void {
   selected = null;
 }
 
+/** Explicit table roles and a label on each cell, so a table shown as stacked cards on a phone stays a table. */
+function stackable(table: HTMLElement, labels: string[]): HTMLElement {
+  table.classList.add("pp-stack");
+  table.setAttribute("role", "table");
+  for (const [selector, role] of [
+    ["thead, tbody", "rowgroup"],
+    ["tr", "row"],
+    ["th", "columnheader"],
+    ["td", "cell"],
+  ] as const) {
+    for (const el of table.querySelectorAll(selector)) el.setAttribute("role", role);
+  }
+  for (const tr of table.querySelectorAll("tbody tr")) {
+    [...tr.children].forEach((td, i) => {
+      if (!td.hasAttribute("colspan")) td.setAttribute("data-label", labels[i] ?? "");
+    });
+  }
+  return table;
+}
+
 function personBadges(p: AdminPerson): Array<HTMLElement | null> {
   return [p.owner ? badge("owner", "neutral") : p.admin ? badge("admin", "info") : null];
 }
@@ -121,19 +142,21 @@ function peopleSection(): HTMLElement[] {
               }),
               ...personBadges(p),
             ]),
+            p.name || "—",
             String(p.books),
             `${usd(p.spentUsd)} of ${usd(p.capUsd)}${p.capOverrideUsd != null ? " (own cap)" : ""}`,
             when(p.lastSeen),
           ],
-          { 1: "num", 2: "num", 3: "nowrap" },
+          { 2: "num", 3: "num", 4: "nowrap" },
         );
         r.querySelector("button")?.classList.add("adm-person");
         return r;
       }),
     );
     if (all.length && !shown.length) {
-      tbody.append(h("tr", {}, h("td", { colspan: "4" }, "No one matches that search.")));
+      tbody.append(h("tr", {}, h("td", { colspan: "5" }, "No one matches that search.")));
     }
+    stackable(table, ["Person", "Name", ...SORT_COLS.map((c) => c.label)]);
     count.textContent = query.trim() ? `${shown.length} of ${all.length} shown.` : "";
     for (const [key, { th }] of sortBtns) {
       th.setAttribute("aria-sort", key === sortKey ? (sortDir === "asc" ? "ascending" : "descending") : "none");
@@ -151,19 +174,25 @@ function peopleSection(): HTMLElement[] {
 
   const cols = h("tr", {}, [
     h("th", { scope: "col" }, "Person"),
+    h("th", { scope: "col" }, "Name"),
     ...SORT_COLS.map(({ key, label }) => {
       const th = h("th", { scope: "col", class: key === "lastSeen" ? "pp-sort" : "num pp-sort" }, [
         button(label, () => sortBy(key)),
       ]);
+      th.querySelector("button")?.setAttribute("aria-describedby", "pp-sort-label");
       sortBtns.set(key, { th });
       return th;
     }),
   ]);
+  const table = h("table", { class: "adm-table pp-table" }, [h("thead", {}, cols), tbody]);
   draw();
+  // The label of the sort buttons, seen on a phone where they stand alone above the cards.
+  cols.setAttribute("aria-labelledby", "pp-sort-label");
 
   return [
     h("div", { class: "pp-tools" }, [searchField.root, count]),
-    tableWrap("People and their spending", h("table", { class: "adm-table pp-table" }, [h("thead", {}, cols), tbody])),
+    h("p", { class: "pp-sort-label", id: "pp-sort-label" }, "Sort by"),
+    tableWrap("People and their spending", table),
     ...(all.length ? [] : [h("p", { class: "hint" }, "Nobody has signed in yet.")]),
   ];
 }
@@ -191,6 +220,62 @@ async function openPerson(c: ViewContext, userId: string): Promise<void> {
   if (selected !== userId) return;
   renderDetail(c.root, books, new Map());
   c.root.querySelector<HTMLElement>("h2")?.focus();
+}
+
+function profileList(p: AdminPerson): HTMLElement {
+  const items: [string, string][] = [
+    ["Name", p.name || "—"],
+    ["How they heard", p.heardFrom ? HEARD_FROM_LABELS[p.heardFrom] : "—"],
+    ["Congregation or city", p.place || "—"],
+    ["Email updates", p.updatesOptIn ? "Yes" : "No"],
+  ];
+  return h(
+    "dl",
+    { class: "pp-profile" },
+    items.map(([term, value]) => h("div", {}, [h("dt", {}, term), h("dd", {}, value)])),
+  );
+}
+
+/** The full erase of a person; null for the owner, admins and oneself (the API refuses them). */
+function eraseCard(p: AdminPerson): HTMLElement | null {
+  const c = ctx;
+  if (!c || p.owner || p.admin || p.userId === c.me.userId) return null;
+  const email = p.email?.trim() ?? "";
+  if (!email) {
+    return h("section", { class: "pp-card" }, [
+      h("h3", {}, "Erase account"),
+      h("p", { class: "hint" }, "This account has no email to confirm with, so it cannot be deleted here."),
+    ]);
+  }
+  const btn = button("Delete person", () => {
+    confirmDelete(c.root, {
+      title: `Delete ${email}`,
+      body: [
+        h("p", {}, "This erases everything kept for this person:"),
+        h(
+          "ul",
+          {},
+          ["Books", "Photos", "Pictures", "Spend records", "Support messages", "Sign-ins"].map((t) => h("li", {}, t)),
+        ),
+        h("p", {}, "This cannot be undone."),
+      ],
+      typed: {
+        label: `Type ${email} to confirm`,
+        matches: (v) => v.trim().toLowerCase() === email.toLowerCase(),
+      },
+      run: (typed) => adminApi.deletePerson(p.userId, typed),
+      errorText: (e) =>
+        e instanceof AdminApiError && e.status === 409
+          ? "This person has a book being made. Try again when it finishes."
+          : null,
+      done: () => {
+        c.say("Person deleted.");
+        c.navigate("people");
+      },
+    });
+  });
+  btn.classList.add("danger");
+  return h("section", { class: "pp-card" }, [h("h3", {}, "Erase account"), h("div", { class: "actions" }, btn)]);
 }
 
 function renderDetail(root: HTMLElement, books: AdminBook[], openCost: Map<string, AdminCost[]>): void {
@@ -242,6 +327,9 @@ function renderDetail(root: HTMLElement, books: AdminBook[], openCost: Map<strin
       { 4: "num", 5: "num" },
     );
   });
+
+  const bookCols = ["Book", "Links", "Step", "Run", "Spent", "Cap", "Created", "Updated"];
+  const bookTable = h("table", { class: "adm-table" }, [head(bookCols, [4, 5]), h("tbody", {}, bookRows)]);
 
   // cap override
   const capInput = moneyInput(p.capOverrideUsd != null ? String(p.capOverrideUsd) : "");
@@ -366,22 +454,19 @@ function renderDetail(root: HTMLElement, books: AdminBook[], openCost: Map<strin
       ),
     ]),
     h("h3", {}, "Books"),
-    tableWrap(
-      "Books of this person",
-      h("table", { class: "adm-table" }, [
-        head(["Book", "Links", "Step", "Run", "Spent", "Cap", "Created", "Updated"], [4, 5]),
-        h("tbody", {}, bookRows),
-      ]),
-    ),
-    ...(books.length ? [] : [h("p", { class: "hint" }, "No books yet.")]),
+    books.length
+      ? tableWrap("Books of this person", stackable(bookTable, bookCols))
+      : h("p", { class: "hint" }, "No books yet."),
     costsMsg,
     costsHolder,
     h("div", { class: "pp-cards" }, [
+      h("section", { class: "pp-card" }, [h("h3", {}, "Profile"), profileList(p)]),
       h("section", { class: "pp-card" }, [h("h3", {}, "Allowance"), capForm, capMsg]),
       showLink ? h("section", { class: "pp-card" }, [h("h3", {}, "Sign-in email"), linkForm, linkMsg]) : null,
       adminBtn
         ? h("section", { class: "pp-card" }, [h("h3", {}, "Admin"), h("div", { class: "actions" }, adminBtn), adminMsg])
         : null,
+      eraseCard(p),
     ]),
     h("h3", {}, "All people"),
     ...peopleSection(),

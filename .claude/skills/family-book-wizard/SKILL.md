@@ -51,7 +51,11 @@ All of it is git-ignored and never committed:
 
 ## Navigation, pictures and progress
 
-- The header lists all ten steps (`nav "Steps"`); earlier steps and steps already reached (kept in
+- The step list (`src/create/stepper.ts`) is a sidebar from 60rem and a sideways strip below that. With it is the
+  "Your book so far" panel (`src/create/book-panel.ts`), collapsible below 60rem. The "About you" form
+  (`src/create/profile-form.ts`, shown by `src/sign-in.ts`) is hosted only: it is asked once after sign-in while no
+  name is saved, and the wizard account line's "Your details" link reopens it.
+- The step list shows all ten steps (`nav "Steps"`); earlier steps and steps already reached (kept in
   `localStorage` `create:furthest`) are buttons named `Step <n>, <name>`. Every step from family to delivery has
   Back (review goes back to summary; progress only when no run is running). Steps are `#/<step>` hashes:
   browser Back/Forward work, a typed hash for a step not reached yet is ignored (`historyTarget`), and a reload
@@ -105,12 +109,18 @@ Wording differs by build: `src/create/hosted.ts` (`HOSTED = !import.meta.env.DEV
 - `api/test/catalog.test.ts`, `admin-catalog.test.ts`, `basebook.test.ts` — the hosted catalog routes and `baseBook`; `tests/unit/create-api-catalog.test.ts` — the local API's `GET /api/catalog` and `baseBook`
 - `tests/e2e/library.create.spec.ts`, `library-link.create.spec.ts`, `catalog-flow.create.spec.ts`, `basebook.create.spec.ts`, `admin-catalog.create.spec.ts` — the library page, its link, the catalog-to-order flow, the Which-book step and the admin Books view with its New book stepper (all `*.create.spec.ts`, so they run in the wizard projects)
 - `tests/e2e/crop.create.spec.ts` — the Photos step's "Crop from a family photo" dialog (code in `src/create/crop.ts`, `steps/crop-dialog.ts`, `steps/photos.ts`, `image-prep.ts`)
+- `tests/e2e/wizard-overview.create.spec.ts` (step list and book panel), `signin-profile.create.spec.ts` ("About
+  you", mocked `/api/auth`), `admin-delete.create.spec.ts` (deleting an order or a person, mocked routes) and
+  `theme-pages.create.spec.ts` (the theme control on the wizard, sign-in, signed-out and admin pages)
+- `tests/e2e/theme.spec.ts` (the theme control on the reader and library) and `contrast.spec.ts` (colour contrast in
+  light and dark); not `*.create.spec.ts`, so they run in the reader projects, against the fake dev server
 
 Run only the file you changed (`npx vitest run tests/unit/create-api.test.ts`, `npx playwright test tests/e2e/create.spec.ts`);
 the full suites run once at cycle end (see the `test-ladder` skill).
 
 `playwright.config.ts` has two wizard projects, `create-phone` (Pixel 7) and `create-tablet` (iPad landscape),
-which run `create.spec.ts`, `crop.create.spec.ts`, `admin.create.spec.ts`, `admin-shell`, `admin-overview`, `admin-orders`, `admin-support-poll` (each `.create.spec.ts`), `share.create.spec.ts` and `support.create.spec.ts` (all match `testMatch: /create\.spec\.ts/`) against a **fake dev server on port 5174** (`FAMILY_UX_FAKE=1`, `FAMILY_UX_ROOT`
+which run `create.spec.ts`, `crop.create.spec.ts`, `admin.create.spec.ts`, `admin-shell`, `admin-overview`, `admin-orders`, `admin-support-poll` (each `.create.spec.ts`), `share.create.spec.ts`, `support.create.spec.ts`,
+`wizard-overview`, `signin-profile`, `admin-delete` and `theme-pages` (each `.create.spec.ts`) (all match `testMatch: /create\.spec\.ts/`) against a **fake dev server on port 5174** (`FAMILY_UX_FAKE=1`, `FAMILY_UX_ROOT`
 set to a temp folder that is deleted on exit). The reader projects `phone` and `tablet-landscape` skip
 both (`testIgnore: /create\.spec\.ts/`) and stay on `vite preview` at port **4173**.
 Set `E2E_PREVIEW_PORT` and `E2E_DEV_PORT` to use other ports (defaults 4173 and 5174), for example to run beside another server.
@@ -119,6 +129,10 @@ Every Playwright run needs both web servers (preview on 4173 and the fake dev se
 the 5174 one never reused), so a developer's own vite on port 5174 makes all e2e runs fail. Stop it first.
 
 ## QA surfaces (evidence collection)
+
+Every page has the theme control (System, Light, Dark), so check the surfaces in light and dark. The "About you" form
+is hosted only (the local dev API has no `/api/auth`); check it with mocked `/api/auth` routes, as
+`signin-profile.create.spec.ts` does.
 
 Against the fake dev server (`FAMILY_UX_FAKE=1 FAMILY_UX_ROOT=<temp dir> npx vite --port 5174 --strictPort`),
 capture each wizard step (start, family, photos, describe, characters, dedication, summary, progress, review,

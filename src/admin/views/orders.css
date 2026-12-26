@@ -81,3 +81,50 @@
 .adm-table td .pill {
   white-space: nowrap;
 }
+.order-delete {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+}
+.adm-table .btn.danger {
+  white-space: nowrap;
+}
+/* Beside the sidebar the list fits its wrapper: long ids and emails are cut (full text in the title),
+   spend and date wrap. Narrower screens keep the scrolling table. */
+@media (min-width: 48rem) {
+  .orders-result .adm-table th,
+  .orders-result .adm-table td {
+    padding-inline: var(--space-1);
+  }
+  .orders-result .adm-table th.num,
+  .orders-result .adm-table td.num,
+  .orders-result .adm-table td.nowrap {
+    white-space: normal;
+  }
+  .orders-result .adm-table td a {
+    display: inline-block;
+    max-width: clamp(4.5rem, 10vw, 14rem);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    line-height: 44px;
+    vertical-align: middle;
+  }
+  .orders-result .adm-table .btn.danger {
+    padding-inline: var(--space-2);
+  }
+  .orders-result .step-note {
+    max-width: 7rem;
+  }
+}
+@media (min-width: 48rem) and (max-width: 70rem) {
+  .orders-result table.adm-table {
+    font-size: var(--text-sm);
+  }
+  .orders-result .adm-table td .pill {
+    white-space: normal;
+  }
+  .orders-result .adm-table td a {
+    max-width: 4.5rem;
+  }
+}

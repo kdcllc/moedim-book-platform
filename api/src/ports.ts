@@ -21,6 +21,7 @@ import type {
   BookRunRequest,
   BookStep,
   CatalogEntryView,
+  ProfileView,
   RunCurrent,
   RunRequest,
   SupportStatus,
@@ -153,6 +154,11 @@ export interface CostLog {
   listByOrder(orderId: string): Promise<CostEntry[]>;
   /** Sum of `usd` over the given orders' entries; 0 for an empty list. */
   sumByOrders(orderIds: string[]): Promise<number>;
+  /**
+   * Removes the given orders' entries and resolves to how many were removed; 0 for an empty list. Deleting an order
+   * keeps its entries (the spend still counts); a full erase of a person is the one case that removes them.
+   */
+  deleteByOrders(orderIds: string[]): Promise<number>;
 }
 
 /** No names, emails or photos. */
@@ -171,6 +177,9 @@ export interface AuditLog {
   add(e: AuditEntry): Promise<void>;
 }
 
+/** What a person told us about themselves; same fields as the wire `ProfileView`. */
+export type ProfileRecord = ProfileView;
+
 /** One signed-in person. `id` is the userId. Kept so the admin portal can list people and their spend. */
 export interface AccountRecord {
   id: string;
@@ -181,6 +190,8 @@ export interface AccountRecord {
   orderIds: string[];
   /** Replaces the global per-person allowance for this person; null = use the global one. */
   capOverrideUsd: number | null;
+  /** Absent or null until the person fills in "About you". */
+  profile?: ProfileRecord | null;
   etag?: string;
 }
 
@@ -191,6 +202,8 @@ export interface AccountStore {
   list(): Promise<AccountRecord[]>;
   /** The account whose `email` matches, ignoring case, or null. Optional: absent = code sign-in is not set up. */
   findByEmail?(email: string): Promise<AccountRecord | null>;
+  /** A missing id is not an error. */
+  delete(userId: string): Promise<void>;
 }
 
 /** The single settings document (id "global"). */
@@ -246,6 +259,8 @@ export interface SupportStore {
   put(t: SupportThreadRecord): Promise<SupportThreadRecord>;
   listByOwner(ownerId: string): Promise<SupportThreadRecord[]>;
   listAll(): Promise<SupportThreadRecord[]>;
+  /** A missing id is not an error. */
+  delete(id: string): Promise<void>;
 }
 
 /** A catalog entry as stored. */

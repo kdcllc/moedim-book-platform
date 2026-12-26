@@ -24,6 +24,7 @@ import {
 import { byId, el } from "./dom";
 import { buildPage, DEDICATION_NUMBER, dedicationView, pageName, speechText } from "./pageView";
 import { groupVoices, type ReadAloudSettings, type ReadSpeed, resolveVoice, speechLang, speechRate } from "./readAloud";
+import { mountThemeToggle } from "./shared/theme";
 import type { Page } from "./types";
 
 // Must match the content cache names in public/sw.js (pinned by tests/unit/sw-cache.test.ts). A book's cache is kept across app versions.
@@ -393,6 +394,8 @@ document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") closeReadPanel();
     return;
   }
+  // The arrow keys belong to the theme radios while they have focus.
+  if ((e.target as Element).closest?.(".theme-toggle")) return;
   if (e.key === "ArrowRight" || e.key === "PageDown") go(1);
   else if (e.key === "ArrowLeft" || e.key === "PageUp") go(-1);
   else if (e.key === "Home") goTo(0);
@@ -535,6 +538,9 @@ readSettingsBtn.setAttribute("aria-controls", "read-panel");
 readSettingsBtn.setAttribute("aria-expanded", "false");
 readSettingsBtn.append(svgIcon(["M4 7h9M17 7h3M4 17h3M11 17h9", "M15 4v6M9 14v6"]));
 ui.readBtn.after(readSettingsBtn);
+
+// Once per page load: each mount adds a storage listener.
+document.querySelector(".topbar")?.append(mountThemeToggle());
 
 const readPanel = el("div", "read-panel");
 readPanel.id = "read-panel";

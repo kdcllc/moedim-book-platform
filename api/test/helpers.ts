@@ -337,3 +337,9 @@ export function bookRecord(id = "purim", over: Partial<BookProjectRecord> = {}):
     ...over,
   };
 }
+
+/** The value, or a failed test when it is missing. */
+export function must<T>(v: T | null | undefined): T {
+  if (v === null || v === undefined) throw new Error("expected a value");
+  return v;
+}

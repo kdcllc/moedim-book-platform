@@ -88,6 +88,10 @@ describe("PUT /api/admin/people/{userId}/email: the owner links", () => {
       capOverrideUsd: null,
       admin: false,
       owner: false,
+      name: null,
+      heardFrom: null,
+      place: null,
+      updatesOptIn: false,
     });
     expect(await emailOf(h, OLD)).toBe("dana.levi@example.test");
     expect(h.audits).toEqual([
@@ -254,7 +258,7 @@ describe("PUT /api/admin/people/{userId}/email: refusals", () => {
       {
         wrapStores: (s: Stores) => ({
           ...s,
-          accounts: { get: s.accounts.get, put: s.accounts.put, list: s.accounts.list },
+          accounts: { get: s.accounts.get, put: s.accounts.put, list: s.accounts.list, delete: s.accounts.delete },
         }),
       },
     );
@@ -429,7 +433,11 @@ describe("the code sign-in after a link", () => {
     const order = await s.call("GET", "/api/orders/fam-old00001", { token: after });
     expect(order.status).toBe(200);
     expect(order.json.orderId).toBe("fam-old00001");
-    expect((await s.call("GET", "/api/auth/me", { token: after })).json).toEqual({ email: "dana.levi@example.test" });
+    expect((await s.call("GET", "/api/auth/me", { token: after })).json).toEqual({
+      email: "dana.levi@example.test",
+      profile: null,
+      needsProfile: true,
+    });
     expect(s.errors).toEqual([]);
   });
 });

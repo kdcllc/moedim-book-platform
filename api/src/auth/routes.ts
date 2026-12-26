@@ -1,7 +1,7 @@
-// The sign-in routes: POST /api/auth/start, POST /api/auth/verify, GET /api/auth/me, POST /api/auth/logout.
+// The sign-in routes: POST /api/auth/start and verify, GET /api/auth/me, POST /api/auth/logout, PUT /api/auth/profile.
 // Answers never say whether an account exists and never echo the email or the code. Nothing here logs.
 import { createHash } from "node:crypto";
-import type { AuthMeView } from "../../../src/create/api-types.js";
+import type { AuthMeView, HeardFrom, ProfileView } from "../../../src/create/api-types.js";
 import { type PrincipalReader, signInReady } from "../core/auth.js";
 import { emptyResponse, HttpError, isObject, jsonResponse } from "../core/http.js";
 import { buildSignInEmail } from "../email/template.js";
@@ -12,6 +12,7 @@ import {
   type CoreResponse,
   type EmailSender,
   NotFoundError,
+  type Principal,
   type Stores,
 } from "../ports.js";
 import {
@@ -87,7 +88,13 @@ export const newUserIdOf = (email: string): string =>
 const isLoginCode = (r: unknown): r is LoginCodeRecord =>
   isObject(r) && typeof r.codeHash === "string" && typeof r.salt === "string" && typeof r.expiresAt === "string";
 
-const ROUTES = new Set(["POST /api/auth/start", "POST /api/auth/verify", "GET /api/auth/me", "POST /api/auth/logout"]);
+const ROUTES = new Set([
+  "POST /api/auth/start",
+  "POST /api/auth/verify",
+  "GET /api/auth/me",
+  "POST /api/auth/logout",
+  "PUT /api/auth/profile",
+]);
 
 /** Dispatches one /api/auth/* request. Throws HttpError for the answers it chooses; anything else is a 500 for the caller. */
 export async function handleAuth(ctx: AuthContext, req: CoreRequest): Promise<CoreResponse> {
@@ -101,6 +108,8 @@ export async function handleAuth(ctx: AuthContext, req: CoreRequest): Promise<Co
       return verify(ctx, req);
     case "GET /api/auth/me":
       return me(ctx, req);
+    case "PUT /api/auth/profile":
+      return putProfile(ctx, req);
     default:
       return logout(ctx, req);
   }
@@ -206,6 +215,7 @@ async function verify(ctx: AuthContext, req: CoreRequest): Promise<CoreResponse>
   await codes.delete(id);
 
   const userId = await signInAccount(ctx, email);
+  const view = await meView(ctx, userId, email);
   const days = sessionDaysOf(ctx.env);
   const token = makeToken();
   const createdAt = ctx.now();
@@ -219,7 +229,6 @@ async function verify(ctx: AuthContext, req: CoreRequest): Promise<CoreResponse>
   };
   await ctx.stores.sessions!.create(session);
   await ctx.stores.audit.add({ at: ctx.iso(), action: "auth.signin", orderId: null, userHash: ctx.userHash(userId) });
-  const view: AuthMeView = { email };
   const res = jsonResponse(200, view);
   res.headers["set-cookie"] = signInCookie(token, days);
   return res;
@@ -267,8 +276,70 @@ async function signInAccount(ctx: AuthContext, email: string): Promise<string> {
 async function me(ctx: AuthContext, req: CoreRequest): Promise<CoreResponse> {
   const who = await ctx.readPrincipal(req);
   if (!who) throw new HttpError(401, "sign in first");
-  const view: AuthMeView = { email: who.email ?? "dev user" };
-  return jsonResponse(200, view);
+  return jsonResponse(200, await meView(ctx, who.userId, who.email ?? "dev user"));
+}
+
+async function meView(ctx: AuthContext, userId: string, email: string): Promise<AuthMeView> {
+  const profile = (await ctx.stores.accounts.get(userId))?.profile ?? null;
+  return { email, profile, needsProfile: !profile?.name };
+}
+
+// Duplicate of HEARD_FROM and PROFILE_*_MAX (src/create/api-types.ts): the API cannot import runtime values from src/create.
+const HEARD: readonly HeardFrom[] = ["friend", "congregation", "moedim", "search", "other"];
+const NAME_MAX = 80;
+const PLACE_MAX = 80;
+
+/** The checked ProfileInput, stamped `updatedAt`; 400 on anything else. Unknown keys are ignored. */
+function profileOf(body: unknown, updatedAt: string): ProfileView {
+  if (!isObject(body)) throw new HttpError(400, "the body must be a JSON object");
+  const name = typeof body.name === "string" ? body.name.trim() : "";
+  if (!name || name.length > NAME_MAX || /\p{Cc}/u.test(name))
+    throw new HttpError(400, `enter your name (at most ${NAME_MAX} characters)`);
+  const rawPlace = body.place ?? "";
+  const place = typeof rawPlace === "string" ? rawPlace.trim() : null;
+  if (place === null || place.length > PLACE_MAX || /\p{Cc}/u.test(place))
+    throw new HttpError(400, `the congregation or city must be at most ${PLACE_MAX} characters`);
+  const heardFrom = body.heardFrom ?? null;
+  if (heardFrom !== null && !HEARD.includes(heardFrom))
+    throw new HttpError(400, "choose how you heard about us from the list");
+  const optIn = body.updatesOptIn === undefined ? false : body.updatesOptIn;
+  if (typeof optIn !== "boolean") throw new HttpError(400, "updatesOptIn must be true or false");
+  return { name, heardFrom, place: place || null, updatesOptIn: optIn, updatedAt };
+}
+
+/** Saves "About you" on the signed-in person's account (made when missing). */
+async function putProfile(ctx: AuthContext, req: CoreRequest): Promise<CoreResponse> {
+  const who = await ctx.readPrincipal(req);
+  if (!who) throw new HttpError(401, "sign in first");
+  const profile = profileOf(ctx.jsonBody(req, MAX_AUTH_BODY), ctx.iso());
+  await saveProfile(ctx, who, profile);
+  return jsonResponse(200, profile);
+}
+
+async function saveProfile(ctx: AuthContext, who: Principal, profile: ProfileView): Promise<void> {
+  const accounts = ctx.stores.accounts;
+  for (let attempt = 0; ; attempt++) {
+    const cur = await accounts.get(who.userId);
+    const at = ctx.iso();
+    const next: AccountRecord = cur
+      ? { ...cur, profile }
+      : {
+          id: who.userId,
+          email: who.email,
+          firstSeen: at,
+          lastSeen: at,
+          orderIds: (await ctx.stores.orders.listByOwner(who.userId)).map((o) => o.id),
+          capOverrideUsd: null,
+          profile,
+        };
+    try {
+      await accounts.put(next);
+      return;
+    } catch (e) {
+      if (!(e instanceof ConflictError || e instanceof NotFoundError)) throw e;
+      if (attempt >= 1) throw new HttpError(409, "your details changed at the same time; try again");
+    }
+  }
 }
 
 async function logout(ctx: AuthContext, req: CoreRequest): Promise<CoreResponse> {

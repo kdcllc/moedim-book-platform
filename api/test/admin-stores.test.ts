@@ -48,7 +48,7 @@ describe("fs account store", () => {
       orderIds: ["fam-aaaaaaaa"],
       capOverrideUsd: null,
     });
-    expect(await s.accounts.get("user-dana-1")).toEqual(made);
+    expect(await s.accounts.get("user-dana-1")).toEqual({ ...made, profile: null });
     expect(await s.accounts.get("user-noa-2")).toBeNull();
   });
 
@@ -59,7 +59,7 @@ describe("fs account store", () => {
     expect(next.etag).toBeTruthy();
     expect(next.etag).not.toBe(made.etag);
     const got = await s.accounts.get("user-dana-1");
-    expect(got).toEqual(next);
+    expect(got).toEqual({ ...next, profile: null });
     expect(got!.capOverrideUsd).toBe(35);
   });
 
@@ -67,7 +67,7 @@ describe("fs account store", () => {
     const { s } = fresh();
     const made = await s.accounts.put(account());
     await expect(s.accounts.put(account({ capOverrideUsd: 99 }))).rejects.toBeInstanceOf(ConflictError);
-    expect(await s.accounts.get("user-dana-1")).toEqual(made);
+    expect(await s.accounts.get("user-dana-1")).toEqual({ ...made, profile: null });
   });
 
   it("a stale etag is ConflictError and nothing is written", async () => {

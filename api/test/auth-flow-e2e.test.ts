@@ -113,7 +113,7 @@ describe("own-accounts sign-in flow through the core handler", () => {
     // verify: 200 with the email and the session cookie
     const verify = await h.call("POST", "/api/auth/verify", { json: { email: address, code } });
     expect(verify.status).toBe(200);
-    expect(verify.json).toEqual({ email: address });
+    expect(verify.json).toEqual({ email: address, profile: null, needsProfile: true });
     const setCookie = verify.headers["set-cookie"];
     expect(setCookie).toMatch(
       /^__Host-fb_session=[A-Za-z0-9_-]{43}; Path=\/; HttpOnly; Secure; SameSite=Lax; Max-Age=\d+$/,
@@ -130,7 +130,7 @@ describe("own-accounts sign-in flow through the core handler", () => {
     // /me answers the email
     const me = await h.call("GET", "/api/auth/me", { token });
     expect(me.status).toBe(200);
-    expect(me.json).toEqual({ email: address });
+    expect(me.json).toEqual({ email: address, profile: null, needsProfile: true });
 
     // logout: 204 and the clearing cookie
     const out = await h.call("POST", "/api/auth/logout", { token });
@@ -166,7 +166,7 @@ describe("own-accounts sign-in flow through the core handler", () => {
 
     const me = await h.call("GET", "/api/auth/me", { token });
     expect(me.status).toBe(200);
-    expect(me.json).toEqual({ email: "mira@example.test" });
+    expect(me.json).toEqual({ email: "mira@example.test", profile: null, needsProfile: true });
 
     const accounts = await h.stores.accounts.list();
     expect(accounts.map((a) => a.id)).toEqual(["entra-old-1"]);
@@ -184,7 +184,11 @@ describe("own-accounts sign-in flow through the core handler", () => {
 
     const second = await h.signIn("gil.second@example.test");
     expect(second).not.toBe(first);
-    expect((await h.call("GET", "/api/auth/me", { token: second })).json).toEqual({ email: "gil.second@example.test" });
+    expect((await h.call("GET", "/api/auth/me", { token: second })).json).toEqual({
+      email: "gil.second@example.test",
+      profile: null,
+      needsProfile: true,
+    });
 
     const theirs = await h.call("GET", `/api/orders/${orderId}`, { token: second });
     expect(theirs.status).toBe(404);

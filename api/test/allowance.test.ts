@@ -249,6 +249,9 @@ describe("the account record", () => {
           list: async () => {
             throw boom;
           },
+          delete: async () => {
+            throw boom;
+          },
         },
       }),
     });

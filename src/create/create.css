@@ -1,13 +1,34 @@
+@import "../shared/tokens.css";
+@import "../shared/theme.css";
+
+/*
+ * Wizard-only tokens; everything else comes from shared/tokens.css. Contrast (WCAG), light / dark:
+ *   --ink on --paper          12.0 / 14.4
+ *   --ink-soft on --paper     6.1 / 8.6
+ *   --accent on --paper       6.7 / 8.1
+ *   --ink on --paper-edge     10.0 / 9.8   (hover, progress track)
+ *   --ink-soft on --paper-edge 5.0 / 5.9
+ *   --accent-ink on --accent-hover 10.0 / 10.3
+ */
 :root {
   --paper: #f7efdc;
   --paper-edge: #e8dbbb;
-  --ink: #3a2a1a;
-  --ink-soft: #6b5640;
-  --accent: #8a3b1f;
-  --focus: #8a3b1f;
-  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
-  --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  color-scheme: light;
+  --accent-hover: #6f2f18;
+  --backdrop: rgb(30 20 10 / 60%);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: var(--surface);
+    --paper-edge: var(--border);
+    --accent-hover: #edbc9c;
+    --backdrop: rgb(0 0 0 / 70%);
+  }
+}
+:root[data-theme="dark"] {
+  --paper: var(--surface);
+  --paper-edge: var(--border);
+  --accent-hover: #edbc9c;
+  --backdrop: rgb(0 0 0 / 70%);
 }
 * {
   box-sizing: border-box;
@@ -151,8 +172,8 @@ input[type="file"]:not(.sr-only) {
   padding: 0.5rem 0.75rem;
   font: inherit;
   color: var(--ink);
-  background: #fffaf0;
-  border: 2px solid var(--ink-soft);
+  background: var(--surface-raised);
+  border: 2px solid var(--input-border);
   border-radius: 0.5rem;
 }
 input[aria-invalid="true"] {
@@ -178,7 +199,7 @@ input[aria-invalid="true"] {
   padding: 0.75rem 1rem;
   border: 2px solid var(--accent);
   border-radius: 0.5rem;
-  background: #fff3ea;
+  background: var(--danger-bg);
   font-family: var(--sans);
 }
 .error-box p {
@@ -237,7 +258,7 @@ legend {
 .btn.primary {
   background: var(--accent);
   border-color: var(--accent);
-  color: #fff;
+  color: var(--accent-ink);
   font-weight: 600;
 }
 .btn:disabled {
@@ -249,8 +270,8 @@ legend {
     background: var(--paper-edge);
   }
   .btn.primary:hover:not(:disabled) {
-    background: #6f2f18;
-    border-color: #6f2f18;
+    background: var(--accent-hover);
+    border-color: var(--accent-hover);
   }
 }
 .actions {
@@ -301,8 +322,8 @@ textarea {
   padding: 0.5rem 0.75rem;
   font: inherit;
   color: var(--ink);
-  background: #fffaf0;
-  border: 2px solid var(--ink-soft);
+  background: var(--surface-raised);
+  border: 2px solid var(--input-border);
   border-radius: 0.5rem;
   resize: vertical;
 }
@@ -326,7 +347,7 @@ a.btn {
   text-decoration: none;
 }
 a.btn.primary {
-  color: #fff;
+  color: var(--accent-ink);
 }
 .field label.btn {
   display: inline-flex;
@@ -348,7 +369,7 @@ label.btn.disabled {
   padding: 0.75rem 1rem;
   border: 2px solid var(--paper-edge);
   border-radius: 0.5rem;
-  background: #fffaf0;
+  background: var(--surface-raised);
   font-family: var(--sans);
 }
 .strong {
@@ -359,7 +380,7 @@ label.btn.disabled {
   font-size: 1.25rem;
 }
 .signin-panel h2:focus-visible {
-  outline: 3px solid var(--accent);
+  outline: 3px solid var(--focus);
   outline-offset: 2px;
 }
 .signin-btn {
@@ -375,7 +396,7 @@ label.btn.disabled {
 }
 .signin-create {
   background: var(--accent);
-  color: #fff;
+  color: var(--accent-ink);
 }
 .signin-link {
   background: transparent;
@@ -385,7 +406,7 @@ label.btn.disabled {
   text-decoration: underline;
 }
 .signin-btn:focus-visible {
-  outline: 3px solid #000;
+  outline: 3px solid var(--focus);
   outline-offset: 2px;
 }
 .account-points {
@@ -548,7 +569,7 @@ pre.log {
   padding: 0.75rem;
   border: 2px dashed var(--accent);
   border-radius: 0.5rem;
-  background: #fff3ea;
+  background: var(--danger-bg);
   font-family: var(--sans);
   color: var(--ink);
   max-width: 100%;
@@ -591,7 +612,7 @@ pre.log {
   overscroll-behavior: contain;
 }
 .crop-dialog::backdrop {
-  background: rgba(30, 20, 10, 0.6);
+  background: var(--backdrop);
 }
 .crop-dialog h2 {
   margin-top: 0;
@@ -654,6 +675,7 @@ pre.log {
   height: auto;
   border-radius: 0.25rem;
 }
+/* Exception to the token rule: the crop box and handles are drawn on the photo itself, so they stay white on near-black in both themes. */
 .crop-box {
   position: absolute;
   cursor: move;
@@ -721,7 +743,7 @@ pre.log {
   max-width: 100%;
   border: 2px solid var(--ink-soft);
   border-radius: 0.25rem;
-  background: #fff;
+  background: var(--surface-raised);
 }
 .crop-size {
   margin: 0 0 0.3rem;
@@ -836,12 +858,12 @@ pre.log {
   padding: 0.75rem 1rem;
   border: 2px solid var(--ink-soft);
   border-radius: 0.5rem;
-  background: #fffaf0;
+  background: var(--surface-raised);
   font-family: var(--sans);
 }
 .confirm-box.danger {
   border-color: var(--accent);
-  background: #fff3ea;
+  background: var(--danger-bg);
 }
 .confirm-box p {
   margin: 0 0 0.25rem;
@@ -881,7 +903,7 @@ pre.log {
   padding: 0 0.4rem;
   border-radius: 1rem;
   background: var(--accent);
-  color: #fff;
+  color: var(--accent-ink);
   font-size: 0.85rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
@@ -938,7 +960,7 @@ pre.log {
   padding: 0.6rem 0.9rem;
   border: 2px solid var(--paper-edge);
   border-radius: 0.5rem;
-  background: #fffaf0;
+  background: var(--surface-raised);
   color: var(--ink);
   text-decoration: none;
 }
@@ -970,7 +992,7 @@ pre.log {
 .chip.new {
   background: var(--accent);
   border-color: var(--accent);
-  color: #fff;
+  color: var(--accent-ink);
   font-weight: 700;
 }
 .support-status {
@@ -988,11 +1010,11 @@ pre.log {
   padding: 0.6rem 0.9rem;
   border: 2px solid var(--paper-edge);
   border-radius: 0.5rem;
-  background: #fffaf0;
+  background: var(--surface-raised);
 }
 .msg.support {
   border-color: var(--ink-soft);
-  background: #fff;
+  background: var(--surface);
 }
 .msg-meta {
   margin: 0 0 0.25rem;
@@ -1052,4 +1074,164 @@ fieldset.book-choice {
   border: 0;
   margin: 1rem 0;
   padding: 0;
+}
+
+/* Page header: the theme control (and, in the wizard, the account line) */
+.page-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem 1rem;
+}
+.page-head .wiz-account {
+  margin: 0;
+}
+.wiz-account a.signout-link {
+  text-decoration: underline;
+}
+.profile-form .check label {
+  font-weight: 600;
+}
+.profile-form .hint {
+  display: block;
+  font-weight: 400;
+}
+
+/* The wizard: step list and "Your book so far" beside the step from 60rem, above it below that */
+.wiz-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0 2rem;
+}
+.wiz-side {
+  min-width: 0;
+  font-family: var(--sans);
+}
+.wiz-body {
+  min-width: 0;
+}
+.stepper-line {
+  margin: 0.6rem 0 0;
+  font-weight: 700;
+}
+.step-mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 1.25rem;
+  color: var(--ink-soft);
+}
+.book-panel {
+  margin: 0.75rem 0 0;
+  padding: 0 0.75rem;
+  border: 2px solid var(--paper-edge);
+  border-radius: var(--radius-lg);
+  background: var(--surface-raised);
+  font-family: var(--sans);
+}
+.book-panel details {
+  margin: 0;
+}
+.book-panel h2 {
+  display: inline;
+  margin: 0;
+  font-size: var(--text-lg);
+}
+.book-panel dl {
+  margin: 0 0 0.5rem;
+  font-size: 0.95rem;
+}
+.book-panel dl > div {
+  padding: 0.35rem 0;
+  border-top: 1px solid var(--paper-edge);
+}
+.book-panel dt {
+  color: var(--ink-soft);
+  font-size: var(--text-sm);
+}
+.book-panel dd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin: 0;
+}
+.book-panel .book-value {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.book-change {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 44px;
+  min-height: 44px;
+  font-weight: 600;
+}
+
+@media (max-width: 59.99rem) {
+  /* the heading line "Step N of 10: name" takes this label's place; it still names the progress bar */
+  .wizard .wiz-top {
+    justify-content: flex-end;
+  }
+  .wizard .wiz-top .step-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .wiz-side .steps {
+    position: relative;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding: 5px;
+  }
+  .wiz-side .steps li {
+    flex: none;
+    align-items: center;
+  }
+}
+@media (min-width: 60rem) {
+  #app.wizard {
+    max-width: 66rem;
+  }
+  .wiz-layout {
+    grid-template-columns: 16rem minmax(0, 1fr);
+    align-items: start;
+  }
+  .wiz-layout:has(> .wiz-side[hidden]) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #app.wizard:has(.wiz-side[hidden]) {
+    max-width: 40rem;
+  }
+  .stepper-line {
+    display: none;
+  }
+  .wiz-side .steps {
+    flex-direction: column;
+    gap: 0.25rem;
+    margin-top: 1rem;
+  }
+  .wiz-side .steps li {
+    align-items: center;
+    gap: 0.25rem;
+  }
+  .wiz-side .steps .btn,
+  .wiz-side .steps .step-cur,
+  .wiz-side .steps .step-later {
+    flex: 1;
+    justify-content: flex-start;
+    text-align: left;
+  }
+  .book-panel h2 {
+    display: block;
+    padding: 0.6rem 0;
+  }
 }

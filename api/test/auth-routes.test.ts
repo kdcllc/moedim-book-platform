@@ -524,7 +524,7 @@ describe("POST /api/auth/verify", () => {
     const code = h.lastCode();
     const r = await h.call("POST", "/api/auth/verify", { json: { email: " noa@example.test", code } });
     expect(r.status).toBe(200);
-    expect(r.json).toEqual({ email: "noa@example.test" });
+    expect(r.json).toEqual({ email: "noa@example.test", profile: null, needsProfile: true });
     const setCookie = r.headers["set-cookie"];
     expect(setCookie).toMatch(
       /^__Host-fb_session=[A-Za-z0-9_-]{43}; Path=\/; HttpOnly; Secure; SameSite=Lax; Max-Age=2592000$/,
@@ -549,7 +549,11 @@ describe("POST /api/auth/verify", () => {
     ]);
     expect(JSON.stringify(h.audits)).not.toContain("noa");
     // the cookie works on /me and on the order routes
-    expect((await h.call("GET", "/api/auth/me", { token })).json).toEqual({ email: "noa@example.test" });
+    expect((await h.call("GET", "/api/auth/me", { token })).json).toEqual({
+      email: "noa@example.test",
+      profile: null,
+      needsProfile: true,
+    });
     const made = await h.call("POST", "/api/orders", { token, json: { consent: true, adult: true } });
     expect(made.status).toBe(201);
     expect((await h.stores.orders.get(made.json.orderId))!.ownerId).toBe(userId);
@@ -736,7 +740,11 @@ describe("accounts on sign-in", () => {
     expect(a).toBe(newUserIdOf("noa@example.test"));
     for (const t of [first, second]) {
       expect((await h.stores.sessions!.get(sha(t)))!.email).toBe("noa@example.test");
-      expect((await h.call("GET", "/api/auth/me", { token: t })).json).toEqual({ email: "noa@example.test" });
+      expect((await h.call("GET", "/api/auth/me", { token: t })).json).toEqual({
+        email: "noa@example.test",
+        profile: null,
+        needsProfile: true,
+      });
     }
     expect(h.fake.sent.map((m) => m.to)).toEqual(["noa@example.test", "noa@example.test"]);
     expect((await h.stores.accounts.list()).map((x) => x.id)).toEqual([a]);
@@ -797,11 +805,13 @@ describe("GET /api/auth/me", () => {
     const withEmail = setup({ env: { AUTH_MODE: "dev", DEV_USER_EMAIL: "dev@example.test" } });
     expect((await withEmail.call("GET", "/api/auth/me", { remoteHost: "127.0.0.1" })).json).toEqual({
       email: "dev@example.test",
+      profile: null,
+      needsProfile: true,
     });
     const without = setup({ env: { AUTH_MODE: "dev" } });
     const r = await without.call("GET", "/api/auth/me", { remoteHost: "127.0.0.1" });
     expect(r.status).toBe(200);
-    expect(r.json).toEqual({ email: "dev user" });
+    expect(r.json).toEqual({ email: "dev user", profile: null, needsProfile: true });
     expect((await without.call("GET", "/api/auth/me", { remoteHost: "10.0.0.9" })).status).toBe(401);
   });
 
@@ -897,7 +907,10 @@ describe("other /api/auth paths and missing stores", () => {
     ["sessions", (s: Stores): Stores => ({ ...s, sessions: undefined })],
     [
       "accounts.findByEmail",
-      (s: Stores): Stores => ({ ...s, accounts: { get: s.accounts.get, put: s.accounts.put, list: s.accounts.list } }),
+      (s: Stores): Stores => ({
+        ...s,
+        accounts: { get: s.accounts.get, put: s.accounts.put, list: s.accounts.list, delete: s.accounts.delete },
+      }),
     ],
   ])("without %s every /api/auth route answers 503 sign-in is not set up", async (_n, wrap) => {
     const h = setup({ wrapStores: wrap });

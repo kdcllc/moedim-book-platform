@@ -1,6 +1,6 @@
 // Who is signed in on the hosted site, the site's own sign-in page, and sign-out. The local dev server has no
 // /api/auth, so there the account line stays hidden.
-import type { AuthMeView } from "./api-types";
+import type { AuthMeView, ProfileInput } from "./api-types";
 
 /** Where a sign-in returns when the page it came from is missing or not a same-origin path. */
 export const DEFAULT_NEXT = "/create.html";
@@ -32,8 +32,8 @@ export function safeNext(raw: string | null | undefined, origin: string = locati
   }
 }
 
-/** Asks the API who is signed in: their email, or null on any failure (dev server 404, offline, 401). */
-export async function loadAccount(fetchFn: typeof fetch = fetch): Promise<string | null> {
+/** Asks the API who is signed in (email, profile): null on any failure (dev server 404, offline, 401). */
+export async function loadMe(fetchFn: typeof fetch = fetch): Promise<AuthMeView | null> {
   try {
     const res = await fetchFn("/api/auth/me", {
       headers: { accept: "application/json" },
@@ -43,9 +43,35 @@ export async function loadAccount(fetchFn: typeof fetch = fetch): Promise<string
     if (!res.ok || !(res.headers.get("content-type") ?? "").includes("json")) return null;
     const body = (await res.json()) as Partial<AuthMeView> | null;
     const email = typeof body?.email === "string" ? body.email.trim() : "";
-    return email || null;
+    if (!email) return null;
+    return { email, profile: body?.profile ?? null, needsProfile: body?.needsProfile === true };
   } catch {
     return null;
+  }
+}
+
+/** The signed-in person's email, or null. */
+export async function loadAccount(fetchFn: typeof fetch = fetch): Promise<string | null> {
+  return (await loadMe(fetchFn))?.email ?? null;
+}
+
+/** Saves "About you". Gives the status (null when no answer came) and the server's message. */
+export async function saveProfile(
+  input: ProfileInput,
+  fetchFn: typeof fetch = fetch,
+): Promise<{ status: number | null; error: string }> {
+  try {
+    const res = await fetchFn("/api/auth/profile", {
+      method: "PUT",
+      headers: { "content-type": "application/json", accept: "application/json" },
+      credentials: "same-origin",
+      cache: "no-store",
+      body: JSON.stringify(input),
+    });
+    const body = res.ok ? null : ((await res.json().catch(() => null)) as { error?: unknown } | null);
+    return { status: res.status, error: typeof body?.error === "string" ? body.error : "" };
+  } catch {
+    return { status: null, error: "" };
   }
 }
 
