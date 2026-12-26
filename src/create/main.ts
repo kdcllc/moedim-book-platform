@@ -1,11 +1,13 @@
 import "./create.css";
+import { DETAILS_HEADING, DETAILS_HREF } from "../account-help";
+import { mountThemeToggle } from "../shared/theme";
 import { loadAccount, signOut } from "./account";
 import { ApiRequestError, createApiClient } from "./api";
-import { type OrderView, WIZARD_STEPS, type WizardStep } from "./api-types";
+import { DEFAULT_BOOK_ID, type OrderView, WIZARD_STEPS, type WizardStep } from "./api-types";
+import { createBookPanel } from "./book-panel";
 import { HOSTED, wizardText } from "./hosted";
 import {
   bootStep,
-  canOpen,
   historyTarget,
   isStep,
   laterStep,
@@ -23,6 +25,7 @@ import {
   supportHash,
 } from "./router";
 import { waitForRun } from "./run-wait";
+import { centerCurrentStep, renderStepper } from "./stepper";
 import { clearOrderId, loadFurthest, loadOrderId, saveFurthest, saveOrderId } from "./store";
 import { renderSupport, setBadge, unreadCount } from "./support";
 import { button, errorBox, h, type StepContext, type StepModule, setHelpOrder, signInPanel } from "./ui";
@@ -57,6 +60,16 @@ const api = createApiClient({
     return res;
   },
 });
+// Book titles from the catalog, for the "Your book so far" panel.
+const bookTitles = new Map<string, string>([[DEFAULT_BOOK_ID, "The Story of Hanukkah"]]);
+const getCatalog = api.getCatalog;
+api.getCatalog = async () => {
+  const list = await getCatalog();
+  for (const b of list.books) bookTitles.set(b.id, b.title);
+  drawPanel();
+  return list;
+};
+
 const app = document.getElementById("app");
 if (!app) throw new Error("Missing #app in create.html");
 
@@ -74,6 +87,11 @@ const body = h("div", { class: "wiz-body" });
 // "Signed in as … · Sign out" on the hosted site; hidden where /api/auth/me gives nobody (the local dev server).
 const account = h("div", { class: "wiz-account" });
 account.hidden = true;
+// The step list is drawn into `stepsHolder` on every step; the panel keeps its open state.
+const stepsHolder = h("div", {});
+const panel = createBookPanel();
+const side = h("div", { class: "wiz-side" }, [stepsHolder, panel.root]);
+const bar = h("div", { class: "page-head" }, [account, mountThemeToggle()]);
 // A keyboard user can jump over the ten step buttons to the page's own content (a button, not "#…": the hash is the router's).
 const skip = button(
   "Skip to this step",
@@ -83,7 +101,8 @@ const skip = button(
   { nav: true },
 );
 skip.classList.add("wiz-skip");
-app.append(skip, account, header, body, live);
+app.classList.add("wizard");
+app.append(skip, bar, header, h("div", { class: "wiz-layout" }, [side, body]), live);
 void loadAccount().then((email) => {
   if (!email) return;
   const out = button(
@@ -95,7 +114,11 @@ void loadAccount().then((email) => {
     { nav: true },
   );
   out.className = "signout-link";
-  account.replaceChildren(h("span", {}, `Signed in as ${email}`), out);
+  account.replaceChildren(
+    h("span", {}, `Signed in as ${email}`),
+    h("a", { class: "signout-link", href: DETAILS_HREF }, DETAILS_HEADING),
+    out,
+  );
   account.hidden = false;
 });
 
@@ -115,6 +138,7 @@ function setOrder(o: OrderView): void {
   order = o;
   setHelpOrder(o.orderId);
   saveOrderId(o.orderId);
+  drawPanel();
 }
 
 function resetOrder(): void {
@@ -122,6 +146,18 @@ function resetOrder(): void {
   setHelpOrder(null);
   furthest = null;
   clearOrderId();
+  drawPanel();
+}
+
+// After a reload past Start no step loads the catalog, so the panel asks once for a title it does not know.
+let titlesAsked = false;
+function drawPanel(): void {
+  if (order?.baseBook && !bookTitles.has(order.baseBook) && !titlesAsked) {
+    titlesAsked = true;
+    // a failure leaves the book's id in the panel
+    void api.getCatalog().catch(() => {});
+  }
+  panel.update(order, current, furthest, bookTitles);
 }
 
 function reach(step: WizardStep): void {
@@ -147,32 +183,10 @@ async function refreshBadge(signal: AbortSignal): Promise<void> {
   if (!signal.aborted) setBadge(helpBadge, n);
 }
 
-/** The header: "Step n of 10 — title", a bar, and the list of every step (earlier and reached ones are buttons). */
+/** The header ("Step n of 10 — title" and a bar), the step list and the book panel. */
 function drawHeader(step: WizardStep, title: string): void {
   const n = stepIndex(step) + 1;
   const total = WIZARD_STEPS.length;
-  const items = WIZARD_STEPS.map((s, i) => {
-    const name = STEP_NAMES[s];
-    const label = `Step ${i + 1}, ${name}`;
-    if (s === step) return h("li", {}, h("span", { class: "step-cur", "aria-current": "step" }, name));
-    if (order && canOpen(s, step, furthest)) {
-      return h(
-        "li",
-        {},
-        button(name, () => void go(s), { ariaLabel: label, nav: true }),
-      );
-    }
-    // A plain span cannot carry an aria-label, so the number and the state are visually hidden text.
-    return h(
-      "li",
-      {},
-      h("span", { class: "step-later" }, [
-        h("span", { class: "sr-only" }, `Step ${i + 1}, `),
-        name,
-        h("span", { class: "sr-only" }, ", not available yet"),
-      ]),
-    );
-  });
   // The same look as the per-step bar (.pbar-track / .pbar-fill); the visible label names it, and the value text
   // says where the person is. The width is set through the CSSOM: the hosted CSP blocks a style attribute.
   const fill = h("div", { class: "pbar-fill" });
@@ -195,8 +209,11 @@ function drawHeader(step: WizardStep, title: string): void {
       },
       [fill],
     ),
-    h("nav", { "aria-label": "Steps" }, h("ol", { class: "steps" }, items)),
   );
+  stepsHolder.replaceChildren(renderStepper({ current: step, furthest, hasOrder: !!order, go: (s) => void go(s) }));
+  side.hidden = false;
+  centerCurrentStep(stepsHolder);
+  drawPanel();
 }
 
 /** Disables every control in `root` that is not navigation (data-nav), now and as the step draws more. */
@@ -306,6 +323,7 @@ async function showSupport(route: SupportRoute): Promise<void> {
   controller = new AbortController();
   onSupport = true;
   supportKey = supportHash(route);
+  side.hidden = true;
   header.replaceChildren(
     h("p", { class: "wiz-top" }, [h("a", { class: "back-link", href: `#/${current}` }, "Back to my book")]),
   );

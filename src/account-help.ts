@@ -10,6 +10,12 @@ export const ACCOUNT_POINTS: readonly string[] = [
   "Can't find the code? Look in your Spam or Junk folder.",
 ];
 
+/** The "About you" form of the sign-in page, and the wizard's link back to it. */
+export const ABOUT_HEADING = "About you";
+export const DETAILS_HEADING = "Your details";
+export const DETAILS_HREF = "/sign-in.html?about=1&next=/create.html";
+export const ABOUT_RETRY = "We could not save that just now. Please try again in a moment.";
+
 export const READER_SIGNIN_POINTS: readonly string[] = [
   "Sign in with the email you used to make this book.",
   "Can't find the code? Look in your Spam or Junk folder.",
