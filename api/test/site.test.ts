@@ -180,11 +180,20 @@ describe("the book page", () => {
     expect(html).not.toMatch(/<script(?![^>]*ld\+json)/);
   });
 
-  it("the first book links the reader at /", async () => {
+  // waitlist goal: "/" is the dev-site home, so the first book is linked by id like every other.
+  it("the first book links the reader at /?book=hanukkah", async () => {
     const { h } = await setup();
     await h.stores.catalog.put(catalogEntry("hanukkah", { personalizable: false }));
     await h.stores.files.put("books", "hanukkah", "v/1.0.0/book.json", enc(JSON.stringify(book())), "application/json");
-    expect(text(await h.call("GET", "/api/site/books/hanukkah", ANON))).toContain('href="/">Read the book</a>');
+    expect(text(await h.call("GET", "/api/site/books/hanukkah", ANON))).toContain(
+      'href="/?book=hanukkah">Read the book</a>',
+    );
+    // waitlist goal: no book page links the home page as "Read the book".
+    for (const id of ["hanukkah", "purim"]) {
+      const html = text(await h.call("GET", `/api/site/books/${id}`, ANON));
+      expect(html).toContain(`href="/?book=${id}">Read the book</a>`);
+      expect(html).not.toContain('href="/">Read the book</a>');
+    }
   });
 
   it("its strict CSP has no unsafe-inline and no script source; nosniff; short cache with stale-while-revalidate", async () => {

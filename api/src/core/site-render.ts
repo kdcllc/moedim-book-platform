@@ -88,8 +88,8 @@ function bookFacts(book: unknown): BookFacts {
   };
 }
 
-/** The reader's address of a book (the library links the same way): "/" for the first book. */
-const readerPath = (id: string): string => (id === "hanukkah" ? "/" : `/?book=${encodeURIComponent(id)}`);
+/** The reader's address of a book (the library links the same way): every book by id, since "/" is the dev-site home. */
+const readerPath = (id: string): string => `/?book=${encodeURIComponent(id)}`;
 
 const coverOf = (site: string, b: SiteBook, f: BookFacts): string | null => {
   const name = (b.coverImage ?? "").split("/").pop() || f.coverFile || "";
