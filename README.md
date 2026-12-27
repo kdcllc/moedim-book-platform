@@ -409,9 +409,9 @@ A finished hosted book opens at `/?order=<id>` on the dev site. The reader loads
 and anyone else sees "could not be found" with links to the Hanukkah book and the book maker.
 
 The owner of a finished book can share it: `POST` and `DELETE /api/orders/{id}/share` (owner only) make and stop a link. Anyone with the link opens `/?share=<token>` without signing in; the reader loads it through the anonymous `GET /api/share/{token}/book/<path>`, the only order route that needs no sign-in. A malformed, unknown or stopped link shows "This link does not work any more". Deleting the order removes its link. Details: [docs/family-book/ux-api.md](docs/family-book/ux-api.md) (Share links).
-The reader shows a "Make your own family book" link on the cover and last page of the Hanukkah book and in the contents drawer of every book, only in builds that include the wizard (the dev site, `npm run dev`, or any `VITE_CREATE=1` build).
+The reader shows a "Make your own family book" link on the cover and last page of the Hanukkah book and in the contents drawer of every book, only in builds that include the wizard (the dev site, `npm run dev`, or any `VITE_CREATE=1` build). It opens the [waiting list](#waiting-list) (`/waitlist.html`), or `/create.html` once the reader finds that someone is signed in.
 
-The admin page is `/admin.html` (also `/admin`), built only with `VITE_CREATE=1`. It is a sidebar app (a top bar with a menu button on a phone, a System, Light or Dark theme control) with six views: Overview, People, Orders, Books, Support and Settings (the admin list is in Settings). The view is in the hash: `#overview` (the default), `#people`, `#orders`, `#books`, `#support`, `#settings`; an unknown hash shows a not-found page. Overview shows counts (open and unread support threads, orders in progress or failed, spend against allowance, published and draft catalog books) with a Retry on each card and a New catalog book button. Orders (`GET /api/admin/orders`) lists every order with its owner, book, status, step, spend against the cap and last update, with filter chips and a search; an order opens at `#orders/<id>` with a step timeline, Read and PDF links and its cost log. **Delete order** removes an order's files and record (not while it is being made; a finished book asks for its order id first); its spend still counts. The design system is in [docs/family-book/admin-design.md](docs/family-book/admin-design.md). It is not gated by Static Web Apps
+The admin page is `/admin.html` (also `/admin`), built only with `VITE_CREATE=1`. It is a sidebar app (a top bar with a menu button on a phone, a System, Light or Dark theme control) with seven views: Overview, People, Orders, Books, Support, Waiting list and Settings (the admin list is in Settings). The view is in the hash: `#overview` (the default), `#people`, `#orders`, `#books`, `#support`, `#waitlist`, `#settings`; an unknown hash shows a not-found page. Overview shows counts (open and unread support threads, orders in progress or failed, spend against allowance, published and draft catalog books) with a Retry on each card and a New catalog book button. Orders (`GET /api/admin/orders`) lists every order with its owner, book, status, step, spend against the cap and last update, with filter chips and a search; an order opens at `#orders/<id>` with a step timeline, Read and PDF links and its cost log. **Delete order** removes an order's files and record (not while it is being made; a finished book asks for its order id first); its spend still counts. The design system is in [docs/family-book/admin-design.md](docs/family-book/admin-design.md). It is not gated by Static Web Apps
 roles: the API (`/api/admin/*`) enforces access, answering 404 to non-admins and 401 when signed out. Admins see people
 and their spend, each person's books (with Open reader and Download PDF links) and each book's cost log, can set one person's cap, and edit
 the settings (default per-person allowance and per-book cap) and the admin list. The owner named by `OWNER_EMAIL` is
@@ -455,6 +455,17 @@ foundation book prints from the full-size pictures in `art/` (pull the book firs
 in 0.25 in steps down to 3.5 in; if it still overflows, the build stops with an error. After a build,
 unused files in `<print-dir>/pictures` that are named like the builder's own cache files are removed. The test runs are in [docs/family-book/phase-1b-report.md](docs/family-book/phase-1b-report.md).
 
+## Waiting list
+
+Builds with the wizard (the dev site and `npm run dev`) ask visitors to join a waiting list for the 2027 personalized
+books. The form is on the home page and on `/waitlist.html`: first an email address and "I am 18 or older", saved at
+once, then nine questions that can be skipped. The page says how to leave the list (the `VITE_CONTACT_EMAIL` address
+when the build has one, otherwise by asking the person who shared the page to tell us). The links `?v=` and `?list=` accept only listed values.
+
+Admins see visits, sign-ups, conversion and the answers at `/admin.html#waitlist`, download them as CSV and delete
+entries. Spec: [docs/family-book/waitlist.md](docs/family-book/waitlist.md). Routes, limits and stored data:
+[docs/family-book/ux-api.md](docs/family-book/ux-api.md) (Waiting list).
+
 ## Reading the book
 
 - **Turning pages:** swipe, or use the arrow keys (also PageUp/PageDown; Home and End jump to the first
@@ -483,7 +494,9 @@ unused files in `<print-dir>/pictures` that are named like the builder's own cac
 - **Offline:** "Save the whole book for offline reading" is at the bottom of the contents drawer (not for order or share books).
 - **Other books:** `/?book=<id>` opens a book from the catalog; an unknown id shows a not-found page. Each
   book remembers its own page. On the dev site (`VITE_CREATE=1` build) and in `npm run dev` the contents drawer
-  has a link to the library, `/library.html`: the published books, no sign-in. Admins make books and edit catalog
+  has a link to the library, `/library.html`: the published books, no sign-in. In those builds `/` is the home page
+  (the waiting list, then "Read a book now" with the published books; a signed-in person also gets "Make a book") unless
+  the address names a book, order, share or preview, or a page (`#p=`); the library's "Home" link goes there. Admins make books and edit catalog
   entries in the Books view of `/admin.html` (see "Make a book in the admin page"). The catalog starts empty: there is no seed; an
   existing book is moved in with `npm run book:import`.
 - **Search engines:** every published catalog book has its own page at `/books/<id>` (text, cover, Open Graph tags, JSON-LD) and `/sitemap.xml` lists the library and every book; both come from the API, so publishing needs no deploy. `/robots.txt` keeps private paths out (the deploy adds the Sitemap line from the `SITE_URL` variable). Family and shared books (`?order=`, `?share=`) are marked `noindex`. Owner step (optional): add `<site>/sitemap.xml` in Google Search Console and Bing Webmaster Tools. Contract: `docs/family-book/ux-api.md`, "Site pages".
@@ -535,6 +548,7 @@ worker never caches anything under `/orders/`. The service worker also leaves `/
 index.html                    page shell (Vite entry)
 create.html                   page shell of the family book wizard (dev; built only with VITE_CREATE=1)
 admin.html                    page shell of the admin page (built only with VITE_CREATE=1)
+waitlist.html                 page shell of the waiting-list page (built only with VITE_CREATE=1)
 sign-in.html                  public sign-in page of the dev site (built only with VITE_CREATE=1)
 signed-out.html               page shown after signing out (built only with VITE_CREATE=1)
 src/main.ts                   reader: swiping, contents, read aloud and its settings, coloring sheet, offline
@@ -548,6 +562,8 @@ src/account-help.ts           sign-in wording and buttons shared by the sign-in 
 src/types.ts                  the book.json format
 src/books.ts                  finds a book's files and cache by id (/?book=<id>)
 src/library/                  the library page (library.html)
+src/home/                     the home page of builds with the wizard (waiting list, then the published books)
+src/waitlist/                 the waiting-list form and the waitlist.html page
 src/create/                   the family book wizard (steps, API types, hosted wording)
 src/admin/                    the admin page (main.ts, shell.ts, router.ts, ui.ts, views/ with the book steps, catalog.ts, book-checklist.ts, api.ts, admin.css; dev site build)
 tests/fixtures/books/hanukkah/ the small test copy of Hanukkah (book.json and tiny placeholder pictures) used by tests and CI
@@ -570,7 +586,7 @@ api/                          the hosted API (Azure Functions v4, Phase 2a): src
 scripts/pdf/                  print PDF: book-pdf.mjs (the command), layout.mjs, render.mjs, check-pdf.mjs
 scripts/repo/                 public-repo guards and cutover: check-identifiers.mjs (allowlist identifier-allowlist.json), check-workflows.mjs, cutover.sh, variable-scopes.json
 prompts/family/, prompts/engine/ versioned prompts for the family scripts and for the book engine
-docs/family-book/             the book engine contract (book-engine.md), the Phase 0, 1a and 1b reports (phase-0-report.md, phase-1a-report.md, phase-1b-report.md) and the wizard's API contract (ux-api.md), the hosted back end (backend.md) and the wizard design review (wizard-design-review.md)
+docs/family-book/             the book engine contract (book-engine.md), the Phase 0, 1a and 1b reports (phase-0-report.md, phase-1a-report.md, phase-1b-report.md) and the wizard's API contract (ux-api.md), the hosted back end (backend.md) and the wizard design review (wizard-design-review.md) and the waiting-list spec (waitlist.md)
 docs/public-repo/             the public-repo cutover runbook (cutover.md) and the GitHub variable and secret names by scope (tf-variables.md)
 family-test/                  run output of the Phase 0 scripts and the wizard's orders (git-ignored, never committed)
 public/orders/                a family's finished order book (book.json and the reader copies in images/, coloring/; git-ignored)
@@ -622,7 +638,9 @@ stacks and `deploy-dev`. Pull requests run offline Terraform checks only. Apply 
 `dev` environment. The dev site is live and shared with family and friends. The books need three more things, all
 in Terraform: the blob container `books` (stack `storage`) and the Cosmos containers `books` and `catalog` (stack
 `databases`). Apply them before `deploy-dev`, then import Hanukkah once with `npm run book:import -- --book hanukkah --publish` (steps in
-`resources/README.md`). `deploy-dev` has a check before the site goes out: it asks the API for the Hanukkah book and
+`resources/README.md`). The waiting list needs the Cosmos container `waitlist` (stack `databases`): apply it before
+`deploy-dev`. To show a contact address on the waiting-list page, set the repository variable `CONTACT_EMAIL`
+(see [docs/public-repo/tf-variables.md](docs/public-repo/tf-variables.md)). `deploy-dev` has a check before the site goes out: it asks the API for the Hanukkah book and
 its cover picture, retries for up to 5 minutes while a sleeping API wakes, and stops (the old site stays up) when
 either is missing. A plan run skips the check.
 The foundation site above stays on Bicep.

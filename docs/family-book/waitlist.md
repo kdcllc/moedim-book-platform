@@ -54,3 +54,16 @@ them as its column names.
 
 150 sign-ups by Sunday, January 31, 2027. Track page visits as well as sign-ups, so that "nobody wants it" can be
 told apart from "nobody saw it". Post it to friends, family, congregations and Messianic Jewish parents' groups.
+
+## Implementation
+
+- Page: `/waitlist.html` (`src/waitlist/`), built where the wizard is (dev server or `VITE_CREATE=1`). On that build `/`
+  is a home page with the same form, then the published books.
+- API: `api/src/core/waitlist.ts` (hosted) and `scripts/create-api/server.mjs` (local, no admin routes); contract in
+  [ux-api.md](ux-api.md) "Waiting list". Rows and visit counters are in the Cosmos container `waitlist`.
+- Admin view: `/admin.html#waitlist` (`src/admin/views/waitlist.ts`), with CSV download and delete.
+- Leaving the list: the page's privacy section gives a `mailto:` link when the build sets `VITE_CONTACT_EMAIL`, else
+  says: "To leave the list, ask the person who shared this page with you to tell us, and we will remove your email."
+- Visits: the page sends one visit per browser session for each list and variant; the server only adds to a day counter.
+- Accepted risks: signing up again with someone's email replaces the token and can overwrite their answers (there is no
+  double opt-in); the rate limits keep a hash of the IP address for at most one hour.

@@ -58,7 +58,7 @@ header of every page.
 ## Shell
 
 - A persistent sidebar (from 48rem up) holds the brand and the nav items in this order, each label as written:
-  Overview, People, Orders, Books, Support, Settings. Support shows the unread count as a badge (`aria-label`
+  Overview, People, Orders, Books, Support, Waiting list, Settings. Support shows the unread count as a badge (`aria-label`
   "N unread", hidden when 0). The current item carries `aria-current="page"`.
 - Below 48rem the sidebar becomes a top bar with a menu button (`aria-expanded`, `aria-controls` pointing at the
   nav) that opens and closes the nav; choosing an item closes it.
@@ -66,7 +66,7 @@ header of every page.
 - Heading levels: the shell keeps one `<h1>` "Admin: family book preview" on every admin page (the end-to-end `open()`
   helper asserts it at level 1, `admin.create.spec.ts:248`). Each view title is an `<h2>` with `tabindex="-1"` (the
   router focuses it after a route change): People, Person, Support, Support thread, Settings, Admins, Books, and the
-  new Overview, Orders, Order. Sections inside a view use `h3`. The existing specs assert level 2 for Support and
+  new Overview, Orders, Order; also Waiting list. Sections inside a view use `h3`. The existing specs assert level 2 for Support and
   Support thread, so views must not promote their titles to `h1`.
 - A theme toggle is required, here and on every page: a group "Theme" of three radio buttons "System", "Light" and
   "Dark" (`mountThemeToggle()`). It sets `[data-theme]` on `<html>` (removed for System), stores the choice in
@@ -107,6 +107,7 @@ part after `?` inside the hash (`#orders?state=failed`) is parsed into `ctx.quer
 | `#books/<id>/edit` | Library listing of an entry |
 | `#support` | Support inbox |
 | `#support/<tid>` | Support thread (existing deep link, kept; used by notice emails) |
+| `#waitlist` | Waiting list: visits and sign-ups, answers per question, CSV export and the rows; `?list=<id>` picks a list |
 | `#settings` | Settings and Admins |
 
 An unknown route shows a not-found view (one `h2` "Page not found") with a link to Overview. Ids in the hash are

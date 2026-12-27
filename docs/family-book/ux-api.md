@@ -160,10 +160,10 @@ rendering). The public address is `SITE_URL`; unset (or not an http(s) address) 
 the Host header is never used. Publishing a book changes them at once (no deploy); a cached copy lives 5 minutes plus
 `stale-while-revalidate`.
 
-- `GET /api/site/sitemap.xml`: `application/xml`. Absolute URLs for `/library.html` (the home page is not listed: it is the reader) and `/books/<id>` of every
+- `GET /api/site/sitemap.xml`: `application/xml`. Absolute URLs for `/library.html` (the home page is not listed; on the dev site `/` is the home page and the reader is `/?book=<id>`) and `/books/<id>` of every
   `published` book, with `lastmod` from the record's `updatedAt` (omitted when it is not a W3C datetime) and the cover as `image:image`.
 - `GET /api/site/books/<id>`: a small HTML page without script: title, subtitle, ages, cover, a short description (at most 160
-  characters, cut at a word), the page titles, the first story page, a "Read the book" link (`/?book=<id>`, `/` for `hanukkah`) and a link
+  characters, cut at a word), the page titles, the first story page, a "Read the book" link (`/?book=<id>`, for every book) and a link
   to the library. The head has the canonical link `/books/<id>`, Open Graph, Twitter card and JSON-LD (`Book`). Its own Content-Security-Policy
   has no script and no inline style (the style sheet is `GET /api/site/style.css`). A draft, hidden, unknown or badly named book is one plain
   404 page with `noindex`.
@@ -239,7 +239,10 @@ email or answer to the anonymous caller.
 
 ### Anonymous routes
 
-No sign-in.
+No sign-in. Without a waiting-list store, `POST /api/waitlist` and `/answers` (and the admin routes) answer 503, and
+`/visit` answers 204. The local dev API (`scripts/create-api/server.mjs`) serves these three routes, file-backed under
+`family-test/.waitlist/`, with its rate counts in memory and the join and answers limit set by `WAITLIST_RATE_LIMIT`
+(default 10); it has no admin waiting-list routes.
 
 `POST /api/waitlist` and `POST /api/waitlist/answers` check in this order: (a) the body: over 16 KB is 413, and the
 JSON `Content-Type` rule (415) applies as on other JSON routes; (b) the rate limit, counted first: an over-limit call
