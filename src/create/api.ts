@@ -13,6 +13,7 @@ import type {
   SupportThreadView,
   WizardStep,
 } from "./api-types";
+import { TERMS_VERSION } from "./terms";
 
 export type FileKind = "photos" | "sheets" | "images" | "coloring" | "masters";
 
@@ -88,6 +89,7 @@ export function createApiClient({ baseUrl = "/api", fetch = globalThis.fetch }: 
       json<OrderView>(`${baseUrl}/orders`, "POST", {
         consent: true,
         adult: true,
+        termsVersion: TERMS_VERSION,
         ...(baseBook ? { baseBook } : {}),
       }),
     getOrder: (orderId: string): Promise<OrderView> => json<OrderView>(orderPath(orderId), "GET"),

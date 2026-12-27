@@ -275,7 +275,7 @@ Both folders are git-ignored (`.gitignore`) and the build drops `dist/orders` (`
   `plan.json`, `scenes.json`, `pages.json`, `coloring.json`, `refusals.json`, `ledger.json`, `calls.jsonl`,
   `state.json`, `progress.json` (the current item while a step runs; removed at the end of the step and the run), `images/` and `coloring/` (the full-size pictures), `reader-copies.json`, `print/` and `book.pdf`.
   An order made in the browser wizard also has `ux-run.log` here (and `ux-run.lock` while a run is going), and `family-test/<id>/.wizard.json` marks it.
-  The wizard drives `book.mjs` (see "Make a book in the browser (test)" in the top-level README). A caller of the pipeline can also pass `onProgress`, which gets the same current item before each item (`null` at the end of a step).
+  The wizard drives `book.mjs` (see "Make a book in the browser (test)" in [docs/guide/wizard.md](../../docs/guide/wizard.md)). A caller of the pipeline can also pass `onProgress`, which gets the same current item before each item (`null` at the end of a step).
 
 ### Review flow, refusals and resuming
 

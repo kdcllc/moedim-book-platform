@@ -48,7 +48,7 @@ The route has not been rehearsed. Go slowly. Keep this page open on GitHub: the 
 
 4. Open `https://hanukkah.moedim.dev/book/book.json` and check that it shows the new version. Then tag the commit
    `hanukkah-v<version>` and push the tag. If the run printed a preview address, or the site still shows the old version,
-   publish that branch's `dist/` with the SWA CLI command in the README ("Host on Azure Static Web Apps"), using
+   publish that branch's `dist/` with the SWA CLI command in docs/guide/hosting.md ("Host on Azure Static Web Apps"), using
    `--env production`.
 5. Do not merge the branch into `main`. Do not open a pull request for it. If the platform needs the fix too,
    cherry-pick it. The version number may equal one `main` already used. The sites are separate, so this is harmless.
@@ -63,5 +63,5 @@ gh workflow run azure-static-web-apps.yml --ref hanukkah-v1.3.12
 
 ## If the token was rotated
 
-Read the secret again and store it, as the README says in "Host on Azure Static Web Apps":
+Read the secret again and store it, as docs/guide/hosting.md says in "Host on Azure Static Web Apps":
 `az staticwebapp secrets list ...`, then `gh secret set AZURE_STATIC_WEB_APPS_API_TOKEN`.

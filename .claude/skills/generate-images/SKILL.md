@@ -11,7 +11,7 @@ page's scene. It saves each page's `image.file` and `coloring.file` as a full-si
 `art/<dir>/<file>` (for example `art/images/pNN.jpg`, or `pNN-<code>.jpg` for pages from `npm run book`),
 skips files that already exist in `art/` and pages with no `image.prompt`, and stays under the deployment's
 requests-per-minute limit. It runs `scripts/art-copies.mjs` (`npm run art:copies`) before it starts (not on --dry-run) and after a
-batch that made a picture, so `public/<dir>/<file>` gets the reader copy of 400 KB or less that the app uses. Settings are in the README section
+batch that made a picture, so `public/<dir>/<file>` gets the reader copy of 400 KB or less that the app uses. Settings are in the docs/guide/images.md section
 "Making the images".
 
 ## Another catalog book
@@ -91,4 +91,4 @@ npm run build
 git-ignored: nothing is committed. `book:import` moves a book into storage once and refuses changed files under stored names, so make later changes in the admin Books view, not by re-importing.
 
 Report the pages done, the images that needed retries or still need the user's eye, and suggest
-`npm run dev` to read the book. A picture saved under a new file name needs nothing more. A picture or coloring page that **replaces** an existing file is cached on readers' devices, so raise the app version (`npm version patch --no-git-tag-version`) before deploying; see README "Version and cache reset".
+`npm run dev` to read the book. A picture saved under a new file name needs nothing more. A picture or coloring page that **replaces** an existing file is cached on readers' devices, so raise the app version (`npm version patch --no-git-tag-version`) before deploying; see docs/guide/versions.md ("Version and cache reset").
