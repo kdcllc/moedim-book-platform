@@ -35,7 +35,8 @@ docs/guide/book-layout.md and docs/guide/book-format.md for the book format and 
   `/library.html` lists the catalog (`VITE_CREATE=1` build, no sign-in). In wizard builds (dev server too) `/` is
   the home page (story hero, waiting list, then the published books; header account menu: Sign in, or My family
   books, About you, Admin for admins, Sign out) unless the address names a book (`?book=`, `?order=`,
-  `?share=`, `?preview=`) or a page (`#p=`).
+  `?share=`, `?preview=`) or a page (`#p=`). `/create.html` and `/admin.html` have the same header
+  (`src/shared/site-header.ts`).
 - Waiting list (spec `docs/family-book/waitlist.md`; contract `ux-api.md` § Waiting list, do not repeat): form on `/`
   and `/waitlist.html`; make-a-book links go there until someone is signed in, then to `/create.html`. Three anonymous
   `/api/waitlist` routes (the local dev API has them too, not the admin ones), Cosmos container `waitlist`, admin view

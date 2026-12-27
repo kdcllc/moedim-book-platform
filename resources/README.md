@@ -264,7 +264,7 @@ environment, use this order:
 4. **Deploy:** run `deploy-dev` with **apply**.
 5. **Check on dev:**
    - Sign in on the dev site with your email: the code arrives from `noreply@moedim.dev`, and after the code the page
-     returns where you came from, "Signed in as …" shows your email and your books are there. This shows that the Static
+     returns where you came from, the account menu in the site header shows your email and your books are there. This shows that the Static
      Web App's linked backend passes the `__Host-fb_session` cookie to the API and its `Set-Cookie` back to the browser.
    - Check that `AUTH_PROXY_HOPS` matches the real forwarding chain: it is the number of `x-forwarded-for` entries to the
      right of the visitor's own address when a request reaches the API through the Static Web App and the Container Apps
