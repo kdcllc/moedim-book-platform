@@ -1,7 +1,7 @@
 // The hosted API's core: every route of docs/family-book/ux-api.md over the ports, transport-neutral.
 // Sign-in comes from readPrincipal (awaited); the /api/auth/* routes run before it. An order of another user answers like an unknown one.
 import { createHash, randomBytes } from "node:crypto";
-import { type AuthContext, handleAuth } from "../auth/routes.js";
+import { type AuthContext, handleAuth, waitlistLimiter } from "../auth/routes.js";
 import { siteUrlOf } from "../email/support.js";
 import {
   DEFAULT_BOOK_ID,
@@ -55,6 +55,7 @@ import {
 } from "./order-view.js";
 import { serveSite } from "./site-serve.js";
 import { handleSupport, type SupportContext } from "./support.js";
+import { handleWaitlist, type WaitlistContext } from "./waitlist.js";
 
 export interface CoreDeps {
   stores: Stores;
@@ -361,6 +362,13 @@ export function createCoreHandler(deps: CoreDeps): (req: CoreRequest) => Promise
       throw new HttpError(400, "the body is not valid JSON");
     }
   }
+
+  const waitlistCtx: WaitlistContext = {
+    stores,
+    now,
+    jsonBody,
+    limit: waitlistLimiter({ stores, env, now }),
+  };
 
   // ------------------------------------------------------------ side effects on the work area
 
@@ -931,7 +939,7 @@ export function createCoreHandler(deps: CoreDeps): (req: CoreRequest) => Promise
   }
 
   /** Answers that belong to one person or to the admins: a search engine never lists them (the anonymous public routes are not in this list). */
-  const privatePrefixes = ["/api/orders", "/api/admin", "/api/auth", "/api/support", "/api/share"];
+  const privatePrefixes = ["/api/orders", "/api/admin", "/api/auth", "/api/support", "/api/share", "/api/waitlist"];
   const isPrivate = (path: string) => privatePrefixes.some((p) => path === p || path.startsWith(`${p}/`));
 
   async function handle(req: CoreRequest): Promise<CoreResponse> {
@@ -994,6 +1002,21 @@ export function createCoreHandler(deps: CoreDeps): (req: CoreRequest) => Promise
         return errorResponse(500, "something went wrong");
       }
     }
+    if (req.path === "/api/waitlist" || req.path.startsWith("/api/waitlist/")) {
+      // Anonymous like the catalog: handled before the sign-in check.
+      try {
+        return await handleWaitlist(waitlistCtx, req);
+      } catch (e) {
+        if (e instanceof HttpError) return errorResponse(e.status, e.message, e.problems);
+        // Rows hold emails: never pass the raw error, only its name.
+        const safe = new Error("waitlist route failed");
+        if (e instanceof Error) safe.name = e.name;
+        reportError(safe);
+        // a visit always answers 204
+        if (req.path === "/api/waitlist/visit") return emptyResponse(204);
+        return errorResponse(500, "something went wrong");
+      }
+    }
     if (req.path === "/api/auth" || req.path.startsWith("/api/auth/")) {
       // Sign-in routes: handled before the sign-in check.
       try {
@@ -1034,6 +1057,13 @@ export function createCoreHandler(deps: CoreDeps): (req: CoreRequest) => Promise
       ) {
         // Support stores hold message text: never pass the raw error, only its name.
         const safe = new Error("support route failed");
+        if (e instanceof Error) safe.name = e.name;
+        reportError(safe);
+        return errorResponse(500, "something went wrong");
+      }
+      if (req.path === "/api/admin/waitlist" || req.path.startsWith("/api/admin/waitlist/")) {
+        // Waiting-list rows hold emails: only the error name.
+        const safe = new Error("waitlist route failed");
         if (e instanceof Error) safe.name = e.name;
         reportError(safe);
         return errorResponse(500, "something went wrong");

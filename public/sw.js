@@ -138,8 +138,8 @@ self.addEventListener("fetch", event => {
   // The wizard, the API and the sign-in paths are private, change under the same name and are not the offline shell: leave them to the network.
   if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/.auth/") || url.pathname === "/create.html" || url.pathname === "/create" || url.pathname === "/signed-out.html" || url.pathname === "/sign-in.html" || url.pathname === "/admin.html" || url.pathname === "/admin") return;
 
-  if (url.pathname === "/library.html") {
-    event.respondWith(networkFirst(req, SHELL_CACHE)); // the catalog page: network first, the cached copy offline
+  if (url.pathname === "/library.html" || url.pathname === "/waitlist.html") {
+    event.respondWith(networkFirst(req, SHELL_CACHE)); // the catalog and waiting-list pages: network first, the cached copy offline
   } else if (req.mode === "navigate") {
     event.respondWith(networkFirst(req, SHELL_CACHE, "/index.html"));
   } else if (url.pathname.endsWith(".json")) {

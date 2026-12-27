@@ -96,6 +96,24 @@ const ROUTES = new Set([
   "PUT /api/auth/profile",
 ]);
 
+/**
+ * The waiting list's per-IP limits (join and answers share one window, visits have their own), kept with the sign-in
+ * windows; only a hash of the IP is stored. Undefined when there is no code store.
+ */
+export function waitlistLimiter(ctx: {
+  stores: Stores;
+  env: Env;
+  now: () => number;
+}): ((kind: "join" | "visit", req: CoreRequest) => Promise<boolean>) | undefined {
+  const codes = ctx.stores.codes;
+  if (!codes) return undefined;
+  return (kind, req) => {
+    const hash = createHash("sha256").update(clientIpOf(req, ctx.env).toLowerCase()).digest("hex");
+    const [prefix, limit] = kind === "join" ? ["r-wl", 10] : ["r-wlv", 30];
+    return takeRate(codes, `${prefix}-${hash}`, { limit: Number(limit), windowMs: HOUR_MS }, ctx.now);
+  };
+}
+
 /** Dispatches one /api/auth/* request. Throws HttpError for the answers it chooses; anything else is a 500 for the caller. */
 export async function handleAuth(ctx: AuthContext, req: CoreRequest): Promise<CoreResponse> {
   const key = `${req.method.toUpperCase()} ${req.path}`;

@@ -26,6 +26,7 @@ import { emptyResponse, HttpError, isObject, jsonResponse } from "./http.js";
 import { type EffectiveSettings, envUserCap, isAdmin, isOwner, personCap } from "./limits.js";
 import { envCap, readerUrlOf } from "./order-view.js";
 import { handleAdminSupport, type SupportContext } from "./support.js";
+import { handleAdminWaitlist } from "./waitlist.js";
 
 export { MAX_ADMIN_CAP_USD };
 
@@ -151,6 +152,7 @@ export async function handleAdmin(
   });
 
   // /api/admin/support...
+  if (key === "waitlist") return handleAdminWaitlist(ctx, req, who, rest.slice(1));
   if (key === "support") return handleAdminSupport(ctx.support, req, who, rest.slice(1), settings);
 
   // /api/admin/projects...: a segment that holds a slash (an encoded %2F) never reaches the project router.

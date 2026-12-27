@@ -87,7 +87,8 @@ describe("signed-out.html", () => {
   it("says the person is signed out, links to sign in again and to the book, and keeps its styles", () => {
     expect(html).toContain("You are signed out");
     expect(html).toMatch(/<a href="\/sign-in\.html\?next=\/create\.html">Sign in again<\/a>/);
-    expect(html).toMatch(/<a href="\/">Read the Hanukkah book<\/a>/);
+    // waitlist goal: "/" is the dev-site home; the Hanukkah link opens the reader directly
+    expect(html).toMatch(/<a href="\/\?book=hanukkah">Read the Hanukkah book<\/a>/);
     expect(html).toContain('<script type="module" src="/src/signed-out.ts"></script>');
     // the page only loads its styles and mounts the theme toggle, once
     expect(readFileSync(join(REPO, "src/signed-out.ts"), "utf8").trim()).toBe(

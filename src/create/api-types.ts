@@ -750,3 +750,151 @@ export interface BookRestoreInput {
   version: string;
   expectedUpdatedAt?: string;
 }
+
+// ---- Waiting list (see docs/family-book/ux-api.md § Waiting list) ----
+
+export const WAITLIST_LISTS = ["family-books-2027"] as const;
+export const WAITLIST_DEFAULT_LIST = "family-books-2027";
+export const WAITLIST_VARIANTS = ["a", "b"] as const;
+export const WAITLIST_DEFAULT_VARIANT = "a";
+
+/** The labels of each multiple-choice question; the label itself is what is sent and stored. */
+export const WAITLIST_CHOICES = {
+  situation: ["Parent", "Grandparent", "Teacher (congregation or school)", "Buying a gift", "Other"],
+  outcome: [
+    "Children who know the feasts and Bible stories",
+    "Children who see themselves in the story",
+    "Reading time together across generations",
+    "A keepsake gift",
+    "Other",
+  ],
+  obstacle: [
+    "Hard to find Messianic Jewish children's books",
+    "Books that don't fit our faith",
+    "Too expensive",
+    "No time to read or teach",
+    "Other",
+  ],
+  budget: ["Under $15", "$15–29", "$30–49", "$50 or more"],
+  format: ["Read on a screen", "Printed book", "Both"],
+  language: ["English", "Hebrew", "Russian", "Spanish", "Other"],
+  ages: ["Under 3", "3–5", "6–8", "9–12", "13 or older"],
+  stories: [
+    "Creation",
+    "Noah",
+    "Abraham and Sarah",
+    "Joseph",
+    "Moses and the Exodus (Passover)",
+    "Ruth",
+    "David",
+    "Esther (Purim)",
+    "Daniel",
+    "The Maccabees (Hanukkah)",
+    "The life of Yeshua",
+    "The feasts (Sukkot, Shavuot, …)",
+    "Other",
+  ],
+} as const;
+
+/** The question of each answer field. Key order is the display order and the CSV order. */
+export const WAITLIST_QUESTIONS = {
+  situation: "Which best describes you?",
+  outcome: "Which outcome do you want most?",
+  obstacle: "What has held you back or not worked before?",
+  budget: "What would you be happy to spend on one personalized book?",
+  // biome-ignore lint/style/useNamingConvention: wire field name fixed by docs/family-book/waitlist.md
+  anything_else: "Is there anything else you want us to know?",
+  format: "Which format would you want?",
+  language: "Which language? (choose any)",
+  ages: "How old are the children who would read it? (choose any)",
+  stories: "Which Bible stories or topics would you most like? (choose any)",
+} as const;
+
+/** Longest accepted values; `other` is for each `<field>_other` text. */
+export const WAITLIST_LIMITS = {
+  email: 254,
+  other: 100,
+  // biome-ignore lint/style/useNamingConvention: wire field name fixed by docs/family-book/waitlist.md
+  anything_else: 1000,
+} as const;
+
+/** `POST /api/waitlist`. */
+export interface WaitlistJoinRequest {
+  email: string;
+  adult: true;
+  /** Honeypot: people leave it empty. */
+  website?: string;
+  list?: string;
+  variant?: string;
+}
+
+export interface WaitlistJoinResponse {
+  token: string;
+}
+
+export interface WaitlistAnswers {
+  situation: string;
+  outcome: string;
+  obstacle: string;
+  budget: string;
+  // biome-ignore lint/style/useNamingConvention: wire field name fixed by docs/family-book/waitlist.md
+  anything_else?: string;
+  format: string;
+  language: string[];
+  ages: string[];
+  stories: string[];
+  // biome-ignore lint/style/useNamingConvention: wire field name fixed by docs/family-book/waitlist.md
+  situation_other?: string;
+  // biome-ignore lint/style/useNamingConvention: wire field name fixed by docs/family-book/waitlist.md
+  outcome_other?: string;
+  // biome-ignore lint/style/useNamingConvention: wire field name fixed by docs/family-book/waitlist.md
+  obstacle_other?: string;
+  // biome-ignore lint/style/useNamingConvention: wire field name fixed by docs/family-book/waitlist.md
+  language_other?: string;
+  // biome-ignore lint/style/useNamingConvention: wire field name fixed by docs/family-book/waitlist.md
+  stories_other?: string;
+}
+
+/** `POST /api/waitlist/answers`. */
+export interface WaitlistAnswersRequest {
+  token: string;
+  answers: WaitlistAnswers;
+}
+
+/** `POST /api/waitlist/visit`. */
+export interface WaitlistVisitRequest {
+  list?: string;
+  variant?: string;
+}
+
+export type WaitlistStage = "email" | "complete";
+
+/** One sign-up as admins see it; a row at stage `email` has no answers. */
+export interface WaitlistRowView extends Partial<WaitlistAnswers> {
+  id: string;
+  email: string;
+  stage: WaitlistStage;
+  // biome-ignore lint/style/useNamingConvention: wire field name fixed by docs/family-book/waitlist.md
+  submitted_at: string;
+  // biome-ignore lint/style/useNamingConvention: wire field name fixed by docs/family-book/waitlist.md
+  list_id: string;
+  variant: string;
+}
+
+/** `GET /api/admin/waitlist`. */
+export interface WaitlistSummaryView {
+  // biome-ignore lint/style/useNamingConvention: wire field name fixed by docs/family-book/waitlist.md
+  list_id: string;
+  visits: { total: number; byDay: { day: string; count: number }[] };
+  signups: { email: number; complete: number; total: number };
+  /** `signups.total / visits.total`; null when there are no visits. */
+  conversion: number | null;
+  /** For each multiple-choice field, how many rows picked each choice. */
+  counts: { [Field in keyof typeof WAITLIST_CHOICES]: Record<(typeof WAITLIST_CHOICES)[Field][number], number> };
+}
+
+/** `GET /api/admin/waitlist/rows`; `next` is the cursor of the following page, null on the last. */
+export interface WaitlistRowsView {
+  rows: WaitlistRowView[];
+  next: string | null;
+}

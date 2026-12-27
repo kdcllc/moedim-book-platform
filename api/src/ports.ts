@@ -25,6 +25,7 @@ import type {
   RunCurrent,
   RunRequest,
   SupportStatus,
+  WaitlistRowView,
 } from "../../src/create/api-types.js";
 
 export type { CodeStore, LoginCodeRecord, RateRecord, SessionRecord, SessionStore } from "./auth/ports.js";
@@ -342,6 +343,48 @@ export interface BookProjectStore {
   list(): Promise<BookProjectRecord[]>;
 }
 
+/** One sign-up as stored: the admin view plus the hashed one-time token of the answers step. */
+export interface WaitlistRowRecord extends WaitlistRowView {
+  /** SHA-256 of the token's secret (never the token); null once used. */
+  tokenHash: string | null;
+  tokenExpiresAt: string | null;
+  etag?: string;
+}
+
+/** The visits of one list and variant on one UTC day. */
+export interface WaitlistCounterRecord {
+  id: string;
+  // biome-ignore lint/style/useNamingConvention: wire field name fixed by docs/family-book/waitlist.md
+  list_id: string;
+  variant: string;
+  day: string;
+  count: number;
+  etag?: string;
+}
+
+/**
+ * The waiting list. Filesystem layout: `waitlist/<id>.json` under the store root. Cosmos: container `waitlist`,
+ * partition `/id`. Row ids are "w-<hash>", counter ids "v-<list>-<variant>-<day>".
+ */
+export interface WaitlistStore {
+  getRow(id: string): Promise<WaitlistRowRecord | null>;
+  /** Creates when `r.etag` is absent, else replaces; ConflictError on a stale etag or a create that exists. */
+  putRow(r: WaitlistRowRecord): Promise<WaitlistRowRecord>;
+  /** Adds 1 to the counter (created on the first visit), retrying on an etag conflict. */
+  incrementCounter(c: Omit<WaitlistCounterRecord, "count" | "etag">): Promise<void>;
+  /**
+   * The rows of one list, newest `submitted_at` first. Without `page`: all of them. `next` is an opaque cursor, null on
+   * the last page. Resolves null for a cursor this store did not make.
+   */
+  listRows(
+    listId: string,
+    page?: { limit: number; cursor: string | null },
+  ): Promise<{ rows: WaitlistRowRecord[]; next: string | null } | null>;
+  listCounters(listId: string): Promise<WaitlistCounterRecord[]>;
+  /** False when there is no such row. */
+  deleteRow(id: string): Promise<boolean>;
+}
+
 export interface Stores {
   orders: OrderStore;
   files: FileStore;
@@ -356,6 +399,8 @@ export interface Stores {
   codes?: CodeStore;
   /** Sign-in sessions; absent = /api/auth/* answers 503 and nobody is signed in. */
   sessions?: SessionStore;
+  /** The waiting list; absent = its routes answer 503 (visits 204). */
+  waitlist?: WaitlistStore;
 }
 
 export interface Workflow {

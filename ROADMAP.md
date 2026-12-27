@@ -14,17 +14,23 @@ re-checked, so check them in the Azure pricing calculator before a decision rest
    The book engine is done: books live in storage, and an admin writes, illustrates, publishes and versions a book in
    the Books view of `/admin.html` (contract: [docs/family-book/book-engine.md](docs/family-book/book-engine.md)).
    Family books work for any book that has a family profile and is ticked personalizable.
-2. **Purim book (next).** A second book, now made with the engine in the admin Books view, with its own story, a
-   shared style bible and optional framing characters. Whether the family-book personalization extends to Purim is
-   an open question (the engine lets the admin decide: a family profile and the personalizable tick).
-3. **Cost-slim and authors.** Cut idle cost (estimate: about $15 a month today, about $1 to $6 slimmed; the
-   Log Analytics daily cap is already set in Terraform at 0.15 GB a day), and let authors work: git as the CMS (branch = draft, PR = review with an automated
-   rubric report, merge = publish), with an authoring web UI only if non-technical authors join.
-4. **Moedim series and languages.** More feast books, immutable versioned book bundles with a `catalog.json`,
-   typed claim labels per page (scripture, deuterocanonical, rabbinic, tradition, imaginative), Scripture
-   reference checks, and Hebrew or other language editions with a named translator and sign-off.
-5. **Paid launch.** Payments, print-on-demand and possibly a marketplace. Not started; it needs larger art
-   for print and a decision on AI-picture disclosure (KDP requires it).
+2. **Purim book (next).** A second book, made with the engine in the admin Books view, with its own story, a
+   shared style bible and optional framing characters. Families can personalize it, as they can every book made on
+   the platform (decided 2026-12-26).
+3. **Cost-slim.** Cut idle cost (estimate: about $15 a month today, about $1 to $6 slimmed; the Log Analytics daily
+   cap is already set in Terraform at 0.15 GB a day). First step: move the API image from Azure Container Registry
+   (about $5 a month) to GitHub Container Registry, free for a public repo's images. Durable Functions on the Container
+   App (scale to zero) and SWA Standard stay. Books are made and published only in the admin Books view; there is no
+   git publishing.
+4. **Bible books and languages.** Base books beyond the feasts, from Genesis on, each personalizable (scenes need a
+   frame, such as a grandparent telling the story, so the family can appear in ancient stories). Typed claim labels
+   per page (scripture, deuterocanonical, rabbinic, tradition, imaginative), Scripture reference checks, and Scripture
+   links to bible.moedim.dev with TLV as the fallback (for example for 1 and 2 Maccabees). Language editions with a
+   named translator and sign-off: English and Hebrew first (right-to-left reader, PDF, glossary and wizard), then
+   Russian and possibly Spanish.
+5. **Paid launch.** Payments, print-on-demand and possibly a marketplace. Not started and not planned within six months
+   (decided 2026-12-26): print waits for solid numbers and a print platform and process. It needs larger art for print
+   and a decision on AI-picture disclosure (KDP requires it).
 
 ## Corrections from the review
 
@@ -53,15 +59,24 @@ The brief was checked against the code on 2026-12-08. Seven things differ from, 
 7. **Log Analytics daily cap.** Log Analytics is pay-per-GB. The cap is set in Terraform at 0.15 GB a day
    (`resources/observability/envs/dev.tfvars`); applied on 2026-12-13.
 
-## Open questions
+## Decisions
 
-For the owner to decide:
+The owner answered the open questions on 2026-12-26. Costs are estimates.
 
-1. Who authors: the admin Books view exists now; should non-admin authors get it, or does the owner stay the only author?
-2. Auth and hosting cost: keep SWA Standard with the custom sign-in (about $9 a month, no rework), or move to SWA Free with MSAL and a cross-origin API?
-3. Compute: keep Durable Functions (and test the scale-to-zero backend caveat), or reopen the decision for a Container Apps Job?
-4. New-book generation: done in the hosted admin Books view; is the per-book cap (default 20 USD) the right limit?
-5. Purim personalization: should the family-book feature work on Purim too, or is Purim a foundation book only at first?
-6. Print: is print-on-demand within the next 6 months? It decides whether to generate art larger now.
-7. Languages: is a Hebrew, Russian or Spanish edition planned, and who translates and signs off?
-8. Scripture text: keep linking to TLV (no quotes), or start quoting verses (BSB or JPS 1917 by default, TLV within its 250-verse limit)?
+1. Authoring: the owner and admins author in the admin Books view; published base books are open to the public, read only. No
+   git publishing.
+2. Hosting: keep SWA Standard with the custom sign-in (about $9 a month). SWA Free would save that but make the API
+   cross-origin and rework sign-in on every route.
+3. Compute: keep Durable Functions on the Container App, which scales to zero. A Container Apps Job also needs an image
+   registry, so it saves nothing; the saving is moving the image to GitHub Container Registry.
+4. Spend cap: 20 USD is the starting cap for base books (per book, set in the Books view) and for customer books (the
+   per-person allowance and the order cap). Review it after the first two or three books' real costs. Open: setting the
+   order cap from the admin page instead of `FAMILY_ORDER_CAP`.
+5. Personalization: every book can be personalized, Purim included.
+6. Print: not within six months; keep 1024x1536 art.
+7. Languages: English and Hebrew first, then Russian, possibly Spanish.
+8. Scripture: link to bible.moedim.dev first, TLV as the fallback. Before quoting verses, check the text licence (the
+   site credits HaGefen Publishing); linking needs no permission.
+9. Waiting list: public visitors join a waiting list (`/waitlist.html`, nine questions) instead of opening the book
+   maker; signed-in people can still open `/create.html`. Target: 150 sign-ups by January 31, 2027. Spec:
+   [docs/family-book/waitlist.md](docs/family-book/waitlist.md).

@@ -30,6 +30,9 @@ import {
   type Stores,
   type SupportStore,
   type SupportThreadRecord,
+  type WaitlistCounterRecord,
+  type WaitlistRowRecord,
+  type WaitlistStore,
 } from "../ports.js";
 import { asAccount } from "./accounts.js";
 import { checkArea, checkCostId, checkOrderId, checkPath, checkPrefix, contentTypeFor, ORDER_AREAS } from "./paths.js";
@@ -73,6 +76,31 @@ function isMissing(e: unknown): boolean {
 
 /** Ids of login codes, rate windows and sessions: no dots or slashes, so no path escapes. */
 const AUTH_ID = /^[a-z0-9-]{1,80}$/;
+
+const WAITLIST_ID = /^(w-[0-9a-f]{64}|v-[a-z0-9-]+-[a-z]-\d{4}-\d{2}-\d{2})$/;
+
+export function checkWaitlistId(id: string): string {
+  if (typeof id !== "string" || !WAITLIST_ID.test(id)) throw new Error("bad id");
+  return id;
+}
+
+/** The newest-first order and keyset paging of the waiting list, shared with the Cosmos adapter. */
+export function pageWaitlist(
+  all: WaitlistRowRecord[],
+  page?: { limit: number; cursor: string | null },
+): { rows: WaitlistRowRecord[]; next: string | null } | null {
+  const key = (r: WaitlistRowRecord) => `${r.submitted_at} ${r.id}`;
+  let rows = [...all].sort((a, b) => (key(a) < key(b) ? 1 : key(a) > key(b) ? -1 : 0));
+  if (!page) return { rows, next: null };
+  if (page.cursor !== null) {
+    const after = Buffer.from(page.cursor, "base64url").toString("utf8");
+    if (!/^\S+ w-[0-9a-f]{64}$/.test(after)) return null;
+    rows = rows.filter((r) => key(r) < after);
+  }
+  const out = rows.slice(0, page.limit);
+  const last = out.at(-1);
+  return { rows: out, next: rows.length > out.length && last ? Buffer.from(key(last)).toString("base64url") : null };
+}
 
 /** A code, rate window or session whose `expiresAt` has passed. */
 function expired(r: { expiresAt?: unknown } | null): boolean {
@@ -326,6 +354,51 @@ export function createFsStores(rootDir: string): Stores {
     },
   };
 
+  const waitlistDir = path.join(root, "waitlist");
+  const waitlistFile = (id: string) => inside(root, path.join(waitlistDir, `${checkWaitlistId(id)}.json`));
+
+  /** Every stored record of one list whose id starts with `prefix`. */
+  // biome-ignore lint/style/useNamingConvention: wire field name fixed by docs/family-book/waitlist.md
+  async function waitlistOf<T extends { list_id: string }>(prefix: "w-" | "v-", listId: string): Promise<T[]> {
+    let names: string[];
+    try {
+      names = await fsp.readdir(waitlistDir);
+    } catch (e) {
+      if (isMissing(e)) return [];
+      throw e;
+    }
+    const out: T[] = [];
+    for (const n of names) {
+      if (!n.startsWith(prefix) || !n.endsWith(".json")) continue;
+      const r = await readRecord<T>(path.join(waitlistDir, n));
+      if (r && r.list_id === listId) out.push(r);
+    }
+    return out;
+  }
+
+  const waitlist: WaitlistStore = {
+    getRow: async (id) => readRecord<WaitlistRowRecord>(waitlistFile(id)),
+    putRow: async (r) => putRecord(waitlistFile(r.id), r),
+    async incrementCounter(c) {
+      const file = waitlistFile(c.id);
+      await withLock(file, async () => {
+        const cur = await readRecord<WaitlistCounterRecord>(file);
+        const saved: WaitlistCounterRecord = { ...c, count: (cur?.count ?? 0) + 1, etag: randomUUID() };
+        await atomicWrite(file, JSON.stringify(saved));
+      });
+    },
+    listRows: async (listId, page) => pageWaitlist(await waitlistOf<WaitlistRowRecord>("w-", listId), page),
+    listCounters: (listId) => waitlistOf<WaitlistCounterRecord>("v-", listId),
+    async deleteRow(id) {
+      const file = waitlistFile(id);
+      return withLock(file, async () => {
+        if (!(await readRecord(file))) return false;
+        await fsp.rm(file, { force: true });
+        return true;
+      });
+    },
+  };
+
   const settingsFile = inside(root, path.join(root, "settings", "global.json"));
   const settings: SettingsStore = {
     get: () => readRecord<SettingsRecord>(settingsFile),
@@ -375,7 +448,7 @@ export function createFsStores(rootDir: string): Stores {
       const pre = checkPrefix(prefix);
       const out: StoredFile[] = [];
       const walk = async (dir: string, rel: string[]): Promise<void> => {
-        let entries;
+        let entries: import("node:fs").Dirent[];
         try {
           entries = await fsp.readdir(dir, { withFileTypes: true });
         } catch (e) {
@@ -401,7 +474,7 @@ export function createFsStores(rootDir: string): Stores {
       };
       if (pre.length) {
         const target = inside(root, path.join(base, ...pre));
-        let st;
+        let st: import("node:fs").Stats;
         try {
           st = await fsp.stat(target);
         } catch (e) {
@@ -482,6 +555,7 @@ export function createFsStores(rootDir: string): Stores {
 
   // Support threads: one JSON file per thread (support/<tid>.json), same etag rule as accounts.
   // Duplicate of SUPPORT_THREAD_ID (src/create/api-types.ts): the API cannot import runtime values from src/create.
+  // biome-ignore lint/style/useNamingConvention: module-style constant
   const THREAD_ID = /^[a-z0-9]{20,40}$/;
   const supportFile = (id: string) => {
     if (!THREAD_ID.test(id)) throw new Error("bad thread id");
@@ -526,6 +600,7 @@ export function createFsStores(rootDir: string): Stores {
   };
 
   // Catalog: one JSON file per book (catalog/<id>.json). Duplicate of BOOK_ID (src/create/api-types.ts).
+  // biome-ignore lint/style/useNamingConvention: module-style constant
   const BOOK_ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
   const catalogDir = inside(root, path.join(root, "catalog"));
   const catalogFile = (id: string) => {
@@ -635,5 +710,5 @@ export function createFsStores(rootDir: string): Stores {
     },
   };
 
-  return { orders, files, costs, audit, accounts, settings, support, catalog, books, codes, sessions };
+  return { orders, files, costs, audit, accounts, settings, support, catalog, books, codes, sessions, waitlist };
 }

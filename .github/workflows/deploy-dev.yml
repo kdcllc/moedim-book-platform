@@ -216,6 +216,7 @@ jobs:
       - name: Build the dev site (wizard included)
         env:
           SITE_URL: ${{ vars.SITE_URL }}
+          VITE_CONTACT_EMAIL: ${{ vars.CONTACT_EMAIL }}
         run: |
           npm ci
           VITE_CREATE=1 npm run build

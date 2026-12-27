@@ -2,7 +2,7 @@ import "./styles.css";
 import { readerSignInHelp } from "./account-help";
 import { bookUrls, contentCacheName, markNoindex, setSearchTags, WAKING_LINE, type WaitState } from "./books";
 import { downloadColoring, printColoring } from "./coloring";
-import { signInPageHref } from "./create/account";
+import { loadMe, signInPageHref } from "./create/account";
 import { DEFAULT_BOOK_ID } from "./create/api-types";
 import {
   assetUrl,
@@ -10,6 +10,7 @@ import {
   CREATE_AVAILABLE,
   emptyDraft,
   hashIsDedication,
+  isHome,
   type LoadedBook,
   loadBook,
   needsResave,
@@ -61,11 +62,31 @@ const bookKey = plan.positionKey;
 if (plan.noindex) markNoindex();
 const contentCache = (): string => contentCacheName(bookId ?? DEFAULT_BOOK_ID);
 const MAKE_LABEL = "Make your own family book";
+// Builds with the wizard: "/" without a reader link is the home page, and the reader does not start.
+const home = CREATE_AVAILABLE && isHome(location.search, location.hash);
+
+// Where the make-a-book links go: the waiting list, or the wizard once the session says someone is signed in.
+let makeHref = "/waitlist.html";
+let askedWhoIsHere = false;
+
+/** Points a make-a-book link; the first one shown asks, once per page load, who is signed in. */
+function pointToMaker(a: HTMLAnchorElement): void {
+  a.href = makeHref;
+  a.dataset.make = "";
+  if (!CREATE_AVAILABLE || askedWhoIsHere) return;
+  askedWhoIsHere = true;
+  // On a shared book the Referer would carry the share token, so none is sent.
+  void loadMe((url, init) => fetch(url, shareToken ? { ...init, referrerPolicy: "no-referrer" } : init)).then((me) => {
+    if (!me) return;
+    makeHref = "/create.html";
+    for (const link of document.querySelectorAll<HTMLAnchorElement>("a[data-make]")) link.href = makeHref;
+  });
+}
 
 /** A real link to the wizard; shown only in builds that include it. Same-origin Referer would carry a share token, so no referrer is sent. */
 function makeLink(className: string): HTMLAnchorElement {
   const a = el("a", className, MAKE_LABEL);
-  a.href = "/create.html";
+  pointToMaker(a);
   if (shareToken) a.rel = "noreferrer";
   return a;
 }
@@ -540,7 +561,7 @@ readSettingsBtn.append(svgIcon(["M4 7h9M17 7h3M4 17h3M11 17h9", "M15 4v6M9 14v6"
 ui.readBtn.after(readSettingsBtn);
 
 // Once per page load: each mount adds a storage listener.
-document.querySelector(".topbar")?.append(mountThemeToggle());
+if (!home) document.querySelector(".topbar")?.append(mountThemeToggle()); // the home page mounts its own
 
 const readPanel = el("div", "read-panel");
 readPanel.id = "read-panel";
@@ -783,6 +804,7 @@ function utter(text: string, voice: SpeechSynthesisVoice | undefined, isOnlineVo
   speechSynthesis.speak(u);
 }
 
+// biome-ignore lint/style/useNamingConvention: voiceURI is the stored setting, named as in the Web Speech API
 voiceSelect.addEventListener("change", () => saveReadSettings({ voiceURI: voiceSelect.value || null }));
 for (const [value, input] of speedRadios) {
   input.addEventListener("change", () => {
@@ -1087,7 +1109,8 @@ if ("serviceWorker" in navigator && import.meta.env.PROD) {
     if (msg?.type === "activated" && msg.version && msg.version !== APP_VERSION) showUpdate(msg.version);
   });
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "hidden" && updateReady) location.reload();
+    // Never on the home page: a reload would throw away a half-filled waiting-list form.
+    if (document.visibilityState === "hidden" && updateReady && !home) location.reload();
   });
   window.addEventListener("load", () => {
     sw.register("/sw.js", { updateViaCache: "none" })
@@ -1156,11 +1179,11 @@ function fail(err: unknown): void {
     } else {
       const links = el("p", "notice-links");
       const home = el("a", "notice-btn", "Read the Hanukkah book");
-      home.href = "/";
+      home.href = CREATE_AVAILABLE ? "/?book=hanukkah" : "/";
       links.append(home);
       if (CREATE_AVAILABLE) {
         const make = el("a", "notice-btn", "Make a book");
-        make.href = "/create.html";
+        pointToMaker(make);
         if (shareToken) make.rel = "noreferrer";
         links.append(make);
       }
@@ -1189,4 +1212,23 @@ function fail(err: unknown): void {
   ui.stage.append(line);
   retry.focus();
 }
-start().catch(fail);
+
+function openHome(load: () => Promise<typeof import("./home/main")>): void {
+  document.body.style.visibility = "hidden"; // no reader controls while the home page loads
+  void load()
+    .then(({ mountHome }) => mountHome())
+    // The home page's code could not be fetched (offline, never loaded): open the book instead.
+    .catch((err: unknown) => {
+      console.warn(err);
+      return start().catch(fail);
+    })
+    .finally(() => {
+      document.body.style.visibility = "";
+    });
+}
+
+// The env test is written out: only then is the import() dropped before the plain build makes its chunk.
+if (import.meta.env.DEV || import.meta.env.VITE_CREATE === "1") {
+  if (home) openHome(() => import("./home/main"));
+  else start().catch(fail);
+} else start().catch(fail);
