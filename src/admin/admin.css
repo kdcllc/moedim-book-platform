@@ -7,16 +7,6 @@
 :root {
   --paper: var(--surface);
   --paper-edge: var(--border);
-  --logo-plate: transparent;
-}
-/* Dark mode: the logo picture has dark lettering, so it sits on a light plate (as in the library). */
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --logo-plate: #f7efdc; /* exception: plate behind the logo picture */
-  }
-}
-:root[data-theme="dark"] {
-  --logo-plate: #f7efdc; /* exception: plate behind the logo picture */
 }
 body {
   background: var(--surface);
@@ -78,29 +68,23 @@ a {
 .shell {
   display: grid;
   grid-template-columns: 15rem minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
   min-height: 100vh;
+}
+.shell > .site-head {
+  grid-column: 1 / -1;
+}
+/* Edge to edge, so the header lines up with the sidebar and the content. */
+.shell .site-head-inner {
+  max-width: none;
+  margin: 0;
 }
 .shell-side {
   background: var(--surface-raised);
   border-right: 1px solid var(--border);
   padding: var(--space-4);
 }
-.shell-logo {
-  display: block;
-  height: 2.75rem;
-  width: auto;
-  margin: 0 0 var(--space-2);
-  border-radius: var(--radius);
-  background: var(--logo-plate);
-}
-.shell-foot {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-3);
-  margin-top: var(--space-4);
-}
-.shell-brand h1 {
+.shell-side h1 {
   font-family: var(--serif);
   font-size: var(--text-lg);
   margin: 0 0 var(--space-3);
@@ -264,20 +248,17 @@ a {
     border-right: 0;
     border-bottom: 1px solid var(--border);
   }
-  .shell-brand {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: var(--space-2);
-  }
   .menu-btn:not([hidden]) {
     display: inline-flex;
     flex: none;
     align-items: center;
     padding: 0 var(--space-3);
   }
-  .shell-brand h1 {
-    min-width: 0;
+  .shell-side h1 {
+    margin: 0;
+  }
+  .shell-nav.open {
+    margin-top: var(--space-3);
   }
   .shell-nav {
     display: none;

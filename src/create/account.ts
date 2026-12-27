@@ -1,5 +1,5 @@
-// Who is signed in on the hosted site, the site's own sign-in page, and sign-out. The local dev server has no
-// /api/auth, so there the account line stays hidden.
+// Sign-in, sign-out and who is signed in. site-header.ts shows the account menu; the local dev server has no
+// /api/auth, so no account control there.
 import type { AuthMeView, ProfileInput } from "./api-types";
 
 /** Where a sign-in returns when the page it came from is missing or not a same-origin path. */

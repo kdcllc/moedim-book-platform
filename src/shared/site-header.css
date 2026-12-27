@@ -1,0 +1,259 @@
+/* The site header (site-header.ts) and its account menu (account-menu.ts). Colours from tokens.css only. */
+@import "./tokens.css";
+@import "./theme.css";
+
+/*
+ * The one literal colour is a picture-related exception: in dark mode the logo (dark brown lettering) sits on a light
+ * plate.
+ */
+:root {
+  --logo-plate: transparent;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --logo-plate: #f7efdc; /* exception: plate behind the logo picture */
+  }
+}
+:root[data-theme="dark"] {
+  --logo-plate: #f7efdc; /* exception: plate behind the logo picture */
+}
+.site-head,
+.site-head * {
+  box-sizing: border-box;
+}
+.site-head a,
+.site-head button,
+.site-head summary {
+  touch-action: manipulation;
+}
+.site-head-inner {
+  width: 100%;
+  max-width: 68rem;
+  margin: 0 auto;
+  padding-left: max(var(--space-4), env(safe-area-inset-left));
+  padding-right: max(var(--space-4), env(safe-area-inset-right));
+}
+
+/* ---- Header ---- */
+.site-head {
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+.site-head-inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-5);
+  padding-top: var(--space-3);
+  padding-bottom: var(--space-3);
+}
+.site-logo-link {
+  display: inline-flex;
+  border-radius: var(--radius);
+}
+.site-logo {
+  display: block;
+  height: 3.5rem;
+  width: auto;
+  max-width: 100%;
+  object-fit: contain;
+  border-radius: var(--radius);
+  background: var(--logo-plate);
+}
+.site-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+}
+.site-tools {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--space-3);
+  margin-left: auto;
+}
+.site-link,
+.site-signin {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--accent);
+  font-family: var(--sans);
+  font-weight: 600;
+}
+/* The current page: a thicker underline as well as the ink colour, so colour is not the only cue. */
+.site-link[aria-current="page"] {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-thickness: 3px;
+  text-underline-offset: 0.35em;
+}
+.site-signin {
+  padding: 0 var(--space-4);
+  border: 2px solid var(--accent);
+  border-radius: 999px;
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    background-color 150ms ease,
+    color 150ms ease;
+}
+.site-signin:hover {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+/* Account menu: a <details> disclosure */
+/* A page's own "details" margin (create.css) must not push the menu off centre. */
+.site-head .site-account {
+  margin: 0;
+}
+.site-account {
+  position: relative;
+  font-family: var(--sans);
+}
+.site-account-button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  padding: var(--space-1) var(--space-3) var(--space-1) var(--space-1);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-raised);
+  color: var(--ink);
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+  transition: border-color 150ms ease;
+}
+.site-account-button::-webkit-details-marker {
+  display: none;
+}
+.site-account-button::after {
+  content: "";
+  width: 0.45em;
+  height: 0.45em;
+  margin-left: var(--space-1);
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: translateY(-2px) rotate(45deg);
+  transition: transform 150ms ease;
+}
+.site-account[open] .site-account-button::after {
+  transform: translateY(2px) rotate(-135deg);
+}
+.site-account-button:hover {
+  border-color: var(--accent);
+}
+.site-avatar {
+  display: inline-grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 700;
+}
+.site-avatar::before {
+  content: attr(data-initial);
+}
+.site-account-name {
+  max-width: 10rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.site-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + var(--space-2));
+  z-index: 10;
+  width: min(18rem, calc(100vw - 2 * var(--space-4)));
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface-raised);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 18%);
+}
+.site-menu-who {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0 0 var(--space-2);
+  padding: 0 var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--border);
+  color: var(--ink-soft);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+.site-menu-who strong {
+  color: var(--ink);
+  font-size: var(--text);
+}
+.site-menu-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.site-menu-link,
+.site-menu-signout {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+.site-menu-signout {
+  margin-top: var(--space-2);
+  border-top: 1px solid var(--border);
+  border-radius: 0 0 var(--radius) var(--radius);
+  color: var(--accent);
+  font-weight: 600;
+}
+.site-menu-link:hover,
+.site-menu-signout:hover {
+  background: var(--neutral-bg);
+}
+.site-menu-signout:disabled {
+  cursor: progress;
+  opacity: 0.7;
+}
+
+.site-head a:focus-visible,
+.site-head button:focus-visible,
+.site-head summary:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+@media (max-width: 30rem) {
+  .site-account-name {
+    display: none;
+  }
+}
+
+/* Narrowest phones: keep Theme and "Sign in" on one row. */
+@media (max-width: 22.5rem) {
+  .site-signin {
+    padding: 0 var(--space-3);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .site-signin,
+  .site-account-button,
+  .site-account-button::after {
+    transition: none;
+  }
+}

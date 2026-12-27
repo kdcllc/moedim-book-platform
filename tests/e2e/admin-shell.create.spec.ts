@@ -97,10 +97,10 @@ test.describe("admin shell", () => {
     await openNav(page);
     const seen = new Set<string>();
     await page.locator(".skip-link").focus();
-    for (let i = 0; i < 12 && seen.size < NAV.length; i++) {
+    for (let i = 0; i < 20 && seen.size < NAV.length; i++) {
       await page.keyboard.press("Tab");
       const label = await page.evaluate(() =>
-        document.activeElement?.closest("nav")?.contains(document.activeElement)
+        document.activeElement?.closest('nav[aria-label="Admin"]')?.contains(document.activeElement)
           ? document.activeElement.textContent
           : null,
       );

@@ -1,10 +1,10 @@
 // Admin portal for the hosted dev site: boots the account, the admin check and the router.
 import "./admin.css";
-import { loadAccount, signInPageHref, signOut } from "../create/account";
+import { signInPageHref } from "../create/account";
 import { AdminApiError, adminApi } from "./api";
 import { startRouter } from "./router";
 import { buildShell } from "./shell";
-import { button, h, type ViewContext } from "./ui";
+import { h, type ViewContext } from "./ui";
 import { view as books } from "./views/books";
 import { view as orders } from "./views/orders";
 import { view as overview } from "./views/overview";
@@ -17,21 +17,18 @@ import { view as waitlist } from "./views/waitlist";
 const signInHref = (): string => signInPageHref(location.pathname + location.search + location.hash);
 
 async function start(): Promise<void> {
-  const shell = buildShell(document.getElementById("app") as HTMLElement);
-  void loadAccount().then((email) => {
-    if (!email) return;
-    const out = button("Sign out", () => {
-      out.disabled = true;
-      void signOut().then(() => location.assign("/signed-out.html"));
-    });
-    out.className = "signout-link";
-    shell.account.replaceChildren(h("span", {}, `Signed in as ${email}`), out);
-    shell.account.hidden = false;
-  });
+  const adminCheck = adminApi.me();
+  const shell = buildShell(
+    document.getElementById("app") as HTMLElement,
+    adminCheck.then(
+      () => true,
+      () => false,
+    ),
+  );
   shell.say("Loading…");
   let me: ViewContext["me"];
   try {
-    me = await adminApi.me();
+    me = await adminCheck;
   } catch (e) {
     shell.say("");
     if (e instanceof AdminApiError && e.status === 404) {

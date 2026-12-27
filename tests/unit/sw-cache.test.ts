@@ -339,9 +339,25 @@ describe("service worker: the rest", () => {
   });
 
   it("serves /library.html network-first through the shell cache", async () => {
-    const r = await request("/library.html", "navigate");
+    const name = `maccabees-shell-${VERSION}`;
+    const r = await request("/library.html", "navigate", {
+      stores: { [name]: { "/index.html": new Response("shell") } },
+      fetch: async () => {
+        throw new TypeError("offline");
+      },
+    });
     expect(r.handled).toBe(true);
     expect(r.opened).toEqual([`maccabees-shell-${VERSION}`]);
+    // offline with no cached copy of the page: it must not fall back to the shell's /index.html
+    await expect(r.response as Promise<Response>).rejects.toThrow("offline and not cached");
+    // online: the network answer wins over the cached copy and replaces it under the page's own address
+    const online = await request("/library.html", "navigate", {
+      stores: { [name]: { "/library.html": new Response("saved"), "/index.html": new Response("shell") } },
+      fetch: async () => new Response("net"),
+    });
+    expect(await (await online.response)?.text()).toBe("net");
+    expect(await online.stores[name]?.["/library.html"]?.text()).toBe("net");
+    expect(await online.stores[name]?.["/index.html"]?.text()).toBe("shell");
   });
 
   it("serves /waitlist.html network-first through the shell cache", async () => {

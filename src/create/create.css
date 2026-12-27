@@ -88,21 +88,6 @@ p {
   white-space: nowrap;
 }
 
-.wiz-account {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  align-items: center;
-  gap: 0.25rem 0.75rem;
-  margin: 0 0 0.5rem;
-  font-family: var(--sans);
-  font-size: 0.9rem;
-  color: var(--ink-soft);
-}
-.wiz-account span {
-  overflow-wrap: anywhere;
-}
-.signout-link,
 .signed-out-links a {
   display: inline-flex;
   align-items: center;
@@ -116,20 +101,6 @@ p {
   gap: 0 1.5rem;
   font-family: var(--sans);
 }
-/* "Sign out" is a button that looks like the link it replaced */
-button.signout-link {
-  padding: 0;
-  border: 0;
-  background: none;
-  font: inherit;
-  font-weight: 600;
-  text-decoration: underline;
-  cursor: pointer;
-}
-button.signout-link:disabled {
-  opacity: 0.55;
-  cursor: wait;
-}
 .wiz-head {
   font-family: var(--sans);
 }
@@ -138,17 +109,17 @@ button.signout-link:disabled {
   font-weight: 600;
   color: var(--ink-soft);
 }
-/* "Skip to this step": off screen until a keyboard user reaches it */
+/* "Skip to this step": unseen until a keyboard user reaches it (moving it up would put it over the site header) */
 .wiz-skip {
   position: absolute;
   top: 0.5rem;
   left: 0.5rem;
   z-index: 5;
   background: var(--paper);
-  transform: translateY(-300%);
 }
-.wiz-skip:focus {
-  transform: none;
+.wiz-skip:not(:focus) {
+  opacity: 0;
+  pointer-events: none;
 }
 .pbar-track.step-bar {
   height: 0.75rem;
@@ -1076,19 +1047,13 @@ fieldset.book-choice {
   padding: 0;
 }
 
-/* Page header: the theme control (and, in the wizard, the account line) */
+/* Page header of the sign-in and signed-out pages: the theme control */
 .page-head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: 0.5rem 1rem;
-}
-.page-head .wiz-account {
-  margin: 0;
-}
-.wiz-account a.signout-link {
-  text-decoration: underline;
 }
 .profile-form .check label {
   font-weight: 600;
