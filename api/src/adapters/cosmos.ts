@@ -1,5 +1,5 @@
 // Azure Cosmos DB stores: orders (/id, _etag concurrency), costs (/orderId), audit (/action);
-// books (/id, _etag concurrency); codes and sessions (/id, per-item ttl in seconds, so Cosmos removes them).
+// books (/id, _etag concurrency); waitlist (/id, _etag concurrency); codes and sessions (/id, per-item ttl in seconds, so Cosmos removes them).
 import { randomUUID } from "node:crypto";
 import { CosmosClient } from "@azure/cosmos";
 import type { TokenCredential } from "@azure/identity";
@@ -27,8 +27,12 @@ import {
   type SettingsStore,
   type SupportStore,
   type SupportThreadRecord,
+  type WaitlistCounterRecord,
+  type WaitlistRowRecord,
+  type WaitlistStore,
 } from "../ports.js";
 import { asAccount } from "./accounts.js";
+import { checkWaitlistId, pageWaitlist } from "./fs.js";
 import { checkCostId, checkOrderId } from "./paths.js";
 
 // Duplicate of BOOK_ID (src/create/api-types.ts): the API cannot import runtime values from src/create.
@@ -89,6 +93,7 @@ export function createCosmosStores(endpoint: string, database: string, credentia
   const booksC = db.container("books");
   const codesC = db.container("codes");
   const sessionsC = db.container("sessions");
+  const waitlistC = db.container("waitlist");
 
   const toDoc = (o: OrderRecord) => {
     const { etag, ...rest } = o;
@@ -467,5 +472,46 @@ export function createCosmosStores(endpoint: string, database: string, credentia
     },
   };
 
-  return { orders, costs, audit, accounts, settings, support, catalog, books, codes, sessions };
+  // Waiting list: partition /id; rows ("w-") and visit counters ("v-") share the container.
+  async function waitlistOf<T extends object>(prefix: "w-" | "v-", listId: string): Promise<T[]> {
+    const { resources } = await waitlistC.items
+      .query({
+        query: "SELECT * FROM c WHERE c.list_id = @l AND STARTSWITH(c.id, @p)",
+        parameters: [
+          { name: "@l", value: listId },
+          { name: "@p", value: prefix },
+        ],
+      })
+      .fetchAll();
+    return resources.map((r) => strip<T>(r as unknown as Record<string, unknown>));
+  }
+
+  const waitlist: WaitlistStore = {
+    getRow: async (id) => readDoc<WaitlistRowRecord>(waitlistC, checkWaitlistId(id)),
+    async putRow(r) {
+      checkWaitlistId(r.id);
+      return putDoc(waitlistC, r);
+    },
+    async incrementCounter(c) {
+      checkWaitlistId(c.id);
+      for (let attempt = 0; ; attempt++) {
+        const cur = await readDoc<WaitlistCounterRecord>(waitlistC, c.id);
+        try {
+          await putDoc<WaitlistCounterRecord>(waitlistC, {
+            ...c,
+            count: (cur?.count ?? 0) + 1,
+            ...(cur?.etag ? { etag: cur.etag } : {}),
+          });
+          return;
+        } catch (e) {
+          if (!(e instanceof ConflictError || e instanceof NotFoundError) || attempt >= 9) throw e;
+        }
+      }
+    },
+    listRows: async (listId, page) => pageWaitlist(await waitlistOf<WaitlistRowRecord>("w-", listId), page),
+    listCounters: (listId) => waitlistOf<WaitlistCounterRecord>("v-", listId),
+    deleteRow: async (id) => deleteDoc(waitlistC, checkWaitlistId(id)),
+  };
+
+  return { orders, costs, audit, accounts, settings, support, catalog, books, codes, sessions, waitlist };
 }

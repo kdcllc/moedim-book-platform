@@ -1,0 +1,199 @@
+@import "../shared/tokens.css";
+@import "../shared/theme.css";
+
+/* Colours come from shared/tokens.css only (ratios in docs/family-book/admin-design.md). */
+.wl-page {
+  margin: 0;
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--serif);
+  line-height: 1.5;
+}
+.wl-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+}
+.wl-page .wl-head,
+.wl-page #app {
+  box-sizing: border-box;
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: var(--space-4);
+  padding-left: max(var(--space-4), env(safe-area-inset-left));
+  padding-right: max(var(--space-4), env(safe-area-inset-right));
+}
+.wl-page .wl-head {
+  padding-bottom: 0;
+}
+.wl-logo {
+  display: block;
+  width: auto;
+  height: 3.5rem;
+  max-width: 100%;
+  border-radius: var(--radius);
+}
+/* The logo's lettering is dark: in dark mode it sits on a light plate. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .wl-logo {
+    background: var(--ink);
+  }
+}
+:root[data-theme="dark"] .wl-logo {
+  background: var(--ink);
+}
+.wl-root {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.wl-root * {
+  box-sizing: border-box;
+}
+.wl-title {
+  margin: var(--space-4) 0 var(--space-3);
+  font-size: var(--text-2xl);
+  text-wrap: balance;
+}
+.wl-promise {
+  font-size: var(--text-lg);
+}
+.wl-status {
+  color: var(--success-ink);
+  font-family: var(--sans);
+  font-weight: 600;
+}
+.wl-form {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-4);
+  font-family: var(--sans);
+}
+.wl-heading {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: var(--text-xl);
+}
+.wl-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.wl-field[hidden],
+.wl-error[hidden] {
+  display: none;
+}
+.wl-question {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-raised);
+}
+.wl-legend {
+  padding: 0 var(--space-1);
+  font-weight: 600;
+}
+.wl-label {
+  font-weight: 600;
+}
+.wl-option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 44px;
+  cursor: pointer;
+}
+.wl-check {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.wl-input {
+  width: 100%;
+  min-height: 44px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--input-border);
+  border-radius: var(--radius);
+  background: var(--surface-raised);
+  color: var(--ink);
+  font: inherit;
+}
+.wl-error {
+  margin: 0;
+  color: var(--danger-ink);
+}
+.wl-alert:not(:empty) {
+  padding: 0 var(--space-3);
+  border-radius: var(--radius);
+  background: var(--danger-bg);
+  color: var(--danger-ink);
+}
+.wl-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+.wl-button {
+  min-height: 44px;
+  padding: var(--space-2) var(--space-5);
+  border: 2px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--accent);
+  color: var(--accent-ink);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.wl-button-plain {
+  background: var(--surface-raised);
+  color: var(--accent);
+}
+.wl-button:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+.wl-alert .wl-button {
+  margin-bottom: var(--space-3);
+}
+.wl-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--accent);
+  font-family: var(--sans);
+  font-weight: 600;
+}
+.wl-thanks {
+  font-size: var(--text-lg);
+  font-weight: 600;
+}
+.wl-privacy {
+  margin-top: var(--space-6);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border);
+}
+.wl-hp {
+  position: absolute;
+  left: -10000px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+.wl-page a:focus-visible,
+.wl-root a:focus-visible,
+.wl-root button:focus-visible,
+.wl-root input:focus-visible,
+.wl-root textarea:focus-visible,
+.wl-root [tabindex]:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}

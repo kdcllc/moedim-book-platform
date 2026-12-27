@@ -35,6 +35,8 @@ import type {
   BookSetupInput,
   BookStage,
   CatalogEntryView,
+  WaitlistRowsView,
+  WaitlistSummaryView,
 } from "../create/api-types";
 
 export class AdminApiError extends Error {
@@ -152,4 +154,13 @@ export const adminApi = {
     call<AdminSupportThreadView>(`/api/admin/support/${enc(tid)}/notes`, "POST", { body }),
   updateSupport: (tid: string, change: { status?: "open" | "closed"; assignee?: string | null }) =>
     call<AdminSupportThreadView>(`/api/admin/support/${enc(tid)}`, "PUT", change),
+  getWaitlistSummary: (list: string) => call<WaitlistSummaryView>(`/api/admin/waitlist?list=${enc(list)}`),
+  getWaitlistRows: (list: string, cursor?: string, limit?: number) => {
+    const q = [`list=${enc(list)}`];
+    if (cursor) q.push(`cursor=${enc(cursor)}`);
+    if (limit) q.push(`limit=${limit}`);
+    return call<WaitlistRowsView>(`/api/admin/waitlist/rows?${q.join("&")}`);
+  },
+  deleteWaitlistRow: (id: string) => call<null>(`/api/admin/waitlist/${enc(id)}`, "DELETE"),
+  waitlistExportUrl: (list: string) => `/api/admin/waitlist/export.csv?list=${enc(list)}`,
 };

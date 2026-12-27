@@ -97,6 +97,8 @@ Besides the statuses listed per route:
     - Success: 204, no body.
     - Errors: 403 for an order the wizard did not create; 409 while a run is running.
 
+The waiting-list routes (`/api/waitlist...` and `/api/admin/waitlist...`) are in "Waiting list" below.
+
 ## Share links
 
 A finished book can be shared as a read-only link that needs no sign-in. `OrderView.share` is a `ShareView
@@ -158,10 +160,10 @@ rendering). The public address is `SITE_URL`; unset (or not an http(s) address) 
 the Host header is never used. Publishing a book changes them at once (no deploy); a cached copy lives 5 minutes plus
 `stale-while-revalidate`.
 
-- `GET /api/site/sitemap.xml`: `application/xml`. Absolute URLs for `/library.html` (the home page is not listed: it is the reader) and `/books/<id>` of every
+- `GET /api/site/sitemap.xml`: `application/xml`. Absolute URLs for `/library.html` (the home page is not listed; on the dev site `/` is the home page and the reader is `/?book=<id>`) and `/books/<id>` of every
   `published` book, with `lastmod` from the record's `updatedAt` (omitted when it is not a W3C datetime) and the cover as `image:image`.
 - `GET /api/site/books/<id>`: a small HTML page without script: title, subtitle, ages, cover, a short description (at most 160
-  characters, cut at a word), the page titles, the first story page, a "Read the book" link (`/?book=<id>`, `/` for `hanukkah`) and a link
+  characters, cut at a word), the page titles, the first story page, a "Read the book" link (`/?book=<id>`, for every book) and a link
   to the library. The head has the canonical link `/books/<id>`, Open Graph, Twitter card and JSON-LD (`Book`). Its own Content-Security-Policy
   has no script and no inline style (the style sheet is `GET /api/site/style.css`). A draft, hidden, unknown or badly named book is one plain
   404 page with `noindex`.
@@ -224,6 +226,82 @@ Retention: there is no delete route and no expiry for support threads. Deleting 
 
 Message text is never logged and never put in audit entries or errors. Audit actions: `support.create`,
 `support.reply`, `support.note`, `support.status`, `support.assign`, each with the thread id and userHash only.
+
+## Waiting list
+
+Visitors join a waiting list with an email address, then answer nine questions (spec: [waitlist.md](waitlist.md)).
+Types, choices (`WAITLIST_CHOICES`), question texts (`WAITLIST_QUESTIONS`), limits (`WAITLIST_LIMITS`) and the allowed
+`list` and `variant` values (`WAITLIST_LISTS`, default `family-books-2027`; `WAITLIST_VARIANTS`, default `a`) are in
+`src/create/api-types.ts`.
+
+Every waiting-list answer carries `cache-control: no-store` and `x-robots-tag: noindex`. No answer echoes a stored
+email or answer to the anonymous caller.
+
+### Anonymous routes
+
+No sign-in. Without a waiting-list store, `POST /api/waitlist` and `/answers` (and the admin routes) answer 503, and
+`/visit` answers 204. The local dev API (`scripts/create-api/server.mjs`) serves these three routes, file-backed under
+`family-test/.waitlist/`, with its rate counts in memory and the join and answers limit set by `WAITLIST_RATE_LIMIT`
+(default 10); it has no admin waiting-list routes.
+
+`POST /api/waitlist` and `POST /api/waitlist/answers` check in this order: (a) the body: over 16 KB is 413, and the
+JSON `Content-Type` rule (415) applies as on other JSON routes; (b) the rate limit, counted first: an over-limit call
+is 429 and nothing else happens; (c) the honeypot (join only): filled answers the same 200 shape and stores nothing;
+(d) validation (400). `POST /api/waitlist/visit` checks its rate limit first and always answers 204.
+
+- `POST /api/waitlist`: body `WaitlistJoinRequest` `{ email, adult, website?, list?, variant? }`.
+  - `email` is trimmed, lower-cased and validated (one `@`, a dot in the domain, at most 254 characters). `adult` must
+    be `true`. An unknown `list` or `variant` falls back to the default.
+  - Success: 200 `WaitlistJoinResponse` `{ token }`, for a new and for an existing email (identical shape, no hint
+    which). A filled honeypot (`website` non-empty) answers the same 200 with a random token and stores nothing.
+  - Errors: 400 `{ error, problems }` on bad input; 429 `{ "error": "too many tries; try again later" }` over the limit
+    (10 per hour per client IP, counted together with `/answers`).
+  - Row: its id is `w-` plus the hex SHA-256 of the normalized email, so one email is one row. A new row has
+    `stage: "email"` and `submitted_at` = now. For an existing row the stage, answers and `submitted_at` are kept,
+    `list_id` and `variant` are updated, and a new token replaces the old one.
+  - Token: `<rowId>.<secret>`, the row id (`w-` plus 64 hex characters) of the caller's own email, a dot, and a secret
+    of 24 random bytes in base64url (32 characters). The row stores only the SHA-256 of the secret (`tokenHash`), with
+    `tokenExpiresAt` = now + 24 h. The answers route finds the row by the id part (no lookup by token, no pointer
+    documents) and compares the hash in constant time. A honeypot token has the same shape with a random id that
+    matches no row.
+- `POST /api/waitlist/answers`: body `WaitlistAnswersRequest` `{ token, answers }`.
+  - Every single-choice field must be one of its choices. A multi-choice array is non-empty, has no repeats and holds
+    only choices. `<field>_other` is accepted only when that field's value is or contains `"Other"`; it is trimmed and
+    1 to 100 characters. `anything_else` is at most 1000 characters. Unknown keys are a 400.
+  - Success: 204, no body. The row becomes `stage: "complete"`, `submitted_at` = now, and the token is cleared.
+  - Errors: 400 `{ error, problems }` on bad input; 404 `{ "error": "not found" }` for a token that is unknown, used,
+    expired or does not match `^w-[0-9a-f]{64}\.[A-Za-z0-9_-]{32}$` (one message for all); 429 as for
+    `POST /api/waitlist` (the same limit).
+- `POST /api/waitlist/visit`: body `WaitlistVisitRequest` `{ list?, variant? }` (unknown values fall back to the
+  defaults).
+  - Adds 1 to the day counter `v-<list>-<variant>-<YYYY-MM-DD>` (UTC). No IP, cookie or user agent is stored with it.
+  - Answers: always 204, also over its own limit of 30 per hour per client IP, when it counts nothing.
+
+For the rate limits the limiter keeps a SHA-256 of the client IP (not the IP) in the `codes` container for at most one
+hour, as the sign-in limiter does; nothing else about the caller is stored.
+
+### Admin routes (hosted only)
+
+The admin check of every `/api/admin/*` route applies: 401 when signed out, 404 to non-admins.
+
+- `GET /api/admin/waitlist?list=` → 200 `WaitlistSummaryView`: visits (total and by day), sign-ups (`email` only,
+  `complete`, `total`), `conversion` (total sign-ups divided by visits; `null` with no visits) and counts for each
+  choice of each question.
+- `GET /api/admin/waitlist/rows?list=&cursor=&limit=` → 200 `WaitlistRowsView` `{ rows, next }`, newest
+  `submitted_at` first. `limit` is 1 to 100, default 50; `next` is the `cursor` of the following page or `null`.
+- `GET /api/admin/waitlist/export.csv?list=` → 200 `text/csv; charset=utf-8` with
+  `content-disposition: attachment; filename="waitlist-<list>.csv"`. The header row is
+
+  ```text
+  email,submitted_at,variant,list_id,stage,situation,situation_other,outcome,outcome_other,obstacle,obstacle_other,budget,anything_else,format,language,language_other,ages,stories,stories_other
+  ```
+
+  Multi-choice values are joined with `"; "`; quoting follows RFC 4180; any cell that starts with `=`, `+`, `-`, `@`,
+  a tab or `\r` is prefixed with `'` (formula-injection guard).
+- `DELETE /api/admin/waitlist/{id}` → 204. 404 for an unknown id, and for any id that is not a `w-` row id, so visit
+  counters cannot be deleted. Audit action `waitlist.delete`, without the email.
+
+Local API: the three anonymous routes only (file-backed), not the admin routes.
 
 ## Sign-in (hosted only)
 
@@ -306,7 +384,7 @@ and then opens `/signed-out.html`.
 The hosted API (Azure Functions, `api/`; architecture in [backend.md](backend.md)) serves the same routes and
 bodies as above, with these differences:
 
-- Every route answers 401 `{ error }` when the caller is not signed in, except `GET /api/share/{token}/book/...`, which needs no sign-in (see "Share links"), and the sign-in routes (see "Sign-in" above). Signed in means the cookie `__Host-fb_session` of a live session.
+- Every route answers 401 `{ error }` when the caller is not signed in, except `GET /api/share/{token}/book/...`, which needs no sign-in (see "Share links"), the sign-in routes (see "Sign-in" above) and the three anonymous waiting-list routes (see "Waiting list" above). Signed in means the cookie `__Host-fb_session` of a live session.
 - Another user's order answers as an unknown order: 404 (`DELETE` answers 403). `POST /api/orders` stores the
   signed-in user as the order's owner.
 - The localhost rule (403 by `Host` / `Origin`) applies only to the dev API. The hosted API has its own Origin rule:
@@ -328,7 +406,7 @@ The local wizard API has none of them.
 
 Admin match: the principal's email (case-insensitive) or userId equals `OWNER_EMAIL` or a stored admin entry.
 Every `/api/admin/*` route answers 404 `{error:"not found"}` to a signed-in non-admin and 401 when signed out.
-Types are in `src/create/api-types.ts` (`Admin*`). The support routes under `/api/admin/support` are described in "Support" above.
+Types are in `src/create/api-types.ts` (`Admin*`). The support routes under `/api/admin/support` are described in "Support" above, and the `/api/admin/waitlist` routes in "Waiting list".
 
 - `GET /api/admin/me` → 200 `AdminMe`.
 - `GET /api/admin/people` → 200 `AdminPerson[]`, sorted by `lastSeen` descending.

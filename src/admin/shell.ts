@@ -20,6 +20,7 @@ const NAV_ITEMS: { id: string; label: string }[] = [
   { id: "orders", label: "Orders" },
   { id: "books", label: "Books" },
   { id: "support", label: "Support" },
+  { id: "waitlist", label: "Waiting list" },
   { id: "settings", label: "Settings" },
 ];
 

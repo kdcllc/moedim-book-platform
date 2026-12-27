@@ -16,6 +16,7 @@ describe("parseRoute", () => {
     ["#books/x/setup", "books", ["x", "setup"]],
     ["#support/t1", "support", ["t1"]],
     ["#settings", "settings", []],
+    ["#waitlist", "waitlist", []],
     ["#nope", "notfound", []],
   ])("%s", (hash, view, params) => {
     const r = parseRoute(hash);
@@ -29,6 +30,14 @@ describe("parseRoute", () => {
     expect(r.params).toEqual([]);
     expect(r.query.get("state")).toBe("failed");
     expect(parseRoute("#orders").query.get("state")).toBeNull();
+  });
+
+  it("reads the waiting list's ?list", () => {
+    const r = parseRoute("#waitlist?list=x");
+    expect(r.view).toBe("waitlist");
+    expect(r.params).toEqual([]);
+    expect(r.query.get("list")).toBe("x");
+    expect(parseRoute("#waitlists").view).toBe("notfound");
   });
 
   it("hrefOf round-trips", () => {

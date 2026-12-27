@@ -31,7 +31,7 @@ tier.
 | 3 | `key-vaults` | Key Vault, roles `Key Vault Secrets User` (API) and `Key Vault Secrets Officer` (deploying principal) |
 | 3 | `container-registry` | ACR Basic, roles `AcrPull` (API) and `AcrPush` (deploying principal) |
 | 3 | `storage` | data account (blob containers `photos`, `work`, `orders`, `pdf` and `books` for the published books; 7-day soft delete) and Durable account, both with prevent_destroy, the four storage roles of the API |
-| 3 | `databases` | Cosmos DB serverless (keys off, continuous 7-day backup, prevent_destroy), database and containers `orders`, `costs`, `audit`, `accounts`, `settings`, `support`, `catalog`, `books`, `codes`, `sessions` (the last two with TTL on, `default_ttl = -1`, so each item's own `ttl` removes it), data role of the API |
+| 3 | `databases` | Cosmos DB serverless (keys off, continuous 7-day backup, prevent_destroy), database and containers `orders`, `costs`, `audit`, `accounts`, `settings`, `support`, `catalog`, `books`, `waitlist`, `codes`, `sessions` (the last two with TTL on, `default_ttl = -1`, so each item's own `ttl` removes it), data role of the API |
 | 3 | `communication` | the `noreply` sender username on the reused email domain `moedim.dev`, and the API identity's assignment of the custom role "ACS Email Sender" (created by hand, setup step 3) on the existing Communication Service |
 | 4 | `container-apps` | Container Apps environment, the API Container App (`container_app_url`) |
 | 5 | `static-web-apps` | dev Static Web App and its linked backend |
@@ -166,6 +166,7 @@ the deploy workflow reads it from Azure when it needs it.
    | variable | `ACR_NAME` (optional) | `terraform-container-apps`, `terraform-dev-all`, `deploy-dev` |
    | variable | `ADMIN_OWNER` (optional) | `terraform-container-apps`, `terraform-dev-all`, `deploy-dev` |
    | variable | `SITE_URL` (optional) | `terraform-container-apps`, `terraform-dev-all`, `deploy-dev` |
+   | variable | `CONTACT_EMAIL` (optional) | `deploy-dev` |
 
    `ADMIN_OWNER` becomes the app setting `OWNER_EMAIL`: your sign-in email (the address you get the codes at; compared
    ignoring case), or a userId. It makes you the first admin of the admin portal. Empty plans fine; the portal then has no owner.
@@ -217,6 +218,10 @@ Environment already live with an old `static` Hanukkah entry: first do the same 
 with `--verify --no-catalog`; (3) run `deploy-dev` and check the site; (4) switch the entry with `npm run book:import --
 --book hanukkah --catalog-only --backup <file>` (add `--publish` if the old entry was a draft). Roll back with
 `npm run book:import -- --book hanukkah --restore-catalog <file>`, then redeploy the previous commit.
+
+Rollout note (waiting list): the same order applies to the new `waitlist` container; apply `terraform-databases` (or
+`terraform-dev-all`) before `deploy-dev`. Optionally set the repository variable `CONTACT_EMAIL` first (setup step 5); see
+`docs/family-book/waitlist.md`.
 
 Rollout note (own sign-in): the same order applies to the new `codes` and `sessions` containers; the full steps are in
 [Switching to own sign-in](#switching-to-own-sign-in).

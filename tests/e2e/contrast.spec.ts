@@ -39,8 +39,15 @@ interface Target {
 const PAGES: Target[] = [
   {
     name: "the reader cover",
-    url: "/",
+    // waitlist goal: "/" is the dev-site home, so the cover is opened by its book link
+    url: "/?book=hanukkah",
     ready: (page) => expect(page.locator("#page-indicator")).toHaveText("Cover"),
+  },
+  // waitlist goal: the dev-site home (waiting list, then the books); /waitlist.html is covered by axe in waitlist.create.spec.ts
+  {
+    name: "the home page",
+    url: "/",
+    ready: (page) => expect(page.locator("a.lib-card")).toHaveCount(1),
   },
   {
     name: "the library",

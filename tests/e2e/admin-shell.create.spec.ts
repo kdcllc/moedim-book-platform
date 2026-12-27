@@ -8,14 +8,16 @@ async function openNav(page: Page): Promise<void> {
   if ((await menu.isVisible()) && (await menu.getAttribute("aria-expanded")) === "false") await menu.click();
 }
 
-const NAV = ["Overview", "People", "Orders", "Books", "Support", "Settings"];
+// waitlist goal: the admin nav gained "Waiting list" after "Support"
+const NAV = ["Overview", "People", "Orders", "Books", "Support", "Waiting list", "Settings"];
+const hashOf = (label: string) => (label === "Waiting list" ? "waitlist" : label.toLowerCase());
 
 test.describe("admin shell", () => {
   test.beforeEach(async ({ page }) => {
     await mockAdmin(page);
   });
 
-  test("the sidebar lists the six items in order and one h1 stays on every page", async ({ page }) => {
+  test("the sidebar lists the seven items in order and one h1 stays on every page", async ({ page }) => {
     await page.goto("/admin.html");
     const nav = page.getByRole("navigation", { name: "Admin" });
     await expect(page.getByRole("heading", { level: 1, name: "Admin: family book preview" })).toBeVisible();
@@ -24,10 +26,12 @@ test.describe("admin shell", () => {
     for (const n of NAV.slice(1)) {
       await openNav(page);
       await nav.getByRole("link", { name: new RegExp(`^${n}`) }).click();
-      await expect(page).toHaveURL(new RegExp(`#${n.toLowerCase()}$`));
+      // waitlist goal: the "Waiting list" view's hash is "#waitlist", not its label
+      await expect(page).toHaveURL(new RegExp(`#${hashOf(n)}$`));
       await expect(page.getByRole("heading", { level: 2, name: new RegExp(`^${n}`) })).toBeVisible();
       await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
-      await expect(page.locator(`#admin-nav a[href="#${n.toLowerCase()}"]`)).toHaveAttribute("aria-current", "page");
+      // waitlist goal: same hash for the current item
+      await expect(page.locator(`#admin-nav a[href="#${hashOf(n)}"]`)).toHaveAttribute("aria-current", "page");
     }
   });
 

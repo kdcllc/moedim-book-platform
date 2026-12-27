@@ -32,6 +32,9 @@ describe("infra/swa-dev/staticwebapp.config.json", () => {
     expect(swa.navigationFallback.exclude).toContain("/signed-out.html");
     expect(swa.navigationFallback.rewrite).toBe("/index.html");
   });
+  it("keeps /waitlist.html out of the navigation fallback", () => {
+    expect(swa.navigationFallback.exclude).toContain("/waitlist.html");
+  });
   it("has /sign-in.html and /signed-out.html routes that anyone can open", () => {
     for (const p of ["/sign-in.html", "/signed-out.html"]) {
       expect(routeOf(p), `route ${p}`).toBeDefined();

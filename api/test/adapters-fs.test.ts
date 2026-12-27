@@ -1,3 +1,4 @@
+// biome-ignore-all lint/style/useNamingConvention: constant-case fixtures, Azure SDK and wire field names
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
@@ -463,5 +464,53 @@ describe("fs support store", () => {
     writeFileSync(path.join(root, "support", "notes.json"), "{}");
     writeFileSync(path.join(root, "support", `${B}.txt`), "x");
     expect((await s.support.listAll()).map((t) => t.id)).toEqual([A]);
+  });
+});
+
+describe("fs waitlist store", () => {
+  const store = () => {
+    const { root, s } = fresh();
+    if (!s.waitlist) throw new Error("no waitlist store");
+    return { root, w: s.waitlist };
+  };
+  const row = (hex: string, at: string) => ({
+    id: `w-${hex.repeat(64)}`,
+    email: `${hex}@example.com`,
+    stage: "email" as const,
+    submitted_at: at,
+    list_id: "family-books-2027",
+    variant: "a",
+    tokenHash: null,
+    tokenExpiresAt: null,
+  });
+
+  it("writes waitlist/<id>.json, pages newest first, keeps lists apart and deletes", async () => {
+    const { root, w } = store();
+    const first = await w.putRow(row("a", "2026-12-01T10:00:00.000Z"));
+    await w.putRow(row("b", "2026-12-01T11:00:00.000Z"));
+    await expect(w.putRow(row("a", "2026-12-01T12:00:00.000Z"))).rejects.toBeInstanceOf(ConflictError);
+    expect(readdirSync(path.join(root, "waitlist")).sort()).toHaveLength(2);
+    const page = await w.listRows("family-books-2027", { limit: 1, cursor: null });
+    expect(page?.rows.map((r) => r.email)).toEqual(["b@example.com"]);
+    const rest = await w.listRows("family-books-2027", { limit: 1, cursor: page?.next ?? null });
+    expect(rest?.rows.map((r) => r.email)).toEqual(["a@example.com"]);
+    expect(rest?.next).toBeNull();
+    expect((await w.listRows("other"))?.rows).toEqual([]);
+    expect(await w.deleteRow(first.id)).toBe(true);
+    expect(await w.deleteRow(first.id)).toBe(false);
+  });
+
+  it("concurrent counter increments all count; a bad id is refused before any I/O", async () => {
+    const { w } = store();
+    const c = {
+      id: "v-family-books-2027-a-2026-12-01",
+      list_id: "family-books-2027",
+      variant: "a",
+      day: "2026-12-01",
+    };
+    await Promise.all(Array.from({ length: 5 }, () => w.incrementCounter(c)));
+    expect((await w.listCounters("family-books-2027"))[0]?.count).toBe(5);
+    await expect(w.getRow("../orders")).rejects.toThrow("bad id");
+    await expect(w.deleteRow("w-short")).rejects.toThrow("bad id");
   });
 });

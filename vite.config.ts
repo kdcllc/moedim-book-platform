@@ -53,6 +53,7 @@ export default defineConfig({
               signIn: "sign-in.html",
               admin: "admin.html",
               library: "library.html",
+              waitlist: "waitlist.html",
             },
           },
         }

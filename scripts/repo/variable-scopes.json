@@ -187,6 +187,14 @@
     "description": "Public origin of the dev site, for links in support emails (empty = no link)"
   },
   {
+    "name": "CONTACT_EMAIL",
+    "kind": "variable",
+    "scope": "repo",
+    "required": false,
+    "consumers": [".github/workflows/deploy-dev.yml"],
+    "description": "Contact address shown on the waiting-list page of the dev site, build variable VITE_CONTACT_EMAIL (empty = no address)"
+  },
+  {
     "name": "TF_COMMUNICATION_ACS_RESOURCE_GROUP",
     "kind": "variable",
     "scope": "repo",

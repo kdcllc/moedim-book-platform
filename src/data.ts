@@ -81,6 +81,17 @@ export function previewRefused(previewId: string | null, status: number): boolea
 /** True in builds that include the family-book wizard (dev server, or VITE_CREATE=1). */
 export const CREATE_AVAILABLE: boolean = import.meta.env.DEV || import.meta.env.VITE_CREATE === "1";
 
+/**
+ * True when the address opens the home page (waiting list, then the books) instead of the reader: only in builds with
+ * the wizard, with none of the reader's query links and no "#p=" page in the hash.
+ */
+export function isHome(search: string, hash: string, createAvailable: boolean = CREATE_AVAILABLE): boolean {
+  if (!createAvailable) return false;
+  const query = new URLSearchParams(search);
+  if (["book", "order", "share", "preview"].some((key) => query.has(key))) return false;
+  return !new URLSearchParams(hash.replace(/^#/, "")).has("p");
+}
+
 /** A shared book's file: always through the API, in every build. */
 export function shareBookUrl(token: string): string {
   return `/api/share/${token}/book/book.json`;

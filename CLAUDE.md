@@ -32,7 +32,15 @@ README.md for the book format and layout.
 - A book may carry a family profile (`family` in `book.json`: setting, clothing, heroes, notes, mouse). Families can
   personalize a book only when the admin ticks "personalizable" and the stored version is ready (a profile, or
   Hanukkah's built-in one, and a page whose scene shows `family` or `modern`). Orders pin the book and its version.
-  `/library.html` lists the catalog (`VITE_CREATE=1` build, no sign-in).
+  `/library.html` lists the catalog (`VITE_CREATE=1` build, no sign-in). In wizard builds (dev server too) `/` is
+  the home page (waiting list, then the published books) unless the address names a book (`?book=`, `?order=`,
+  `?share=`, `?preview=`) or a page (`#p=`).
+- Waiting list (spec `docs/family-book/waitlist.md`; contract `ux-api.md` § Waiting list, do not repeat): form on `/`
+  and `/waitlist.html`; make-a-book links go there until someone is signed in, then to `/create.html`. Three anonymous
+  `/api/waitlist` routes (the local dev API has them too, not the admin ones), Cosmos container `waitlist`, admin view
+  `/admin.html#waitlist`. `deploy-dev.yml` passes the repository variable `CONTACT_EMAIL` as `VITE_CONTACT_EMAIL`;
+  apply the databases stack before deploying. Accepted risk: no double opt-in, so anyone who knows an email can
+  re-join with it and overwrite its answers.
 - The story's source document lives in `story/` (.odt or .docx). `npm run book` rebuilds `book.json` from it
   and runs `npm run prompts` (picture scenes from Claude on Foundry via `@anthropic-ai/foundry-sdk`,
   deployment `claude-opus-5-5-fast` by default; settings in `.env`, see `.env.example`). Use `--dry-run`

@@ -42,5 +42,6 @@ These reach Terraform as `TF_VAR_<terraform variable>` from the repository varia
 | `ACR_NAME` | variable | repo | `deploy-dev.yml`, `terraform-container-apps.yaml`, `terraform-dev-all.yaml` | Container registry name (default: found in the resource group) | optional |
 | `ADMIN_OWNER` | variable | repo | `deploy-dev.yml`, `terraform-container-apps.yaml`, `terraform-dev-all.yaml` | Sign-in email or id of the first admin (empty = no owner) | optional |
 | `SITE_URL` | variable | repo | `deploy-dev.yml`, `terraform-container-apps.yaml`, `terraform-dev-all.yaml` | Public origin of the dev site, for links in support emails (empty = no link) | optional |
+| `CONTACT_EMAIL` | variable | repo | `deploy-dev.yml` | Contact address shown on the waiting-list page of the dev site, build variable `VITE_CONTACT_EMAIL` (empty = no address) | optional |
 
 `GITHUB_TOKEN` is provided by GitHub and is not listed in `variable-scopes.json`.

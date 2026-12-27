@@ -48,6 +48,7 @@ All of it is git-ignored and never committed:
 - `orders-work/<id>/` — the pipeline's work files (`state.json`, `descriptions.json`, `sheets/`, ...)
 - `public/orders/<id>/` — the order book and its reader copies
 - `family-test/.support/<tid>.json` — the local API's support threads (not an order; "Delete everything" leaves them)
+- `family-test/.waitlist/` — the local API's waiting-list rows and visit counters
 
 ## Navigation, pictures and progress
 
@@ -77,6 +78,8 @@ All of it is git-ignored and never committed:
 it together with `scripts/create-api/server.mjs`, the hosted core `api/src/core/handler.ts` (support: `api/src/core/support.ts`) and `src/create/api.ts`; `tests/unit/create-contract.test.ts` keeps the wizard constants and typed client in step with the pipeline and the API.
 
 The customer support routes (`/api/support/threads...`) exist in both APIs (`api/src/core/support.ts`, `scripts/create-api/server.mjs`); the admin support routes (`/api/admin/support...`) are hosted only. The admin routes (`/api/admin/*`, in `api/src/core/admin.ts`) and the reader book route (`/api/orders/{id}/book/<path>`, `getBookFile` in `handler.ts`) exist only in the hosted API, not in `scripts/create-api/`. The share routes (`POST`/`DELETE /api/orders/{id}/share`, anonymous `GET /api/share/{token}/book/<path>`) exist in both APIs (`api/src/core/handler.ts`, `scripts/create-api/server.mjs`); see `docs/family-book/ux-api.md` "Share links". So under `npm run dev` the admin page (`/admin.html`) has no admin API; test it with mocked routes or `npm run api:dev`.
+
+Waiting list (`/waitlist.html`, `src/waitlist/`): the anonymous `POST /api/waitlist`, `/api/waitlist/answers` and `/api/waitlist/visit` exist in both APIs (`api/src/core/waitlist.ts`, `scripts/create-api/server.mjs`); the admin routes (`/api/admin/waitlist...`) and the "Waiting list" view of `/admin.html` are hosted only. The local API limits join and answers per address per hour with `WAITLIST_RATE_LIMIT` (default 10; visits 30); the Playwright dev server sets 1000. Contract: `docs/family-book/ux-api.md` (Waiting list); spec: `docs/family-book/waitlist.md`.
 
 Which book: the wizard's Start step shows a "Which book?" choice only when the catalog lists two or more published books that can be personalized (`src/create/steps/start.ts`); the intro names the chosen book. `POST /api/orders` takes an optional `baseBook` (default `hanukkah`; 400 "this book cannot be personalized"), and the order view and the order book's `personalization.baseBook` carry it. The catalog is read from the anonymous `GET /api/catalog`, which both APIs serve: the local dev API (`catalogList` in `scripts/create-api/server.mjs`) lists `catalog/*.json` under `STORE_FS_ROOT` and falls back to the built-in Hanukkah entry; the hosted one is `api/src/core/catalog.ts`. Admin catalog routes (`/api/admin/catalog`) and the Books view of `/admin.html` are hosted only. `/library.html` (`library.html`, `src/library/main.ts`) is part of the `VITE_CREATE=1` build only and needs no sign-in; contract in `docs/family-book/ux-api.md` (Catalog). `npm run catalog:seed` fills a catalog store.
 
@@ -108,6 +111,8 @@ Wording differs by build: `src/create/hosted.ts` (`HOSTED = !import.meta.env.DEV
 - `tests/e2e/share.create.spec.ts` — the delivery step's "Share with family" panel (create, copy, new link, stop sharing)
 - `api/test/catalog.test.ts`, `admin-catalog.test.ts`, `basebook.test.ts` — the hosted catalog routes and `baseBook`; `tests/unit/create-api-catalog.test.ts` — the local API's `GET /api/catalog` and `baseBook`
 - `tests/e2e/library.create.spec.ts`, `library-link.create.spec.ts`, `catalog-flow.create.spec.ts`, `basebook.create.spec.ts`, `admin-catalog.create.spec.ts` — the library page, its link, the catalog-to-order flow, the Which-book step and the admin Books view with its New book stepper (all `*.create.spec.ts`, so they run in the wizard projects)
+- `tests/unit/waitlist-params.test.ts`, `reader-home.test.ts`, `create-api-waitlist.test.ts` — the waiting-list page's `?v=`/`?list=` values, when `/` is the home page, and the local waiting-list routes; `api/test/waitlist*.test.ts` — the hosted ones
+- `tests/e2e/waitlist.create.spec.ts`, `home.create.spec.ts`, `admin-waitlist.create.spec.ts` — the waiting-list page, the dev site's home page and the admin view (mocked routes)
 - `tests/e2e/crop.create.spec.ts` — the Photos step's "Crop from a family photo" dialog (code in `src/create/crop.ts`, `steps/crop-dialog.ts`, `steps/photos.ts`, `image-prep.ts`)
 - `tests/e2e/wizard-overview.create.spec.ts` (step list and book panel), `signin-profile.create.spec.ts` ("About
   you", mocked `/api/auth`), `admin-delete.create.spec.ts` (deleting an order or a person, mocked routes) and
@@ -120,7 +125,7 @@ the full suites run once at cycle end (see the `test-ladder` skill).
 
 `playwright.config.ts` has two wizard projects, `create-phone` (Pixel 7) and `create-tablet` (iPad landscape),
 which run `create.spec.ts`, `crop.create.spec.ts`, `admin.create.spec.ts`, `admin-shell`, `admin-overview`, `admin-orders`, `admin-support-poll` (each `.create.spec.ts`), `share.create.spec.ts`, `support.create.spec.ts`,
-`wizard-overview`, `signin-profile`, `admin-delete` and `theme-pages` (each `.create.spec.ts`) (all match `testMatch: /create\.spec\.ts/`) against a **fake dev server on port 5174** (`FAMILY_UX_FAKE=1`, `FAMILY_UX_ROOT`
+`wizard-overview`, `signin-profile`, `admin-delete`, `theme-pages`, `waitlist`, `home` and `admin-waitlist` (each `.create.spec.ts`) (all match `testMatch: /create\.spec\.ts/`) against a **fake dev server on port 5174** (`FAMILY_UX_FAKE=1`, `FAMILY_UX_ROOT`
 set to a temp folder that is deleted on exit). The reader projects `phone` and `tablet-landscape` skip
 both (`testIgnore: /create\.spec\.ts/`) and stay on `vite preview` at port **4173**.
 Set `E2E_PREVIEW_PORT` and `E2E_DEV_PORT` to use other ports (defaults 4173 and 5174), for example to run beside another server.

@@ -1,0 +1,61 @@
+@import "../shared/tokens.css";
+@import "../shared/theme.css";
+
+/* The home page lives in index.html: it undoes the reader's fixed, non-scrolling page. Colours from tokens.css only. */
+body.home-page {
+  height: auto;
+  min-height: 100%;
+  overflow: auto;
+  overscroll-behavior: auto;
+  background: var(--surface);
+  color: var(--ink);
+}
+.home-head,
+.home-main {
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: var(--space-4);
+  padding-left: max(var(--space-4), env(safe-area-inset-left));
+  padding-right: max(var(--space-4), env(safe-area-inset-right));
+}
+.home-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  padding-bottom: 0;
+}
+.home-logo {
+  max-width: 100%;
+  object-fit: contain;
+}
+.home-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+}
+.home-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--accent);
+  font-family: var(--sans);
+  font-weight: 600;
+}
+.home-main {
+  overflow-wrap: anywhere;
+}
+.home-books {
+  margin-top: var(--space-6);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border);
+}
+.home-title {
+  margin: 0 0 var(--space-4);
+  font-size: var(--text-xl);
+}
+.home-message {
+  color: var(--ink-soft);
+  font-family: var(--sans);
+}

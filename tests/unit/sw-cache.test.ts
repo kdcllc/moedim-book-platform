@@ -344,6 +344,18 @@ describe("service worker: the rest", () => {
     expect(r.opened).toEqual([`maccabees-shell-${VERSION}`]);
   });
 
+  it("serves /waitlist.html network-first through the shell cache", async () => {
+    const stores = { [`maccabees-shell-${VERSION}`]: { "/index.html": new Response("shell") } };
+    const r = await request("/waitlist.html", "navigate", {
+      stores,
+      fetch: async () => {
+        throw new TypeError("offline");
+      },
+    });
+    await expect(r.response as Promise<Response>).rejects.toThrow("offline and not cached");
+    expect(r.opened).toEqual([`maccabees-shell-${VERSION}`]);
+  });
+
   it("leaves /books/<id>, /sitemap.xml and /robots.txt to the network: nothing opened, nothing cached, even for a navigation", async () => {
     for (const [path, mode] of [
       ["/books/purim", "navigate"],

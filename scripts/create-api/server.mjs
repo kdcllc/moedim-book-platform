@@ -7,9 +7,10 @@
 //   family-test/<id>/            family.json, photos/<personId>/<n>.jpg|png, .wizard.json (the marker)
 //   orders-work/<id>/            the pipeline's work files (state.json, descriptions.json, sheets/, ...)
 //   public/orders/<id>/          the order book and its reader copies
+//   family-test/.waitlist/       the waiting list: w-<hash>.json rows and v-<list>-<variant>-<day>.json counters
 // An order the wizard did not create has no marker and is invisible here.
 
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import {
   existsSync,
   lstatSync,
@@ -61,6 +62,64 @@ const SHARE_TOKEN = /^[A-Za-z0-9_-]{32,64}$/;
 const BOOK_SEGMENT = /^[A-Za-z0-9._-]+$/;
 const TYPES = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png" };
 const BOOK_TYPES = { ...TYPES, json: "application/json", webp: "image/webp" };
+const WAITLIST_JSON_BYTES = 16 * 1024;
+const WAITLIST_RATE_DEFAULT = 10; // join and answers together, per remote address per hour
+const WAITLIST_VISIT_RATE = 30;
+const WAITLIST_TOKEN_MS = 24 * 60 * 60 * 1000;
+const WAITLIST_TOKEN = /^(w-[0-9a-f]{64})\.([A-Za-z0-9_-]{32})$/;
+const WAITLIST_ID = /^(w-[0-9a-f]{64}|v-[a-z0-9-]+-[a-z]-\d{4}-\d{2}-\d{2})$/;
+const WAITLIST_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+// Commented duplicate of the waiting-list constants in src/create/api-types.ts (this plain .mjs cannot import the
+// TypeScript file). tests/unit/create-api-waitlist.test.ts asserts they are equal.
+export const WAITLIST_LISTS = ["family-books-2027"];
+export const WAITLIST_DEFAULT_LIST = "family-books-2027";
+export const WAITLIST_VARIANTS = ["a", "b"];
+export const WAITLIST_DEFAULT_VARIANT = "a";
+export const WAITLIST_CHOICES = {
+  situation: ["Parent", "Grandparent", "Teacher (congregation or school)", "Buying a gift", "Other"],
+  outcome: [
+    "Children who know the feasts and Bible stories",
+    "Children who see themselves in the story",
+    "Reading time together across generations",
+    "A keepsake gift",
+    "Other",
+  ],
+  obstacle: [
+    "Hard to find Messianic Jewish children's books",
+    "Books that don't fit our faith",
+    "Too expensive",
+    "No time to read or teach",
+    "Other",
+  ],
+  budget: ["Under $15", "$15–29", "$30–49", "$50 or more"],
+  format: ["Read on a screen", "Printed book", "Both"],
+  language: ["English", "Hebrew", "Russian", "Spanish", "Other"],
+  ages: ["Under 3", "3–5", "6–8", "9–12", "13 or older"],
+  stories: [
+    "Creation",
+    "Noah",
+    "Abraham and Sarah",
+    "Joseph",
+    "Moses and the Exodus (Passover)",
+    "Ruth",
+    "David",
+    "Esther (Purim)",
+    "Daniel",
+    "The Maccabees (Hanukkah)",
+    "The life of Yeshua",
+    "The feasts (Sukkot, Shavuot, …)",
+    "Other",
+  ],
+};
+export const WAITLIST_LIMITS = {
+  email: 254,
+  other: 100,
+  // biome-ignore lint/style/useNamingConvention: wire field name fixed by docs/family-book/waitlist.md
+  anything_else: 1000,
+};
+const WAITLIST_MULTI = ["language", "ages", "stories"];
+
 const ESTIMATE =
   /Estimated cost from scratch: \$([0-9]+(?:\.[0-9]+)?) \(worst case with redraws \$([0-9]+(?:\.[0-9]+)?)\); cap \$([0-9]+(?:\.[0-9]+)?)/;
 
@@ -79,6 +138,58 @@ export function inside(base, target) {
   const b = resolve(base);
   const t = resolve(target);
   return t.startsWith(b.endsWith(sep) ? b : b + sep);
+}
+
+const sha256 = (text) => createHash("sha256").update(text).digest("hex");
+
+/** The list and variant of a waiting-list call; unknown values fall back to the defaults. */
+const waitlistSource = (body) => ({
+  list: WAITLIST_LISTS.includes(body?.list) ? body.list : WAITLIST_DEFAULT_LIST,
+  variant: WAITLIST_VARIANTS.includes(body?.variant) ? body.variant : WAITLIST_DEFAULT_VARIANT,
+});
+
+/** The stored form of the answers, and what is wrong with them (the contract's validation). */
+function checkAnswers(input) {
+  const problems = [];
+  const answers = {};
+  if (!isObject(input)) return { answers, problems: ["answers must be an object"] };
+  const known = new Set(["anything_else"]);
+  for (const [field, choices] of Object.entries(WAITLIST_CHOICES)) {
+    known.add(field);
+    const value = input[field];
+    let chosen;
+    if (WAITLIST_MULTI.includes(field)) {
+      const ok =
+        Array.isArray(value) &&
+        value.length > 0 &&
+        new Set(value).size === value.length &&
+        value.every((v) => choices.includes(v));
+      if (!ok) problems.push(`${field} must be a list of its choices, without repeats`);
+      chosen = ok ? value : [];
+    } else {
+      if (!choices.includes(value)) problems.push(`${field} must be one of its choices`);
+      chosen = [value];
+    }
+    answers[field] = value;
+    if (!choices.includes("Other")) continue;
+    const otherField = `${field}_other`;
+    known.add(otherField);
+    const other = input[otherField];
+    if (other === undefined) continue;
+    const text = typeof other === "string" ? other.trim() : "";
+    if (!chosen.includes("Other")) problems.push(`${otherField} is only allowed with "Other"`);
+    else if (text.length < 1 || text.length > WAITLIST_LIMITS.other)
+      problems.push(`${otherField} must be 1 to ${WAITLIST_LIMITS.other} characters`);
+    else answers[otherField] = text;
+  }
+  const more = input.anything_else;
+  if (more !== undefined) {
+    if (typeof more !== "string" || more.length > WAITLIST_LIMITS.anything_else)
+      problems.push(`anything_else must be text of at most ${WAITLIST_LIMITS.anything_else} characters`);
+    else if (more.trim()) answers.anything_else = more.trim();
+  }
+  if (Object.keys(input).some((k) => !known.has(k))) problems.push("answers has an unknown field");
+  return { answers, problems };
 }
 
 /** The path, after checking it stays inside base. Throws a 404 otherwise. */
@@ -122,6 +233,12 @@ function sendJson(res, status, body) {
 
 function sendError(res, status, error, problems) {
   sendJson(res, status, problems ? { error, problems } : { error });
+}
+
+function sendNoContent(res) {
+  setCommon(res);
+  res.statusCode = 204;
+  res.end();
 }
 
 /** Serves one regular file (never a symlink) with its content type; no-store. Returns false when it is not a file. */
@@ -1099,6 +1216,138 @@ export function createApiHandler({ repoRoot, runner, now = Date.now, env = proce
     throw new HttpError(404, "not found");
   }
 
+  // ------------------------------------------------------------ waiting list (anonymous)
+
+  // Only the three public routes; the admin routes are hosted only. Nothing stored is ever sent back.
+  const waitlistDir = join(famRoot, ".waitlist");
+  const waitlistFile = (id) => {
+    if (!WAITLIST_ID.test(id)) throw new HttpError(404, "not found");
+    return safeJoin(waitlistDir, `${id}.json`);
+  };
+  const waitlistHits = new Map(); // "<kind> <address>" -> times of the calls in the last hour; memory only
+
+  /** Counts this call; false when the address already made `limit` calls in the last hour. */
+  function takeWaitlistRate(req, kind, limit) {
+    const key = `${kind} ${req.socket?.remoteAddress ?? ""}`;
+    const at = now();
+    const since = at - 60 * 60 * 1000;
+    // Forget the addresses with no call in the window, so the map does not grow for good.
+    for (const [k, times] of waitlistHits) if (!(times.at(-1) > since)) waitlistHits.delete(k);
+    const hits = (waitlistHits.get(key) ?? []).filter((t) => t > since);
+    const ok = hits.length < limit;
+    if (ok) hits.push(at);
+    waitlistHits.set(key, hits);
+    return ok;
+  }
+
+  const waitlistLimit = () => {
+    const n = Number(env.WAITLIST_RATE_LIMIT);
+    return Number.isInteger(n) && n > 0 ? n : WAITLIST_RATE_DEFAULT;
+  };
+
+  function waitlistJoin(res, body) {
+    const secret = randomBytes(24).toString("base64url");
+    // Honeypot: the same answer shape, with a row id that matches nothing.
+    const trap = body?.website;
+    if (trap !== undefined && trap !== null && trap !== "")
+      return sendJson(res, 200, { token: `w-${randomBytes(32).toString("hex")}.${secret}` });
+    const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
+    const problems = [];
+    if (email.length > WAITLIST_LIMITS.email || !WAITLIST_EMAIL.test(email))
+      problems.push("email must be a valid address");
+    if (body?.adult !== true) problems.push("adult must be true");
+    if (problems.length) throw new HttpError(400, "the sign-up is not valid", problems);
+    const id = `w-${sha256(email)}`;
+    const file = waitlistFile(id);
+    const old = readJsonFile(file, null);
+    const { list, variant } = waitlistSource(body);
+    // biome-ignore lint/style/useNamingConvention: wire field name fixed by docs/family-book/waitlist.md
+    const fresh = { id, email, stage: "email", submitted_at: stamp() };
+    writeJsonFile(file, {
+      ...(isObject(old) ? old : fresh),
+      // biome-ignore lint/style/useNamingConvention: wire field name fixed by docs/family-book/waitlist.md
+      list_id: list,
+      variant,
+      tokenHash: sha256(secret),
+      tokenExpiresAt: new Date(now() + WAITLIST_TOKEN_MS).toISOString(),
+    });
+    sendJson(res, 200, { token: `${id}.${secret}` });
+  }
+
+  function waitlistAnswers(res, body) {
+    // The token is checked before the answers: a bad one is 404 whatever else the body holds.
+    const m = WAITLIST_TOKEN.exec(typeof body?.token === "string" ? body.token : "");
+    const file = m ? waitlistFile(m[1]) : null;
+    const row = file ? readJsonFile(file, null) : null;
+    const live =
+      typeof row?.tokenHash === "string" &&
+      row.tokenHash.length === 64 &&
+      timingSafeEqual(Buffer.from(sha256(m[2])), Buffer.from(row.tokenHash)) &&
+      Date.parse(row.tokenExpiresAt) > now();
+    if (!live) throw new HttpError(404, "not found");
+    const { answers, problems } = checkAnswers(body.answers);
+    if (Object.keys(body).some((k) => k !== "token" && k !== "answers")) problems.push("the body has an unknown field");
+    if (problems.length) throw new HttpError(400, "the answers are not valid", problems);
+    writeJsonFile(file, {
+      id: row.id,
+      email: row.email,
+      // biome-ignore lint/style/useNamingConvention: wire field name fixed by docs/family-book/waitlist.md
+      list_id: row.list_id,
+      variant: row.variant,
+      stage: "complete",
+      // biome-ignore lint/style/useNamingConvention: wire field name fixed by docs/family-book/waitlist.md
+      submitted_at: stamp(),
+      ...answers,
+    });
+    sendNoContent(res);
+  }
+
+  function waitlistVisit(res, body) {
+    const { list, variant } = waitlistSource(body);
+    const date = stamp().slice(0, 10);
+    const id = `v-${list}-${variant}-${date}`;
+    const file = waitlistFile(id);
+    const count = Number(readJsonFile(file, null)?.count) || 0;
+    // biome-ignore lint/style/useNamingConvention: wire field name fixed by docs/family-book/waitlist.md
+    writeJsonFile(file, { id, list_id: list, variant, date, count: count + 1 });
+    sendNoContent(res);
+  }
+
+  async function waitlistRoute(req, res, seg, method) {
+    res.setHeader("X-Robots-Tag", "noindex");
+    const name = seg.length === 1 ? "join" : seg.length === 2 ? seg[1] : "";
+    if (method !== "POST" || !["join", "answers", "visit"].includes(name) || seg[1] === "join")
+      throw new HttpError(404, "not found");
+    const read = () => readJsonBody(req, WAITLIST_JSON_BYTES, "the body is too big");
+    const lock = (fn) => withLock("__waitlist", fn);
+    if (name === "visit") {
+      // Always 204: over the limit, or with a body that cannot be read, nothing is counted.
+      if (!takeWaitlistRate(req, "visit", WAITLIST_VISIT_RATE)) {
+        req.resume();
+        return sendNoContent(res);
+      }
+      let body;
+      try {
+        body = await read();
+      } catch {
+        return sendNoContent(res);
+      }
+      return lock(async () => waitlistVisit(res, body));
+    }
+    // Order: 413/415, then the rate limit, then honeypot and validation (so bad JSON waits for the limit too).
+    let body;
+    let badJson;
+    try {
+      body = await read();
+    } catch (e) {
+      if (e.status !== 400) throw e;
+      badJson = e;
+    }
+    if (!takeWaitlistRate(req, "submit", waitlistLimit())) throw new HttpError(429, "too many tries; try again later");
+    if (badJson) throw badJson;
+    return lock(async () => (name === "join" ? waitlistJoin(res, body) : waitlistAnswers(res, body)));
+  }
+
   // ------------------------------------------------------------ dispatch
 
   async function route(req, res, pathname) {
@@ -1112,6 +1361,7 @@ export function createApiHandler({ repoRoot, runner, now = Date.now, env = proce
     if (seg.at(-1) === "") seg.pop();
     if (seg[0] === "catalog" && seg.length === 1 && method === "GET") return sendJson(res, 200, catalogList());
     if (seg[0] === "share" && seg[2] === "book" && method === "GET") return getShareBook(res, seg[1], seg.slice(3));
+    if (seg[0] === "waitlist") return waitlistRoute(req, res, seg, method);
     if (seg[0] === "support" && seg[1] === "threads") return supportRoute(req, res, seg, method);
     if (seg[0] !== "orders") throw new HttpError(404, "not found");
     if (seg.length === 1) {

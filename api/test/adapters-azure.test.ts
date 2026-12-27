@@ -1,3 +1,4 @@
+// biome-ignore-all lint/style/useNamingConvention: constant-case fixtures, Azure SDK and wire field names
 // The Blob and Cosmos adapters against in-memory fakes of the Azure SDK clients. No network, no credentials.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -112,6 +113,10 @@ vi.mock("@azure/cosmos", () => {
                 } else if (text.includes("c.share.token")) resources = all.filter((x) => x.share?.token === wanted);
                 else if (text.includes("LOWER(c.email)"))
                   resources = all.filter((x) => typeof x.email === "string" && x.email.toLowerCase() === wanted);
+                else if (text.includes("c.list_id"))
+                  resources = all.filter(
+                    (x) => x.list_id === wanted && String(x.id).startsWith(spec.parameters[1].value),
+                  );
                 else if (text.includes("c.userId")) resources = all.filter((x) => x.userId === wanted);
                 else if (text.includes("c.ownerId")) resources = all.filter((x) => x.ownerId === wanted);
                 else if (!spec.parameters) resources = all;
@@ -656,7 +661,9 @@ describe("createStores / createAzureStores", () => {
       "sessions",
       "settings",
       "support",
+      "waitlist",
     ]);
+    expect(az.docs.has("waitlist")).toBe(true);
     expect(az.cosmosArgs[0]!.database).toBe("familybook");
     expect(az.credentialArgs).toEqual([{ managedIdentityClientId: "client-1" }]);
   });
@@ -1014,5 +1021,55 @@ describe("cosmos codes, sessions and accounts.findByEmail", () => {
     }
     expect(az.docs.get("codes")?.size ?? 0).toBe(0);
     expect(az.docs.get("sessions")?.size ?? 0).toBe(0);
+  });
+});
+
+describe("cosmos waitlist store", () => {
+  const store = () => {
+    const s = createCosmosStores("http://127.0.0.1:8081", "db1", cred).waitlist;
+    if (!s) throw new Error("no waitlist store");
+    return s;
+  };
+  const row = (hex: string, at: string) => ({
+    id: `w-${hex.repeat(64)}`,
+    email: `${hex}@example.com`,
+    stage: "email" as const,
+    submitted_at: at,
+    list_id: "family-books-2027",
+    variant: "a",
+    tokenHash: null,
+    tokenExpiresAt: null,
+  });
+
+  it("rows create, replace with the etag, page newest first and delete", async () => {
+    const s = store();
+    const first = await s.putRow(row("a", "2026-12-01T10:00:00.000Z"));
+    await s.putRow(row("b", "2026-12-01T11:00:00.000Z"));
+    await expect(s.putRow(row("a", "2026-12-01T12:00:00.000Z"))).rejects.toThrow("conflict");
+    await s.putRow({ ...first, variant: "b" });
+    await expect(s.putRow({ ...first, variant: "a" })).rejects.toThrow("conflict");
+    const page = await s.listRows("family-books-2027", { limit: 1, cursor: null });
+    expect(page?.rows.map((r) => r.email)).toEqual(["b@example.com"]);
+    const rest = await s.listRows("family-books-2027", { limit: 1, cursor: page?.next ?? null });
+    expect(rest?.rows.map((r) => r.email)).toEqual(["a@example.com"]);
+    expect(rest?.next).toBeNull();
+    expect(await s.listRows("family-books-2027", { limit: 1, cursor: "nonsense" })).toBeNull();
+    expect(await s.deleteRow(first.id)).toBe(true);
+    expect(await s.deleteRow(first.id)).toBe(false);
+    await expect(s.getRow("../x")).rejects.toThrow("bad id");
+  });
+
+  it("the counter is created once and then incremented", async () => {
+    const s = store();
+    const c = {
+      id: "v-family-books-2027-a-2026-12-01",
+      list_id: "family-books-2027",
+      variant: "a",
+      day: "2026-12-01",
+    };
+    await s.incrementCounter(c);
+    await s.incrementCounter(c);
+    expect((await s.listCounters("family-books-2027")).map((x) => x.count)).toEqual([2]);
+    expect((await s.listRows("family-books-2027"))?.rows).toEqual([]);
   });
 });
