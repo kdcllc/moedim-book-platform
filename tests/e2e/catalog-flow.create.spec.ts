@@ -57,7 +57,8 @@ test("library to sample reader, back to the library, then to Hanukkah", async ({
   const cards = page.locator("a.lib-card");
   await expect(cards).toHaveCount(2);
   await expect(cards.nth(0)).toContainText("The Story of Hanukkah");
-  await expect(cards.nth(0)).toHaveAttribute("href", "/");
+  // waitlist goal: every card, Hanukkah too, opens the reader by its id
+  await expect(cards.nth(0)).toHaveAttribute("href", "/?book=hanukkah");
   await expect(cards.nth(1)).toContainText("The Sample Lantern");
   await expect(cards.nth(1)).toHaveAttribute("href", "/?book=sample");
 
@@ -76,7 +77,8 @@ test("library to sample reader, back to the library, then to Hanukkah", async ({
   await expect(cards).toHaveCount(2);
 
   await cards.nth(0).click();
-  await expect(page).toHaveURL(/\/$/);
+  // waitlist goal: the Hanukkah card opens "/?book=hanukkah"
+  await expect(page).toHaveURL(/\/\?book=hanukkah$/);
   await expect(page.locator("#book-title")).not.toHaveText("The Sample Lantern");
   await expect(page.locator('.page[data-offset="0"] img').first()).toHaveAttribute(
     "src",

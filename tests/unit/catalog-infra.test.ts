@@ -14,6 +14,10 @@ describe("catalog container in resources/databases", () => {
     expect(main).toMatch(/^\s*books\s*=\s*\{\s*partition_key_path\s*=\s*"\/id"\s*\}\s*$/m);
   });
 
+  it("declares waitlist with partition key /id and no TTL", () => {
+    expect(main).toMatch(/^\s*waitlist\s*=\s*\{\s*partition_key_path\s*=\s*"\/id"\s*\}\s*$/m);
+  });
+
   it("keeps every earlier container", () => {
     for (const name of [
       "orders",

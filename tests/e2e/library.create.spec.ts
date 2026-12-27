@@ -36,7 +36,8 @@ test("lists the books in order with links and no auth call", async ({ page }) =>
   const seen = await mock(page, 200, JSON.stringify(list));
   await page.goto("/library.html");
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-  const home = page.getByRole("link", { name: "Back to the story" });
+  // waitlist goal: the link is named "Home" ("/" is the dev-site home)
+  const home = page.getByRole("link", { name: "Home" });
   await expect(home).toHaveAttribute("href", "/");
   const box = await home.boundingBox();
   expect(box).not.toBeNull();
@@ -46,7 +47,8 @@ test("lists the books in order with links and no auth call", async ({ page }) =>
   await expect(cards.nth(0)).toContainText("The Story of Hanukkah");
   await expect(cards.nth(0)).toContainText("A light in the dark");
   await expect(cards.nth(0)).toContainText("5-9");
-  await expect(cards.nth(0)).toHaveAttribute("href", "/");
+  // waitlist goal: every card, Hanukkah too, opens the reader by its id
+  await expect(cards.nth(0)).toHaveAttribute("href", "/?book=hanukkah");
   await expect(cards.nth(1)).toHaveAttribute("href", "/?book=test-book");
   await expect(cards.nth(1).locator("img")).toHaveAttribute("alt", /Test Book & Co/);
   // the cover is addressed from the book id and the picture name, even when the record still holds a static path
@@ -110,7 +112,8 @@ for (const [name, status, body] of [
     }
     await expect(page.getByText("The library could not be loaded. Try again later.")).toBeVisible();
     await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
-    await expect(page.getByRole("link", { name: /story/i })).toHaveAttribute("href", "/");
+    // waitlist goal: the link is named "Home"
+    await expect(page.getByRole("link", { name: "Home" })).toHaveAttribute("href", "/");
     expect(errors).toEqual([]);
   });
 }

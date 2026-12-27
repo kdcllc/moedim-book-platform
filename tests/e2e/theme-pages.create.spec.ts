@@ -8,6 +8,9 @@ const signedOut = (page: Page) =>
 
 const PAGES: Array<{ url: string; mocks: (page: Page) => Promise<unknown>; open?: (page: Page) => Promise<void> }> = [
   { url: "/create.html", mocks: signedOut },
+  // waitlist goal: the waiting-list page and the dev-site home carry the theme control too
+  { url: "/waitlist.html", mocks: signedOut },
+  { url: "/", mocks: signedOut },
   { url: "/sign-in.html", mocks: signedOut },
   { url: "/signed-out.html", mocks: signedOut },
   {

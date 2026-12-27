@@ -7,6 +7,8 @@ import type {
   BookProjectView,
   BookRefusedItem,
   BookRunView,
+  WaitlistRowView,
+  WaitlistSummaryView,
 } from "../../src/create/api-types";
 
 interface Call {
@@ -20,6 +22,8 @@ export interface MockData {
   orders: unknown[];
   catalog: unknown[];
   support: unknown[];
+  /** The waiting list: `pageSize` rows per page (the cursor is the offset); an id in `gone` answers DELETE with 404. */
+  waitlist: { summary: WaitlistSummaryView; rows: WaitlistRowView[]; pageSize: number; gone: string[] };
   costs: Record<string, unknown[]>;
   /** The bodies of the catalog PUTs, in order. */
   catalogWrites: Array<Record<string, unknown>>;
@@ -131,6 +135,7 @@ function defaultData(): MockData {
       catalogEntry({ id: "hidden-one", title: "Hidden One", status: "hidden" }),
     ],
     support: [supportSummary(), supportSummary({ id: "u".repeat(30), subject: "Thanks", unread: false })],
+    waitlist: waitlistData(),
     costs: {
       "ord-1": [
         {
@@ -197,6 +202,7 @@ export async function mockAdmin(page: Page, over: Partial<MockData> = {}): Promi
       return json(route, 200, saved);
     }
     if (path === "support") return json(route, 200, data.support);
+    if (path === "waitlist" || path.startsWith("waitlist/")) return answerWaitlist(route, path, data.waitlist);
     if (await answerProject(route, path, data.projects)) return;
     const thread = /^support\/(.+)$/.exec(path);
     if (thread) {
@@ -225,6 +231,70 @@ export async function mockAdmin(page: Page, over: Partial<MockData> = {}): Promi
     writes: () => calls.filter((c) => c.method !== "GET"),
     count: (method, p) => calls.filter((c) => c.method === method && c.path === p).length,
   };
+}
+
+function waitlistData(): MockData["waitlist"] {
+  const signup = (n: number, over: Partial<WaitlistRowView> = {}): WaitlistRowView => ({
+    id: `w-${n}`,
+    // biome-ignore lint/style/useNamingConvention: wire field name
+    list_id: "family-books-2027",
+    email: `signup${n}@example.com`,
+    stage: "email",
+    // biome-ignore lint/style/useNamingConvention: wire field name
+    submitted_at: `2026-12-0${n}T09:00:00.000Z`,
+    variant: "a",
+    ...over,
+  });
+  const counts = {
+    // biome-ignore lint/style/useNamingConvention: choice labels are the wire keys
+    situation: { Parent: 2, Grandparent: 1 },
+    outcome: {},
+    obstacle: {},
+    budget: {},
+    format: {},
+    language: {},
+    ages: {},
+    stories: {},
+  } as unknown as WaitlistSummaryView["counts"];
+  return {
+    summary: {
+      // biome-ignore lint/style/useNamingConvention: wire field name
+      list_id: "family-books-2027",
+      visits: {
+        total: 12,
+        byDay: [
+          { day: "2026-12-01", count: 5 },
+          { day: "2026-12-02", count: 7 },
+        ],
+      },
+      signups: { email: 2, complete: 1, total: 3 },
+      conversion: 0.25,
+      counts,
+    },
+    rows: [signup(1, { stage: "complete", situation: "Parent" }), signup(2), signup(3, { variant: "b" })],
+    pageSize: 2,
+    gone: [],
+  };
+}
+
+/** GET /api/admin/waitlist, /rows and /export.csv, and DELETE /api/admin/waitlist/{id}, as ux-api.md. */
+function answerWaitlist(route: Route, path: string, list: MockData["waitlist"]): Promise<void> {
+  if (path === "waitlist") return json(route, 200, list.summary);
+  if (path === "waitlist/export.csv")
+    return route.fulfill({ status: 200, contentType: "text/csv", body: "email,stage\r\n" });
+  if (path === "waitlist/rows") {
+    const from = Number(new URL(route.request().url()).searchParams.get("cursor") ?? 0);
+    const to = from + list.pageSize;
+    return json(route, 200, { rows: list.rows.slice(from, to), next: to < list.rows.length ? String(to) : null });
+  }
+  const id = path.slice("waitlist/".length);
+  const found = list.rows.find((r) => r.id === id);
+  if (route.request().method() !== "DELETE" || !found) return json(route, 404, { error: "not found" });
+  list.rows = list.rows.filter((r) => r !== found);
+  list.summary.signups.total -= 1;
+  list.summary.signups[found.stage] -= 1;
+  if (list.gone.includes(id)) return json(route, 404, { error: "not found" });
+  return route.fulfill({ status: 204 });
 }
 
 /** DELETE /api/admin/orders/{id} (204) and /api/admin/people/{userId} (the typed email must match), as ux-api.md. */

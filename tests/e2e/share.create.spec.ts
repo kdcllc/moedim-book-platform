@@ -153,11 +153,13 @@ test("the making step's progressbar names real counts and its value rises as pic
 test("the foundation book's cover offers 'Make your own family book' as a real link in the dev site", async ({
   page,
 }) => {
-  await page.goto("/");
+  // waitlist goal: "/" is the dev-site home, so the cover is opened by its book link
+  await page.goto("/?book=hanukkah");
   await expect(page.locator("#page-indicator")).toHaveText("Cover");
   const link = page.locator('.page[data-offset="0"]').getByRole("link", { name: "Make your own family book" });
   await expect(link).toBeVisible();
-  await expect(link).toHaveAttribute("href", "/create.html");
+  // waitlist goal: signed out, the make link goes to the waiting list
+  await expect(link).toHaveAttribute("href", "/waitlist.html");
 });
 
 test("finish a book, create a link, read it in a fresh browser with no cookies, revoke it: the reader shows the notice", async ({
@@ -172,12 +174,14 @@ test("finish a book, create a link, read it in a fresh browser with no cookies, 
   await expect(input).toBeVisible();
   await expect(page.locator(".share-status")).toHaveText("Link created.");
   const url = await input.inputValue();
+  // biome-ignore lint/style/useNamingConvention: Playwright option name
   const baseURL = testInfo.project.use.baseURL!;
   expect(url).toMatch(new RegExp(`^${baseURL.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/\\?share=[A-Za-z0-9_-]{32}$`));
   const token = new URL(url).searchParams.get("share")!;
   expect((await (await page.request.get(`/api/orders/${orderId}`)).json()).share.url).toBe(`/?share=${token}`);
 
   // a new context: no cookies, no storage, no wizard order
+  // biome-ignore lint/style/useNamingConvention: Playwright option name
   const fresh = await browser.newContext({ baseURL });
   try {
     expect(await fresh.cookies()).toEqual([]);
@@ -227,6 +231,7 @@ test("a new link stops the old one; a bad or unknown ?share= shows the notice, n
   await expect.poll(() => input.inputValue()).not.toBe(url1);
   const url2 = await input.inputValue();
   const tok = (u: string) => new URL(u).searchParams.get("share")!;
+  // biome-ignore lint/style/useNamingConvention: Playwright option name
   const fresh = await browser.newContext({ baseURL: testInfo.project.use.baseURL! });
   try {
     expect((await fresh.request.get(`/api/share/${tok(url1)}/book/book.json`)).status()).toBe(404);

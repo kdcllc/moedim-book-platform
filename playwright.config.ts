@@ -69,7 +69,9 @@ export default defineConfig({
       url: `http://localhost:${DEV_PORT}/create.html`,
       reuseExistingServer: false,
       timeout: 120_000,
-      env: { FAMILY_UX_FAKE: "1", FAMILY_UX_ROOT: fakeRoot },
+      // One dev server serves both create projects; a high limit keeps the local waiting list from answering 429.
+      // biome-ignore lint/style/useNamingConvention: environment variable names
+      env: { FAMILY_UX_FAKE: "1", FAMILY_UX_ROOT: fakeRoot, WAITLIST_RATE_LIMIT: "1000" },
     },
   ],
 });
