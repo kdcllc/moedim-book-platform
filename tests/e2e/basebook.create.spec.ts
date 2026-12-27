@@ -1,6 +1,7 @@
 // The "Which book?" choice on the wizard's start step (create.html), with /api/catalog and POST /api/orders mocked:
 // shown only when two or more published books can be personalized, and the chosen id is sent as baseBook.
 import { expect, type Page, test } from "@playwright/test";
+import { TERMS_VERSION } from "../../src/create/terms";
 
 function entry(id: string, title: string, personalizable = true) {
   return {
@@ -41,7 +42,7 @@ test("one personalizable book: no choice, and baseBook is not sent", async ({ pa
   await expect(page.getByRole("group", { name: "Which book?" })).toHaveCount(0);
   await start(page);
   await expect.poll(() => seen.bodies.length).toBe(1);
-  expect(seen.bodies[0]).toEqual({ consent: true, adult: true });
+  expect(seen.bodies[0]).toEqual({ consent: true, adult: true, termsVersion: TERMS_VERSION });
 });
 
 test("two personalizable books: a choice with Hanukkah preselected, and the chosen id is sent", async ({ page }) => {
@@ -56,7 +57,7 @@ test("two personalizable books: a choice with Hanukkah preselected, and the chos
   await expect(page.locator("#start-intro")).not.toContainText("Hanukkah");
   await start(page);
   await expect.poll(() => seen.bodies.length).toBe(1);
-  expect(seen.bodies[0]).toEqual({ consent: true, adult: true, baseBook: "purim" });
+  expect(seen.bodies[0]).toEqual({ consent: true, adult: true, termsVersion: TERMS_VERSION, baseBook: "purim" });
 });
 
 test("a failed catalog fetch hides the choice and the wizard still starts (Hanukkah)", async ({ page }) => {
@@ -67,5 +68,5 @@ test("a failed catalog fetch hides the choice and the wizard still starts (Hanuk
   await expect(page.getByRole("group", { name: "Which book?" })).toHaveCount(0);
   await start(page);
   await expect.poll(() => seen.bodies.length).toBe(1);
-  expect(seen.bodies[0]).toEqual({ consent: true, adult: true });
+  expect(seen.bodies[0]).toEqual({ consent: true, adult: true, termsVersion: TERMS_VERSION });
 });

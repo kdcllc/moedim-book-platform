@@ -1,6 +1,7 @@
 // The wizard for a catalog with ONE personalizable book that is not Hanukkah (create.html), with /api/catalog and the
 // order calls mocked: the start step names that book and sends its id, and the dedication step's example title uses it.
 import { expect, type Page, test } from "@playwright/test";
+import { TERMS_VERSION } from "../../src/create/terms";
 
 const entry = (id: string, title: string) => ({
   id,
@@ -36,7 +37,7 @@ test("one personalizable book that is not Hanukkah: the intro names it and its i
   await page.getByLabel(/I have the right to use every photo/).check();
   await page.getByRole("button", { name: "Start" }).click();
   await expect.poll(() => bodies.length).toBe(1);
-  expect(bodies[0]).toEqual({ consent: true, adult: true, baseBook: "reedtown" });
+  expect(bodies[0]).toEqual({ consent: true, adult: true, termsVersion: TERMS_VERSION, baseBook: "reedtown" });
 });
 
 const ORDER_ID = "fam-onebook";
