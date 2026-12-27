@@ -1,15 +1,13 @@
 // The home page of builds with the wizard ("/" without a reader link): a story-led hero, how a family book comes to
-// life, the waiting list, then the published books. The header carries the account menu.
+// life, the waiting list, then the published books. The header is the shared site header.
 import "../library/library.css"; // the book cards
 import "./home.css";
 import { coverUrl, WAKING_LINE, type WaitState } from "../books";
-import { loadMe } from "../create/account";
 import type { CatalogEntryView } from "../create/api-types";
 import { bookList, loadBooks, make } from "../library/list";
-import { mountThemeToggle } from "../shared/theme";
+import { siteHeader } from "../shared/site-header";
 import { mountWaitlist, sendVisit } from "../waitlist/form";
 import { waitlistParams } from "../waitlist/params";
-import { accountMenu, signInLink } from "./account-menu";
 
 function link(cls: string, text: string, href: string): HTMLAnchorElement {
   const a = make("a", cls, text);
@@ -168,24 +166,7 @@ async function showBooks(box: HTMLElement, art: HTMLElement): Promise<void> {
 export function mountHome(): void {
   document.title = "moedim.dev books: Bible stories your family can step into";
 
-  const head = make("header", "home-head");
-  const headInner = make("div", "home-head-inner");
-  const logoLink = link("home-logo-link", "", "/");
-  logoLink.setAttribute("aria-label", "moedim.dev books, home");
-  const logo = make("img", "home-logo lib-logo");
-  logo.src = "/brand/logo.svg";
-  logo.alt = "";
-  logo.width = 228;
-  logo.height = 64;
-  logoLink.append(logo);
-  const nav = make("nav", "home-nav");
-  nav.setAttribute("aria-label", "Site");
-  nav.append(link("home-link", "Library", "/library.html"));
-  const account = make("div", "home-account-slot");
-  const tools = make("div", "home-tools");
-  tools.append(mountThemeToggle(), account);
-  headInner.append(logoLink, nav, tools);
-  head.append(headInner);
+  const head = siteHeader({ current: "home" }).root;
 
   const { section: heroSection, art } = hero();
 
@@ -230,12 +211,4 @@ export function mountHome(): void {
   });
   sendVisit(list, variant);
   void showBooks(box, art);
-  void loadMe().then((me) => {
-    if (me) {
-      nav.append(link("home-link", "Make a book", "/create.html"));
-      account.append(accountMenu(me));
-    } else {
-      account.append(signInLink());
-    }
-  });
 }

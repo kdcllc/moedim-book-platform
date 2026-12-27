@@ -371,13 +371,13 @@ The sign-in page (`sign-in.html`, `src/sign-in.ts`), opened as `/sign-in.html?ne
    code stay in the page's memory only.
 
 `/sign-in.html?about=1` opens the same form again (headed "Your details" once there is a name). A signed-in person
-goes straight to it; a signed-out person signs in first. The wizard's account line has a "Your details" link to it
-(`/sign-in.html?about=1&next=/create.html`).
+goes straight to it; a signed-out person signs in first. "About you" in the site header's account menu links to it
+(`/sign-in.html?about=1`).
 
 The wizard's 401 panel, the reader's sign-in notice and the admin page link to `/sign-in.html?next=` plus the page the
-person is on (path, query and hash); the signed-out page's "Sign in again" uses `next=/create.html`. The wizard and the
-admin page show "Signed in as <email> · Sign out" from `GET /api/auth/me`; "Sign out" sends `POST /api/auth/logout`
-and then opens `/signed-out.html`.
+person is on (path, query and hash); the signed-out page's "Sign in again" uses `next=/create.html`. `/`, the wizard and the
+admin page show the account menu in the site header from `GET /api/auth/me`; its "Sign out" sends
+`POST /api/auth/logout` and then opens `/signed-out.html`.
 
 ## Hosted API (Phase 2a)
 

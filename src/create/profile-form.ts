@@ -1,4 +1,4 @@
-// "About you": asked once after the first sign-in, and again from the wizard's "Your details" link.
+// "About you": asked once after sign-in, and again from the header menu (/sign-in.html?about=1).
 
 import { ABOUT_RETRY } from "../account-help";
 import { saveProfile } from "./account";

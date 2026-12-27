@@ -123,8 +123,8 @@ test("signed in, the account menu shows the person and signs out", async ({ page
     return route.fulfill({ status: 204 });
   });
   await page.goto("/");
-  const menu = page.locator(".home-menu-who strong");
-  await page.locator("summary.home-account-button").click();
+  const menu = page.locator(".site-menu-who strong");
+  await page.locator("summary.site-account-button").click();
   await expect(menu).toHaveText("Pat");
   await expect(page.getByText("person@example.com")).toBeVisible();
   await expect(page.getByRole("link", { name: "My family books" })).toHaveAttribute("href", "/create.html");
@@ -132,7 +132,7 @@ test("signed in, the account menu shows the person and signs out", async ({ page
   await expect(page.getByRole("link", { name: "Admin" })).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: "Sign out" })).toBeHidden();
-  await page.locator("summary.home-account-button").click();
+  await page.locator("summary.site-account-button").click();
   await page.getByRole("button", { name: "Sign out" }).click();
   await page.waitForURL("**/signed-out.html");
   expect(loggedOut).toBe(true);
@@ -143,6 +143,6 @@ test("an admin sees the Admin link in the account menu", async ({ page }) => {
   await signedIn(page);
   await page.route("**/api/admin/me", (route) => route.fulfill({ json: { email: "person@example.com" } }));
   await page.goto("/");
-  await page.locator("summary.home-account-button").click();
+  await page.locator("summary.site-account-button").click();
   await expect(page.getByRole("link", { name: "Admin" })).toHaveAttribute("href", "/admin.html");
 });

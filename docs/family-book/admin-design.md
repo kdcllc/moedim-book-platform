@@ -57,11 +57,15 @@ header of every page.
 
 ## Shell
 
-- A persistent sidebar (from 48rem up) holds the brand and the nav items in this order, each label as written:
+- The site header (`src/shared/site-header.ts`, the same as on `/` and `/create.html`) spans the full width above the
+  rest: logo, the "Site" nav (Library, and Make a book once signed in), the theme control and the account menu (My
+  family books, About you, Admin for admins, Sign out). The admin page shows no "Sign in" link in it.
+- A persistent sidebar (from 48rem up) holds the `<h1>` and the "Admin" nav, its items in this order, each label as written:
   Overview, People, Orders, Books, Support, Waiting list, Settings. Support shows the unread count as a badge (`aria-label`
   "N unread", hidden when 0). The current item carries `aria-current="page"`.
-- Below 48rem the sidebar becomes a top bar with a menu button (`aria-expanded`, `aria-controls` pointing at the
-  nav) that opens and closes the nav; choosing an item closes it.
+- Below 48rem the sidebar becomes a bar under the header, and a menu button inside the header, before the logo
+  (`aria-expanded`, `aria-controls` pointing at the nav), opens and closes the nav; choosing an item or pressing Escape
+  closes it. The nav and the menu button are shown to admins only.
 - A skip link ("Skip to main content") is the first focusable element and targets `<main id="main" tabindex="-1">`.
 - Heading levels: the shell keeps one `<h1>` "Admin: family book preview" on every admin page (the end-to-end `open()`
   helper asserts it at level 1, `admin.create.spec.ts:248`). Each view title is an `<h2>` with `tabindex="-1"` (the

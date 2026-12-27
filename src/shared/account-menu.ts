@@ -1,13 +1,13 @@
-// The home page's account control: "Sign in" when nobody is signed in, else a menu with the person's name, their
-// books, "About you", the admin page (admins only) and "Sign out".
+// The site's account control: "Sign in" when nobody is signed in, else a menu with the person's name, their books,
+// "About you", the admin page (admins only) and "Sign out".
 
 import { signInPageHref, signOut } from "../create/account";
 import type { AuthMeView } from "../create/api-types";
-import { make } from "../library/list";
+import { el } from "../dom";
 
 function item(text: string, href: string): HTMLLIElement {
-  const li = make("li", "home-menu-item");
-  const a = make("a", "home-menu-link", text);
+  const li = el("li", "site-menu-item");
+  const a = el("a", "site-menu-link", text);
   a.href = href;
   li.append(a);
   return li;
@@ -33,36 +33,36 @@ async function isAdmin(fetchFn: typeof fetch): Promise<boolean> {
   }
 }
 
-export function signInLink(): HTMLAnchorElement {
-  const a = make("a", "home-signin", "Sign in");
-  a.href = signInPageHref("/");
+export function signInLink(next = "/"): HTMLAnchorElement {
+  const a = el("a", "site-signin", "Sign in");
+  a.href = signInPageHref(next);
   return a;
 }
 
 /** The menu for a signed-in person. A <details> disclosure: keyboard and screen readers work without script. */
 export function accountMenu(me: AuthMeView, fetchFn: typeof fetch = (...args) => fetch(...args)): HTMLElement {
   const name = me.profile?.name?.trim() ?? "";
-  const box = make("details", "home-account");
-  const summary = make("summary", "home-account-button");
-  summary.setAttribute("aria-label", `Account: ${name || me.email}`);
-  const badge = make("span", "home-avatar", initialOf(me));
+  const box = el("details", "site-account");
+  const summary = el("summary", "site-account-button");
+  summary.setAttribute("aria-label", name ? `${name}, account menu` : `Account menu, ${me.email}`);
+  const badge = el("span", "site-avatar");
+  badge.dataset.initial = initialOf(me); // drawn by CSS, so it stays out of the button's visible text
   badge.setAttribute("aria-hidden", "true");
-  const label = make("span", "home-account-name", name || "Account");
-  label.setAttribute("aria-hidden", "true");
+  const label = el("span", "site-account-name", name || "Account");
   summary.append(badge, label);
 
-  const panel = make("div", "home-menu");
-  const who = make("p", "home-menu-who");
-  if (name) who.append(make("strong", "", name), make("span", "", me.email));
-  else who.append(make("span", "", `Signed in as ${me.email}`));
+  const panel = el("div", "site-menu");
+  const who = el("p", "site-menu-who");
+  if (name) who.append(el("strong", null, name), el("span", null, me.email));
+  else who.append(el("span", null, `Signed in as ${me.email}`));
 
-  const list = make("ul", "home-menu-list");
+  const list = el("ul", "site-menu-list");
   list.append(item("My family books", "/create.html"), item("About you", "/sign-in.html?about=1"));
   void isAdmin(fetchFn).then((admin) => {
     if (admin) list.append(item("Admin", "/admin.html"));
   });
 
-  const out = make("button", "home-menu-signout", "Sign out");
+  const out = el("button", "site-menu-signout", "Sign out");
   out.type = "button";
   out.addEventListener("click", () => {
     out.disabled = true;

@@ -1,7 +1,5 @@
 import "./create.css";
-import { DETAILS_HEADING, DETAILS_HREF } from "../account-help";
-import { mountThemeToggle } from "../shared/theme";
-import { loadAccount, signOut } from "./account";
+import { siteHeader } from "../shared/site-header";
 import { ApiRequestError, createApiClient } from "./api";
 import { DEFAULT_BOOK_ID, type OrderView, WIZARD_STEPS, type WizardStep } from "./api-types";
 import { createBookPanel } from "./book-panel";
@@ -84,14 +82,10 @@ let renderToken = 0;
 const live = h("div", { class: "sr-only", "aria-live": "polite", role: "status" });
 const header = h("header", { class: "wiz-head" });
 const body = h("div", { class: "wiz-body" });
-// "Signed in as … · Sign out" on the hosted site; hidden where /api/auth/me gives nobody (the local dev server).
-const account = h("div", { class: "wiz-account" });
-account.hidden = true;
 // The step list is drawn into `stepsHolder` on every step; the panel keeps its open state.
 const stepsHolder = h("div", {});
 const panel = createBookPanel();
 const side = h("div", { class: "wiz-side" }, [stepsHolder, panel.root]);
-const bar = h("div", { class: "page-head" }, [account, mountThemeToggle()]);
 // A keyboard user can jump over the ten step buttons to the page's own content (a button, not "#…": the hash is the router's).
 const skip = button(
   "Skip to this step",
@@ -102,25 +96,9 @@ const skip = button(
 );
 skip.classList.add("wiz-skip");
 app.classList.add("wizard");
-app.append(skip, bar, header, h("div", { class: "wiz-layout" }, [side, body]), live);
-void loadAccount().then((email) => {
-  if (!email) return;
-  const out = button(
-    "Sign out",
-    () => {
-      out.disabled = true;
-      void signOut().then(() => location.assign("/signed-out.html"));
-    },
-    { nav: true },
-  );
-  out.className = "signout-link";
-  account.replaceChildren(
-    h("span", {}, `Signed in as ${email}`),
-    h("a", { class: "signout-link", href: DETAILS_HREF }, DETAILS_HEADING),
-    out,
-  );
-  account.hidden = false;
-});
+app.append(skip, header, h("div", { class: "wiz-layout" }, [side, body]), live);
+// The site header sits outside <main>, so it is the page's banner. signIn: false: a 401 shows the wizard's own panel.
+app.before(siteHeader({ current: "create", signIn: false }).root);
 
 function announce(msg: string): void {
   live.textContent = "";

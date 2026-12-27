@@ -16,7 +16,7 @@ part of `npm run build` and is never deployed.
 The same contract has a second implementation, the hosted API (Phase 2a) in `api/` (Azure Functions; core in
 `api/src/core/`; see `docs/family-book/backend.md`). It is deployed only by the GitHub workflows behind the `dev` environment. `VITE_CREATE=1` builds `create.html`
 into the site (`vite.config.ts`); the default build is unchanged. When the hosted API answers 401, the wizard shows
-one sticky sign-in panel linking to the site's own sign-in page `/sign-in.html?next=<this page>` (`signInNeeded` in `src/create/api.ts`, `src/create/main.ts`, `src/create/ui.ts`; the link from `signInPageHref` and the `next` check `safeNext` in `src/create/account.ts`; its wording is shared in `src/account-help.ts`). That page (`sign-in.html`, `src/sign-in.ts`) asks for an email, has the API email a 6-digit code (`POST /api/auth/start`), takes the code (`POST /api/auth/verify`, which sets the session cookie `__Host-fb_session`) and returns to `next`. The hosted wizard shows "Signed in as … · Sign out" from `GET /api/auth/me` (`loadAccount`); Sign out calls `POST /api/auth/logout` (`signOut`) and opens `/signed-out.html`. There is no Static Web Apps sign-in provider or 401 override any more; the sign-in routes are in `docs/family-book/ux-api.md` ("Sign-in (hosted only)"). The local dev API has no `/api/auth`, so the account line stays hidden there.
+one sticky sign-in panel linking to the site's own sign-in page `/sign-in.html?next=<this page>` (`signInNeeded` in `src/create/api.ts`, `src/create/main.ts`, `src/create/ui.ts`; the link from `signInPageHref` and the `next` check `safeNext` in `src/create/account.ts`; its wording is shared in `src/account-help.ts`). That page (`sign-in.html`, `src/sign-in.ts`) asks for an email, has the API email a 6-digit code (`POST /api/auth/start`), takes the code (`POST /api/auth/verify`, which sets the session cookie `__Host-fb_session`) and returns to `next`. The hosted wizard's account control is the account menu (`src/shared/account-menu.ts`) in the shared site header (`src/shared/site-header.ts`, mounted before `<main>` with `signIn: false`), filled from `GET /api/auth/me` (`loadMe`); its Sign out calls `POST /api/auth/logout` (`signOut`) and opens `/signed-out.html`. There is no Static Web Apps sign-in provider or 401 override any more; the sign-in routes are in `docs/family-book/ux-api.md` ("Sign-in (hosted only)"). The local dev API has no `/api/auth`, so the header shows no account control there.
 
 ## Run it
 
@@ -55,7 +55,7 @@ All of it is git-ignored and never committed:
 - The step list (`src/create/stepper.ts`) is a sidebar from 60rem and a sideways strip below that. With it is the
   "Your book so far" panel (`src/create/book-panel.ts`), collapsible below 60rem. The "About you" form
   (`src/create/profile-form.ts`, shown by `src/sign-in.ts`) is hosted only: it is asked once after sign-in while no
-  name is saved, and the wizard account line's "Your details" link reopens it.
+  name is saved, and "About you" in the header's account menu reopens it.
 - The step list shows all ten steps (`nav "Steps"`); earlier steps and steps already reached (kept in
   `localStorage` `create:furthest`) are buttons named `Step <n>, <name>`. Every step from family to delivery has
   Back (review goes back to summary; progress only when no run is running). Steps are `#/<step>` hashes:
