@@ -549,6 +549,7 @@ function viewOf(m: MockProject): BookProjectView {
     })),
     family: m.family ?? null,
     familyReadiness: readiness(m),
+    checks: { lampstand: false },
     locked: locked(m),
     capUsd: m.capUsd,
     spentUsd: m.spentUsd,

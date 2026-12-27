@@ -325,6 +325,8 @@ export interface BookProjectRecord {
   }>;
   /** The book's own facts for family books (design, "Family profile"); absent or null = none. */
   family?: BookFamilyProfile | null;
+  /** Extra picture checks of the book; absent = none. */
+  checks?: { lampstand: boolean };
   capUsd: number;
   run: RunRecord;
   published: { version: string; at: string } | null;

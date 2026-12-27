@@ -575,6 +575,12 @@ export interface BookFamilyReadiness {
   reason: string | null;
 }
 
+/** Extra picture checks a book opts into; the same shape as `checks` in book.json. */
+export interface BookChecks {
+  /** Count the Temple lampstand's seven branches and keep the lampstand rules in family books. */
+  lampstand: boolean;
+}
+
 interface BookVersionView {
   version: string;
   at: string;
@@ -596,6 +602,7 @@ export interface BookProjectView {
   cast: BookCastMemberView[];
   family: BookFamilyProfile | null;
   familyReadiness: BookFamilyReadiness;
+  checks: BookChecks;
   /** Every page approved for its current words. */
   locked: boolean;
   capUsd: number;
@@ -660,6 +667,8 @@ export interface BookSetupInput {
   glossary: BookGlossaryItem[];
   /** Absent keeps the profile; null clears it. */
   family?: BookFamilyProfile | null;
+  /** Absent keeps it. */
+  checks?: BookChecks;
   expectedUpdatedAt?: string;
 }
 

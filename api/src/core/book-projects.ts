@@ -287,6 +287,7 @@ function projectView(rec: BookProjectRecord, spentUsd: number): BookProjectView 
       rec.pages.map((p) => ({ number: p.number, cast: p.scene?.cast ?? [] })),
       rec.id === DEFAULT_BOOK_ID,
     ),
+    checks: { lampstand: rec.checks?.lampstand === true },
     locked: isLocked(rec),
     capUsd: rec.capUsd,
     spentUsd,

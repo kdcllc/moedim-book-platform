@@ -4,9 +4,9 @@ interface PageImage {
   alt: string;
   /** Ids from Book.cast whose descriptions are added to the image prompt. */
   cast?: string[];
-  /** The scene to draw. Used by scripts/generate-images.sh, not by the app. */
+  /** The scene to draw. Used by the admin book engine, not by the app. */
   prompt?: string;
-  /** Fingerprint of the page's words the scene was written for (scripts/write-prompts.mjs). */
+  /** Fingerprint of the page's words the scene was written for (the admin book engine). */
   forText?: string;
 }
 
@@ -109,10 +109,10 @@ export interface Book {
   language?: string;
   /** Show the short page titles above the story text (default true). */
   showPageTitles?: boolean;
-  /** Used by scripts/generate-images.sh only. */
+  /** Used by the admin book engine only. */
   imageStyle?: string;
   coloringStyle?: string;
-  /** Rules for the chat model that writes picture scenes (scripts/write-prompts.mjs only). */
+  /** Rules for the chat model that writes picture scenes (the admin book engine only). */
   promptRules?: string[];
   cast?: Record<string, string>;
   glossary?: GlossaryEntry[];
@@ -122,6 +122,11 @@ export interface Book {
   pages: Page[];
   /** Optional: the book's family profile (stored books that can be made into family books; absent in order books). */
   family?: FamilyProfile;
+  /** Optional: extra picture checks the book opts into (admin Books view). */
+  checks?: {
+    /** Count the Temple lampstand's seven branches and keep the lampstand rules in family prompts and checks. */
+    lampstand?: boolean;
+  };
   /** Set only in a family order book (scripts/family/order.mjs). */
   personalization?: Personalization;
 }
