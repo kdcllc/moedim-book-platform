@@ -13,6 +13,11 @@
   },
   { "regex": "[^@\\s]+@example\\.(?:com|org|test)", "flags": "i", "reason": "reserved example address (RFC 2606)" },
   { "match": "noreply@moedim.dev", "reason": "public sender address of the book" },
+  {
+    "match": "info@kingdavidconsulting.com",
+    "paths": ["README.md"],
+    "reason": "public business contact in the README"
+  },
   { "regex": "[^@\\s]+@users\\.noreply\\.github\\.com", "reason": "GitHub's no-reply commit address" },
   { "match": "/home/x/", "paths": ["tests/**"], "reason": "fake home directory in a test" },
   { "match": "/home/site/", "paths": ["api/**"], "reason": "Azure Functions container path (/home/site/wwwroot)" },

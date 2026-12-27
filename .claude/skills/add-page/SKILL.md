@@ -10,7 +10,7 @@ the git-ignored `public/book/book.json` (Hanukkah) or `public/books/<id>/book.js
 `images/p03.jpg` are relative to that book's folder). `book:import` moves a book into storage once and refuses changed files under stored names, so
 make later changes in the admin Books view, not by re-importing. A book made in the admin Books view is edited there instead (Manuscript, Approve text; see
 `docs/family-book/book-engine.md`). Its format is defined in
-[src/types.ts](../../../src/types.ts) and described in the [README](../../../README.md).
+[src/types.ts](../../../src/types.ts) and described in the [book guide](../../../docs/guide/book-format.md).
 Read two existing pages before writing, and match them.
 
 **The story text is the author's own wording.** Do not reword, correct or shorten existing `text`
@@ -18,7 +18,7 @@ unless the user asks for that change. When the user gives new story text, put it
 cut it into pages at sentence breaks.
 
 **When the user has a new or changed story document** (`.odt`/`.docx` in `story/`), do not copy the
-text in by hand: follow the README section "From a new story document to a finished book"
+text in by hand: follow the docs/guide/story-to-book.md section "From a new story document to a finished book"
 (`npm run book -- --dry-run`, add any new people or places to `cast`, `npm run book`, then review the
 new pages with this skill). That keeps titles, scenes, references and pictures of unchanged pages.
 

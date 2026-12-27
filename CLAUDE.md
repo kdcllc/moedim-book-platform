@@ -3,7 +3,7 @@
 A small publishing platform for Messianic Jewish books (free friends-and-family MVP, no payments). Its first
 book is "The Story of Hanukkah", a Vite + TypeScript PWA, one story for all ages; the family-book add-on
 (wizard and hosted API) makes one family's personalized version. Plans and phases are in ROADMAP.md. See
-README.md for the book format and layout.
+docs/guide/book-layout.md and docs/guide/book-format.md for the book format and layout.
 
 - The whole book is one file: its `book.json` (story, glossary, cast, picture prompts). The story text is the
   author's own wording; do not reword it unless asked.
@@ -90,7 +90,7 @@ README.md for the book format and layout.
 - Two versions. The book's own version is `version` in its `book.json`, set by Publish (never edit it by hand). The
   app's version is `version` in `package.json`; it names the offline caches. CI raises the patch version on every
   pull request that has not raised it; do it yourself (`npm version minor --no-git-tag-version`) for a bigger
-  step. See README "Version and cache reset".
+  step. See docs/guide/versions.md ("Version and cache reset").
 - The publisher is moedim.dev (`publisher` in `book.json`, shown on the cover and in the contents drawer).
 - Checks: `npm run validate` (book content), `npm run build` (type-check the app and the tests via `tsconfig.tests.json`, then build), `npm test` (Vitest),
   `npm run test:e2e` (Playwright; includes the wizard projects; ports 4173 and 5174, override with `E2E_PREVIEW_PORT` and `E2E_DEV_PORT`), `npm run test:all` (`check:identifiers`, `check:workflows`, validate, build, Vitest, `api:build`, `api:test`, Playwright; run `npm run api:install` first on a fresh clone). CI: the `Secret scan` workflow (`secret-scan.yml`) runs gitleaks, `check:identifiers` and `check:workflows` on every push and pull request; the workflow `azure-static-web-apps.yml` runs validate, build and tests and publishes nothing; it does not wait for the scan. The deploy workflow `deploy-dev.yml` has a check job: before it publishes the site (apply only) it asks the API for the Hanukkah book and its cover picture, and a failure leaves the old site up. Import and publish Hanukkah first on a new environment (`book:import -- --book hanukkah --publish`).

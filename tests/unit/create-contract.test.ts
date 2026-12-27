@@ -16,6 +16,7 @@ import {
   stageLine,
   waitForRun,
 } from "../../src/create/run-wait";
+import { TERMS_VERSION } from "../../src/create/terms";
 import type { StepContext } from "../../src/create/ui";
 import { reloadUrl } from "../../src/create/ui";
 
@@ -194,7 +195,11 @@ describe("createApiClient sends the documented requests", () => {
     expect(s.calls[0]!.url).toBe("/api/orders");
     expect(s.calls[0]!.init.method).toBe("POST");
     expect(header(s.calls[0]!, "content-type")).toBe("application/json");
-    expect(JSON.parse(s.calls[0]!.init.body as string)).toEqual({ consent: true, adult: true });
+    expect(JSON.parse(s.calls[0]!.init.body as string)).toEqual({
+      consent: true,
+      adult: true,
+      termsVersion: TERMS_VERSION,
+    });
   });
 
   it("getOrder, getEstimate: GET with no body; ids are URL-encoded", async () => {

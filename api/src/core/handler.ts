@@ -409,6 +409,12 @@ export function createCoreHandler(deps: CoreDeps): (req: CoreRequest) => Promise
     const body = jsonBody(req);
     if (!isObject(body) || body.consent !== true || body.adult !== true)
       throw new HttpError(400, "consent and adult must both be true");
+    const termsVersion = body.termsVersion;
+    if (
+      termsVersion !== undefined &&
+      (typeof termsVersion !== "string" || termsVersion.trim() === "" || termsVersion.length > 40)
+    )
+      throw new HttpError(400, "termsVersion must be a non-empty string of at most 40 characters");
     const baseBook = body.baseBook === undefined || body.baseBook === null ? DEFAULT_BOOK_ID : body.baseBook;
     if (typeof baseBook !== "string" || !(await catalog.canPersonalize(baseBook)))
       throw new HttpError(400, "this book cannot be personalized");
@@ -426,7 +432,7 @@ export function createCoreHandler(deps: CoreDeps): (req: CoreRequest) => Promise
         createdAt: at,
         updatedAt: at,
         step: "start",
-        consent: { adult: true, at },
+        consent: termsVersion === undefined ? { adult: true, at } : { adult: true, at, termsVersion },
         family: null,
         descriptions: {},
         run: {

@@ -91,7 +91,7 @@ export interface OrderRecord {
   createdAt: string;
   updatedAt: string;
   step: string;
-  consent: { adult: true; at: string };
+  consent: { adult: true; at: string; termsVersion?: string };
   family: FamilyDoc | null;
   descriptions: Record<string, string>;
   run: RunRecord;

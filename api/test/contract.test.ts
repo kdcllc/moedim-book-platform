@@ -96,6 +96,32 @@ describe("POST /api/orders", () => {
     expect(stored?.consent.adult).toBe(true);
   });
 
+  it("stores an optional termsVersion in consent and omits it when absent", async () => {
+    const h = makeHarness();
+    const a = await h.call("POST", "/api/orders", { json: { consent: true, adult: true, termsVersion: "2026-12" } });
+    expect(a.status).toBe(201);
+    const storedA = await h.stores.orders.get(a.json.orderId);
+    expect(storedA?.consent).toEqual({ adult: true, at: expect.any(String), termsVersion: "2026-12" });
+    const b = await h.call("POST", "/api/orders", { json: { consent: true, adult: true } });
+    expect(b.status).toBe(201);
+    const storedB = await h.stores.orders.get(b.json.orderId);
+    expect(storedB?.consent).not.toHaveProperty("termsVersion");
+  });
+
+  it("400 for an empty, blank, non-string or too long termsVersion and creates no order", async () => {
+    const h = makeHarness();
+    for (const bad of ["", "   ", 5, null, "x".repeat(41)]) {
+      const r = await h.call("POST", "/api/orders", { json: { consent: true, adult: true, termsVersion: bad } });
+      expect(r.status).toBe(400);
+      expect(r.json.error).toBe("termsVersion must be a non-empty string of at most 40 characters");
+    }
+    expect(await h.stores.orders.listByOwner("alice")).toHaveLength(0);
+    const ok = await h.call("POST", "/api/orders", {
+      json: { consent: true, adult: true, termsVersion: "x".repeat(40) },
+    });
+    expect(ok.status).toBe(201);
+  });
+
   it("400 without consent or adult, 415 for a non-JSON body, 400 for invalid JSON, 413 for a huge body", async () => {
     const h = makeHarness();
     expect((await h.call("POST", "/api/orders", { json: { consent: true, adult: false } })).status).toBe(400);

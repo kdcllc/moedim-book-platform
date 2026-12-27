@@ -28,9 +28,9 @@ Besides the statuses listed per route:
 ## Routes
 
 1. `POST /api/orders`
-   - Body: `{ consent: true, adult: true, baseBook?: string }`; `baseBook` defaults to `"hanukkah"` (see "Catalog").
+   - Body: `{ consent: true, adult: true, baseBook?: string, termsVersion?: string }`; `baseBook` defaults to `"hanukkah"` (see "Catalog"). `termsVersion` (1-40 characters, not blank) is the terms version the person accepted; the hosted API stores it as `consent.termsVersion`, the local API in the order marker. It is optional so older wizards keep working; a bad value gives 400.
    - Success: 201 `OrderView` (`OrderView.baseBook` is the chosen book id).
-   - Errors: 400 if either is not `true`; 400 `this book cannot be personalized` unless `baseBook` is a published,
+   - Errors: 400 if either is not `true`; 400 `termsVersion must be a non-empty string of at most 40 characters` for a bad `termsVersion`; 400 `this book cannot be personalized` unless `baseBook` is a published,
      personalizable entry of `GET /api/catalog`'s list.
 2. `GET /api/orders/:id`
    - Success: 200 `OrderView`

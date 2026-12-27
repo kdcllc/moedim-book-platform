@@ -704,6 +704,12 @@ export function createApiHandler({ repoRoot, runner, now = Date.now, env = proce
     const body = await readJsonBody(req);
     if (!isObject(body) || body.consent !== true || body.adult !== true)
       throw new HttpError(400, "consent and adult must both be true");
+    const hasTerms = body.termsVersion !== undefined;
+    if (
+      hasTerms &&
+      (typeof body.termsVersion !== "string" || body.termsVersion.trim() === "" || body.termsVersion.length > 40)
+    )
+      throw new HttpError(400, "termsVersion must be a non-empty string of at most 40 characters");
     const explicit = body.baseBook !== undefined && body.baseBook !== null;
     const baseBook = explicit ? body.baseBook : DEFAULT_BOOK_ID;
     if (!canPersonalize(baseBook)) throw new HttpError(400, "this book cannot be personalized");
@@ -720,6 +726,7 @@ export function createApiHandler({ repoRoot, runner, now = Date.now, env = proce
         version: 1,
         createdAt: new Date(now()).toISOString(),
         step: "start",
+        ...(hasTerms ? { termsVersion: body.termsVersion } : {}),
         ...(explicit ? { baseBook } : {}), // only a chosen book is recorded; the rest keep today's shape
         sheetRedos: {},
         pageRedos: {},

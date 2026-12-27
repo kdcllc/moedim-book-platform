@@ -158,6 +158,27 @@ describe("wizard API with the fake runner", () => {
     expect(other).not.toBe(id);
   });
 
+  it("termsVersion: a valid value is recorded, a bad one gives 400 and creates nothing, absence is fine", async () => {
+    const count = () => readdirSync(join(root, "family-test")).filter((n) => n.startsWith("fam-")).length;
+    const ok = await call(port, "POST", "/api/orders", {
+      json: { consent: true, adult: true, termsVersion: "2026-12" },
+    });
+    expect(ok.status).toBe(201);
+    const marker = JSON.parse(readFileSync(join(root, "family-test", ok.json.orderId, ".wizard.json"), "utf8"));
+    expect(marker.termsVersion).toBe("2026-12");
+    const before = count();
+    for (const bad of ["", "   ", 5, null, "x".repeat(41)]) {
+      const r = await call(port, "POST", "/api/orders", { json: { consent: true, adult: true, termsVersion: bad } });
+      expect(r.status).toBe(400);
+      expect(r.json.error).toBe("termsVersion must be a non-empty string of at most 40 characters");
+    }
+    expect(count()).toBe(before);
+    const none = await call(port, "POST", "/api/orders", { json: { consent: true, adult: true } });
+    expect(none.status).toBe(201);
+    const m2 = JSON.parse(readFileSync(join(root, "family-test", none.json.orderId, ".wizard.json"), "utf8"));
+    expect(m2.termsVersion).toBeUndefined();
+  });
+
   it("saves the family: invalid gives 400 with problems, valid keeps consent and orderId, null text is dropped", async () => {
     const bad = await call(port, "PUT", `/api/orders/${id}/family`, {
       json: { people: [{ id: "Bad Id", name: "", role: "x", ageGroup: "y" }] },
