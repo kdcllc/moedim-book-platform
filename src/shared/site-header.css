@@ -105,13 +105,13 @@
 }
 
 /* Account menu: a <details> disclosure */
-/* A page's own "details" margin (create.css) must not push the menu off centre. */
-.site-head .site-account {
-  margin: 0;
-}
 .site-account {
   position: relative;
   font-family: var(--sans);
+}
+/* A page's own "details" margin (create.css) must not push the menu off centre. */
+.site-head .site-account {
+  margin: 0;
 }
 .site-account-button {
   display: inline-flex;
