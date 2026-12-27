@@ -1178,9 +1178,9 @@ function fail(err: unknown): void {
       box.append(readerSignInHelp(signInPageHref(location.pathname + location.search + location.hash)));
     } else {
       const links = el("p", "notice-links");
-      const home = el("a", "notice-btn", "Read the Hanukkah book");
-      home.href = CREATE_AVAILABLE ? "/?book=hanukkah" : "/";
-      links.append(home);
+      const hanukkahLink = el("a", "notice-btn", "Read the Hanukkah book");
+      hanukkahLink.href = CREATE_AVAILABLE ? "/?book=hanukkah" : "/";
+      links.append(hanukkahLink);
       if (CREATE_AVAILABLE) {
         const make = el("a", "notice-btn", "Make a book");
         pointToMaker(make);

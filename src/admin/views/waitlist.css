@@ -1,0 +1,58 @@
+.wl-adm-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: var(--space-4);
+  margin: var(--space-4) 0;
+}
+.wl-adm-card {
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow);
+  padding: var(--space-4);
+  min-width: 0;
+}
+.wl-adm-card dt {
+  color: var(--ink-soft);
+  font-size: var(--text-sm);
+}
+.wl-adm-card dd {
+  margin: 0;
+  font-size: var(--text-2xl);
+  font-variant-numeric: tabular-nums;
+}
+.wl-adm-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: var(--space-4);
+  align-items: start;
+}
+.wl-adm-grid > * {
+  min-width: 0;
+}
+.wl-adm-email {
+  min-width: 12rem;
+  overflow-wrap: anywhere;
+}
+.wl-adm-actions {
+  display: flex;
+  gap: var(--space-2);
+}
+.wl-adm-answers {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.wl-adm-answers dt {
+  color: var(--ink-soft);
+  font-size: var(--text-sm);
+}
+.wl-adm-answers dd {
+  margin: 0 0 var(--space-2);
+  white-space: pre-wrap;
+}
+.wl-adm > .btn,
+.wl-adm section > .btn,
+.wl-adm .error-box .btn {
+  min-height: 44px;
+  margin-top: var(--space-3);
+}

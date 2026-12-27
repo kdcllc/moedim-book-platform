@@ -11,6 +11,7 @@ import { view as overview } from "./views/overview";
 import { view as people } from "./views/people";
 import { view as settings } from "./views/settings";
 import { view as support } from "./views/support";
+import { view as waitlist } from "./views/waitlist";
 
 /** The site's sign-in page; it returns to this page with its hash (a `#support/<tid>` deep link). */
 const signInHref = (): string => signInPageHref(location.pathname + location.search + location.hash);
@@ -64,7 +65,7 @@ async function start(): Promise<void> {
   startRouter({
     root: shell.root,
     errHolder: shell.errHolder,
-    views: { overview, people, orders, books, support, settings },
+    views: { overview, people, orders, books, support, waitlist, settings },
     base: {
       me,
       say: shell.notice,

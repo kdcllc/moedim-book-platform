@@ -1,8 +1,8 @@
 // Hash router of the admin page: pure route parsing plus the mounting of view modules.
 import { errorBox, resetRegions, setActiveContext, type ViewContext, type ViewModule } from "./ui";
 
-export type ViewId = "overview" | "people" | "orders" | "books" | "support" | "settings" | "notfound";
-const KNOWN: ViewId[] = ["overview", "people", "orders", "books", "support", "settings"];
+export type ViewId = "overview" | "people" | "orders" | "books" | "support" | "waitlist" | "settings" | "notfound";
+const KNOWN: ViewId[] = ["overview", "people", "orders", "books", "support", "waitlist", "settings"];
 
 export interface Route {
   view: ViewId;
