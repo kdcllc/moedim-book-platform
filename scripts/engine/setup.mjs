@@ -101,11 +101,10 @@ export const SETUP_SCHEMA = {
  * The picture plan for an approved book. `brief` and `pages` are the project's; `title` its title.
  * Returns { status, items: [{ imageStyle, coloringStyle, promptRules, cast, glossary, family }] } with one item when done
  * (none when it failed). promptRules always start with SAFETY_RULES; cast ids are unique and at least one is main.
- * `family` is the book's family profile (null when the model gave none, and always null with `builtinFamily`: the book
- * keeps its built-in details); the cast ids `family` and `modern`, when the
+ * `family` is the book's family profile (null when the model gave none); the cast ids `family` and `modern`, when the
  * story allows them, are never main.
  */
-export async function proposeSetup({ title = "", brief = null, pages, builtinFamily = false }, ctx) {
+export async function proposeSetup({ title = "", brief = null, pages }, ctx) {
   const schema = SETUP_SCHEMA;
   const system = loadEnginePrompt("setup", { safetyRules: bullets(SAFETY_RULES) }).trim();
   const content =
@@ -126,7 +125,7 @@ export async function proposeSetup({ title = "", brief = null, pages, builtinFam
         const mains = a.cast.filter((c) => c.main && !FAMILY_CAST_IDS.includes(c.id));
         if (mains.length === 0) out.push("at least one cast member other than family and modern must be main");
         const hasFamilyCast = ids.some((id) => FAMILY_CAST_IDS.includes(id));
-        if (hasFamilyCast && !a.family && !builtinFamily)
+        if (hasFamilyCast && !a.family)
           out.push("a book with the cast member family or modern needs the family profile");
         const kept = ids.slice(0, 12); // the cast is cut to 12 below
         for (const h of a.family?.heroes ?? [])
@@ -170,7 +169,7 @@ export async function proposeSetup({ title = "", brief = null, pages, builtinFam
           description: c.description.trim(),
           main: c.main && !FAMILY_CAST_IDS.includes(c.id),
         })),
-        family: builtinFamily ? null : profileOf(ans.family, ans.cast.slice(0, 12)),
+        family: profileOf(ans.family, ans.cast.slice(0, 12)),
         glossary: ans.glossary.slice(0, 60).map((g) => ({ term: g.term.trim(), definition: g.definition.trim() })),
       };
     },

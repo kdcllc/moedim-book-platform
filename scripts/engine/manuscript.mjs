@@ -1,5 +1,5 @@
 // Reads a story document (.docx or .odt) from bytes and splits it into pages.
-// Shared by scripts/build-book.mjs and the book engine. No packages needed.
+// The book engine's own manuscript reader. No packages needed.
 //
 // Design rule 11: at most 5 MB uploaded and at most 50 MB unpacked. Every problem with a file is a
 // ManuscriptError whose message is plain words for the person who uploaded it; `code` is one of

@@ -13,8 +13,6 @@ import { drawColoring, drawPictures, drawSheets } from "./pictures.mjs";
 import { proposeSetup, writeBookScenes } from "./setup.mjs";
 import { suggestQuestions, writeDrafts, writeOutline } from "./text.mjs";
 
-/** The book whose family details are built in: it never gets a profile. */
-const BUILTIN_BOOK = "hanukkah";
 const NEEDS_COVER = new Set(["setup", "sheets", "pictures", "coloring"]);
 
 function readRedone(file, runId) {
@@ -249,10 +247,7 @@ export async function runBookStage(args, deps = {}) {
 
     if (stage === "setup") {
       if (!project.style || redo) {
-        const r = await proposeSetup(
-          { title: project.title, brief: project.brief, pages: story, builtinFamily: project.id === BUILTIN_BOOK },
-          ctx,
-        );
+        const r = await proposeSetup({ title: project.title, brief: project.brief, pages: story }, ctx);
         const s = r.items[0];
         if (!s) return await finish(r.status);
         await emit({

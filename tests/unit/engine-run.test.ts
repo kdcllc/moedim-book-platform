@@ -221,7 +221,14 @@ describe("runBookStage", () => {
     expect(broken.lines).toContain("Provider-Body-9f3");
   });
 
-  it("the setup stage of hanukkah keeps no profile, however the model answers", async () => {
+  it("the setup stage of hanukkah proposes and saves a family profile like any book", async () => {
+    const profile = {
+      setting: "Judea in the second century BC",
+      clothing: "Wool tunics and cloaks.",
+      heroes: ["judah"],
+      notes: [],
+      mouse: { name: "Judean mouse", look: "A tiny brown mouse with round ears." },
+    };
     replies = [
       {
         imageStyle: "Soft watercolor storybook pictures with fine ink lines, warm earth colors and gentle light.",
@@ -231,6 +238,7 @@ describe("runBookStage", () => {
           { id: "judah", description: "A tall man in a plain wool tunic with a dark beard.", main: true },
           { id: "family", description: "An ordinary family of that time walking together in wool robes.", main: false },
         ],
+        family: profile,
         glossary: [],
       },
       SCENE,
@@ -248,7 +256,7 @@ describe("runBookStage", () => {
       deps(),
     );
     expect(r.status).toBe("done");
-    expect(r.changes.family).toBeUndefined();
+    expect(r.changes.family).toEqual(profile);
     expect(r.changes.cast.map((c: Loose) => c.id)).toEqual(["judah", "family"]);
   });
 
