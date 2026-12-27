@@ -97,3 +97,52 @@ test("signed in, the cover's make link goes to the wizard", async ({ page }) => 
   await page.goto("/?book=hanukkah");
   await expect(coverLink(page)).toHaveAttribute("href", "/create.html");
 });
+
+test("signed out, the home header offers 'Sign in' back to the home page", async ({ page }) => {
+  await catalog(page);
+  await page.goto("/");
+  await expect(page.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/sign-in.html?next=%2F");
+  await expect(page.getByRole("button", { name: "Sign out" })).toHaveCount(0);
+});
+
+test("signed in, the account menu shows the person and signs out", async ({ page }) => {
+  await catalog(page);
+  await page.route("**/api/auth/me", (route) =>
+    route.fulfill({
+      json: {
+        email: "person@example.com",
+        profile: { name: "Pat", heardFrom: null, place: null, updatesOptIn: false, updatedAt: "2026-01-01T00:00:00Z" },
+        needsProfile: false,
+      },
+    }),
+  );
+  await page.route("**/api/admin/me", (route) => route.fulfill({ status: 404, json: { error: "not found" } }));
+  let loggedOut = false;
+  await page.route("**/api/auth/logout", (route) => {
+    loggedOut = true;
+    return route.fulfill({ status: 204 });
+  });
+  await page.goto("/");
+  const menu = page.locator(".home-menu-who strong");
+  await page.locator("summary.home-account-button").click();
+  await expect(menu).toHaveText("Pat");
+  await expect(page.getByText("person@example.com")).toBeVisible();
+  await expect(page.getByRole("link", { name: "My family books" })).toHaveAttribute("href", "/create.html");
+  await expect(page.getByRole("link", { name: "About you" })).toHaveAttribute("href", "/sign-in.html?about=1");
+  await expect(page.getByRole("link", { name: "Admin" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Sign out" })).toBeHidden();
+  await page.locator("summary.home-account-button").click();
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await page.waitForURL("**/signed-out.html");
+  expect(loggedOut).toBe(true);
+});
+
+test("an admin sees the Admin link in the account menu", async ({ page }) => {
+  await catalog(page);
+  await signedIn(page);
+  await page.route("**/api/admin/me", (route) => route.fulfill({ json: { email: "person@example.com" } }));
+  await page.goto("/");
+  await page.locator("summary.home-account-button").click();
+  await expect(page.getByRole("link", { name: "Admin" })).toHaveAttribute("href", "/admin.html");
+});

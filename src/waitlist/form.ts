@@ -30,6 +30,10 @@ export interface WaitlistOptions {
   variant: string;
   fetchFn?: typeof fetch;
   headingLevel?: 1 | 2;
+  /** The form's heading; default "Bible stories your family can step into." */
+  title?: string;
+  /** The line under the heading; default the 2027 promise. */
+  promise?: string;
 }
 
 function post(fetchFn: typeof fetch, url: string, body: unknown, keepalive = false): Promise<Response> {
@@ -379,11 +383,12 @@ export function mountWaitlist(host: HTMLElement, opts: WaitlistOptions): void {
   }
 
   root.append(
-    el(level === 1 ? "h1" : "h2", "wl-title", "Bible stories your family can step into."),
+    el(level === 1 ? "h1" : "h2", "wl-title", opts.title ?? "Bible stories your family can step into."),
     el(
       "p",
       "wl-promise",
-      "Personalized Hanukkah, Purim and Genesis books for Messianic Jewish families are coming in 2027. Join the waiting list.",
+      opts.promise ??
+        "Personalized Hanukkah, Purim and Genesis books for Messianic Jewish families are coming in 2027. Join the waiting list.",
     ),
     status,
     step,
