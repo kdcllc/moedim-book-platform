@@ -56,3 +56,41 @@
   min-height: 44px;
   margin-top: var(--space-3);
 }
+/* On a phone each sign-up is a stacked card, so every field and both actions show without sideways scrolling. */
+@media (max-width: 599px) {
+  .wl-adm-signups,
+  .wl-adm-signups tbody,
+  .wl-adm-signups tbody tr:not([hidden]),
+  .wl-adm-signups tbody td {
+    display: block;
+  }
+  .wl-adm-signups thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .wl-adm-signups.adm-table tbody tr {
+    padding: var(--space-2) 0;
+  }
+  .wl-adm-signups.adm-table tbody tr:nth-child(odd) {
+    border-top: 1px solid var(--border);
+  }
+  .wl-adm-signups.adm-table tbody td {
+    min-width: 0;
+    padding: var(--space-1) var(--space-3);
+    border-bottom: 0;
+  }
+  .wl-adm-signups.adm-table tbody td[data-label] {
+    display: grid;
+    grid-template-columns: 6rem minmax(0, 1fr);
+    justify-items: start;
+    gap: var(--space-2);
+  }
+  .wl-adm-signups td[data-label]::before {
+    content: attr(data-label);
+    color: var(--ink-soft);
+    font-size: var(--text-sm);
+  }
+}

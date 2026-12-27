@@ -155,6 +155,14 @@ test("has the privacy section and the theme control", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Your privacy" })).toBeVisible();
   await expect(page.getByText("We keep only your email address and your answers.")).toBeVisible();
   await expect(page.getByText("To leave the list,")).toBeVisible();
+  // The dev server sets no VITE_CONTACT_EMAIL: the page must not promise emails the site never sends.
+  await expect(
+    page.getByText(
+      "To leave the list, ask the person who shared this page with you to tell us, and we will remove your email.",
+      { exact: true },
+    ),
+  ).toBeVisible();
+  await expect(page.getByText(/reply to any\s+email/i)).toHaveCount(0);
   await expect(page.getByRole("group", { name: "Theme" })).toBeVisible();
 });
 

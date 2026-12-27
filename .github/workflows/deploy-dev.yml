@@ -218,6 +218,7 @@ jobs:
           SITE_URL: ${{ vars.SITE_URL }}
           VITE_CONTACT_EMAIL: ${{ vars.CONTACT_EMAIL }}
         run: |
+          if [ -z "$VITE_CONTACT_EMAIL" ]; then echo "::warning::CONTACT_EMAIL is not set: the waiting list page shows no contact address for leaving the list"; fi
           npm ci
           VITE_CREATE=1 npm run build
           cp infra/swa-dev/staticwebapp.config.json dist/staticwebapp.config.json

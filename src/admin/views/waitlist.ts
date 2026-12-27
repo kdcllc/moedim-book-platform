@@ -134,6 +134,8 @@ function signupRows(r: WaitlistRowView, n: number, remove: (trs: HTMLElement[]) 
     ],
     { 0: "wl-adm-email", 2: "nowrap" },
   );
+  // Names the field when the narrow layout stacks the row into a card (waitlist.css).
+  for (const [i, label] of COLUMNS.slice(0, -1).entries()) line.children[i]?.setAttribute("data-label", label);
   return [line, detail];
 }
 
@@ -141,7 +143,11 @@ function mountRows(ctx: ViewContext, holder: HTMLElement, list: string, changed:
   const body = h("tbody", {});
   const table = tableWrap(
     "Sign-ups",
-    h("table", { class: "adm-table" }, [h("caption", { class: "visually-hidden" }, "Sign-ups"), head(COLUMNS), body]),
+    h("table", { class: "adm-table wl-adm-signups" }, [
+      h("caption", { class: "visually-hidden" }, "Sign-ups"),
+      head(COLUMNS),
+      body,
+    ]),
   );
   const state = h("div", {});
   let next: string | null = null;

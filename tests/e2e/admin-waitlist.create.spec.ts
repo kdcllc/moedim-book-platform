@@ -87,7 +87,12 @@ test("a row already gone (404) is removed with its own message", async ({ page }
 test("on a phone the page fits the screen and the rows are usable", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 800 });
   await open(page);
+  const remove = page.getByRole("button", { name: "Delete signup1@example.com" });
   await expect(page.getByRole("button", { name: "Delete signup1@example.com" })).toBeVisible();
+  // Measured without scrolling, so a button reachable only by scrolling the table sideways fails.
+  const box = await remove.boundingBox();
+  expect(box?.x).toBeGreaterThanOrEqual(0);
+  expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(390);
   await expect(card(page, "Conversion")).toBeVisible();
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow).toBeLessThanOrEqual(0);

@@ -366,7 +366,7 @@ export function mountWaitlist(host: HTMLElement, opts: WaitlistOptions): void {
       link.href = `mailto:${contact}`;
       leave.append("write to ", link, ". An admin removes your entry.");
     } else {
-      leave.append("reply to any email from us. An admin removes your entry.");
+      leave.append("ask the person who shared this page with you to tell us, and we will remove your email.");
     }
     section.append(
       el(subheading, "wl-heading", "Your privacy"),
