@@ -92,6 +92,19 @@ describe("notices to the admins", () => {
   });
 });
 
+describe("notices of a thread with no order", () => {
+  it("use the neutral heading for the admins and the customer", async () => {
+    const { h, sent } = await setup();
+    const tid = (await open(h)).json.id;
+    expect((await h.stores.support.get(tid))?.orderId ?? null).toBeNull();
+    sent.length = 0;
+    await as(h, DANA, "POST", `/api/support/threads/${tid}/messages`, { body: "more" });
+    await as(h, OWNER, "POST", `/api/admin/support/${tid}/messages`, { body: "answer" });
+    expect(recipients(sent)).toEqual([ADMIN2.email, DANA.email, OWNER.email]);
+    for (const m of sent) expect(m.text.split("\n")[0]).toBe("Your family book");
+  });
+});
+
 describe("notice to the customer", () => {
   it("an admin reply emails the account address, and nobody else", async () => {
     const { h, sent } = await setup();
@@ -187,7 +200,7 @@ describe("the builders", () => {
   });
 
   it("the notices are complete messages (to, subject, html, text) and differ between admin and customer", () => {
-    const a = buildAdminNotice("a@example.com", "x".repeat(30), null);
+    const a = buildAdminNotice("a@example.com", "x".repeat(30), null, "The Story of Hanukkah");
     const c = buildCustomerNotice("c@example.com", "x".repeat(30), null);
     expect(Object.keys(a).sort()).toEqual(["html", "subject", "text", "to"]);
     expect(a.to).toBe("a@example.com");
@@ -222,6 +235,22 @@ describe("notices name the order's own book", () => {
     expect(recipients(sent)).toContain(DANA.email);
     expect(sent.length).toBeGreaterThan(2);
     for (const m of sent) expect(first(m)).toBe("The Story of Hanukkah");
+  });
+
+  it("a Hanukkah order's title is read from the catalog, not fixed", async () => {
+    const { h, sent } = await setup();
+    const cur = await h.stores.catalog.get("hanukkah");
+    if (!cur) throw new Error("no entry");
+    await h.stores.catalog.put({ ...cur, title: "Lights of Judah" }, cur.etag);
+    const id = await h.makeOrder(DANA.who);
+    const tid = (await open(h, DANA, "S", "B")).json.id as string;
+    const t = await h.stores.support.get(tid);
+    if (!t) throw new Error("no thread");
+    await h.stores.support.put({ ...t, orderId: id });
+    sent.length = 0;
+    await as(h, OWNER, "POST", `/api/admin/support/${tid}/messages`, { body: "answer" });
+    expect(sent.length).toBeGreaterThan(0);
+    for (const m of sent) expect(first(m)).toBe("Lights of Judah");
   });
 
   it("another book's order uses its catalog title in both notices", async () => {

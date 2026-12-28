@@ -34,8 +34,6 @@ export function siteUrlOf(env: Env): string | null {
   return v ? v : null;
 }
 
-/** The title of the Hanukkah book. */
-export const HANUKKAH_TITLE = "The Story of Hanukkah";
 /** The heading when the order's book is not known: never a wrong title. */
 const NEUTRAL_TITLE = "Your family book";
 
@@ -72,12 +70,12 @@ ${link ? `<p style="margin:0;font-size:16px;"><a href="${esc(link)}" style="colo
   return { to, subject, html, text };
 }
 
-/** To an admin: a customer wrote. `site` is the cleaned SITE_URL or null; `bookTitle` is the title of the order's book (Hanukkah's when not given, neutral wording when null). */
+/** To an admin: a customer wrote. `site` is the cleaned SITE_URL or null; `bookTitle` is the title of the order's book (neutral wording when null or not given). */
 export function buildAdminNotice(
   to: string,
   tid: string,
   site: string | null,
-  bookTitle: string | null = HANUKKAH_TITLE,
+  bookTitle: string | null = null,
 ): EmailMessage {
   return build(
     to,
@@ -94,7 +92,7 @@ export function buildCustomerNotice(
   to: string,
   tid: string,
   site: string | null,
-  bookTitle: string | null = HANUKKAH_TITLE,
+  bookTitle: string | null = null,
 ): EmailMessage {
   return build(
     to,

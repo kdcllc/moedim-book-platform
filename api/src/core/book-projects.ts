@@ -285,7 +285,6 @@ function projectView(rec: BookProjectRecord, spentUsd: number): BookProjectView 
     familyReadiness: familyReadiness(
       rec.family,
       rec.pages.map((p) => ({ number: p.number, cast: p.scene?.cast ?? [] })),
-      rec.id === DEFAULT_BOOK_ID,
     ),
     checks: { lampstand: rec.checks?.lampstand === true },
     locked: isLocked(rec),
@@ -589,10 +588,8 @@ const putPageApproval = (call: Call) =>
   });
 
 /** The family profile of a setup body; null clears it. Every limit is checked, and a risky word names its field. */
-function parseFamily(v: unknown, castIds: Set<string>, bookId: string): BookFamilyProfile | null {
+function parseFamily(v: unknown, castIds: Set<string>): BookFamilyProfile | null {
   if (v === null) return null;
-  if (bookId === DEFAULT_BOOK_ID)
-    bad("Hanukkah uses its own built-in family details, so it cannot have a family profile");
   const f = object(v);
   const m = object(f.mouse);
   const profile: BookFamilyProfile = {
@@ -609,6 +606,14 @@ function parseFamily(v: unknown, castIds: Set<string>, bookId: string): BookFami
   const risky = riskyFamilyField(profile);
   if (risky) bad(`${risky} holds a word the image service refuses; reword it`);
   return profile;
+}
+
+/** The book's extra picture checks of a setup body: exactly `{ lampstand: boolean }`. */
+function parseChecks(v: unknown): { lampstand: boolean } {
+  const c = isObject(v) ? v : bad("checks must be an object");
+  if (typeof c.lampstand !== "boolean" || Object.keys(c).length !== 1)
+    bad("checks must hold only lampstand, true or false");
+  return { lampstand: c.lampstand };
 }
 
 const putSetup = (call: Call) =>
@@ -635,11 +640,13 @@ const putSetup = (call: Call) =>
         definition: str(g.definition, "definition", 1, L.definition),
       };
     });
-    const family = o.family === undefined ? undefined : parseFamily(o.family, ids, call.id);
+    const family = o.family === undefined ? undefined : parseFamily(o.family, ids);
+    const checks = o.checks === undefined ? undefined : parseChecks(o.checks);
     return (rec) => {
       requireLock(rec);
       rec.style = style;
       rec.glossary = glossary;
+      if (checks) rec.checks = checks;
       if (family !== undefined) rec.family = family;
       // A character that goes is no longer a hero of the family profile.
       else if (rec.family) rec.family = { ...rec.family, heroes: rec.family.heroes.filter((h) => ids.has(h)) };

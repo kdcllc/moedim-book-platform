@@ -49,12 +49,10 @@ export function riskyFamilyField(profile: unknown): string | null {
 export function familyReadiness(
   profile: unknown,
   pages: Array<{ number: number; cast: string[] }>,
-  /** The book keeps its built-in family details (hanukkah): no profile is needed. */
-  builtin = false,
 ): BookFamilyReadiness {
   const shown = pages.filter((p) => p.cast.some((c) => FAMILY_CAST_IDS.includes(c))).map((p) => p.number);
   const missing: string[] = [];
-  if (!builtin && !isObject(profile)) missing.push("the book has no family profile");
+  if (!isObject(profile)) missing.push("the book has no family profile");
   if (shown.length === 0)
     missing.push('no page shows a family: put the character "family" or "modern" in the scene of a page');
   return { ready: missing.length === 0, pages: shown, reason: missing.length ? missing.join("; ") : null };
@@ -203,7 +201,9 @@ export function createCatalog(deps: CatalogDeps) {
     }));
     const risky = riskyFamilyField(book.family);
     if (risky) throw new HttpError(400, `${risky} holds a word the image service refuses; reword it`);
-    const ready = familyReadiness(book.family, pages);
+    // Legacy rule (book-engine.md): a stored Hanukkah version with no `family` counts as having a profile.
+    const legacy = id === DEFAULT_BOOK_ID && !isObject(book.family);
+    const ready = familyReadiness(legacy ? {} : book.family, pages);
     if (!ready.ready) throw new HttpError(400, `this book is not ready for families: ${ready.reason}`);
   }
 
@@ -214,8 +214,7 @@ export function createCatalog(deps: CatalogDeps) {
     if (!cur && list && list.length >= CATALOG_MAX_ENTRIES)
       throw new HttpError(409, `the catalog can hold at most ${CATALOG_MAX_ENTRIES} books`);
     const known = cur;
-    if (input.personalizable && id !== DEFAULT_BOOK_ID && input.bundle.kind === "stored")
-      await checkFamilies(id, input);
+    if (input.personalizable && input.bundle.kind === "stored") await checkFamilies(id, input);
     if (input.expectedUpdatedAt !== undefined && input.expectedUpdatedAt !== known?.updatedAt)
       throw new HttpError(409, "the book changed since you opened it; reload and try again");
     const { expectedUpdatedAt, ...fields } = input;
@@ -240,7 +239,7 @@ export function createCatalog(deps: CatalogDeps) {
 
   async function remove(id: string, actorHash: string): Promise<CoreResponse> {
     if (!BOOK_ID.test(id)) throw new HttpError(400, "bad book id");
-    if (id === DEFAULT_BOOK_ID) throw new HttpError(409, "the built-in book cannot be removed");
+    if (id === DEFAULT_BOOK_ID) throw new HttpError(409, "this book cannot be removed (the deploy check reads it)");
     await stores.catalog.delete(id);
     await stores.audit.add({
       at: deps.iso(),

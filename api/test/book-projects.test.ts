@@ -253,7 +253,7 @@ describe("the family profile", () => {
     expect(((await t.stores.books.get("purim")) as BookProjectRecord).family?.heroes).toEqual(["esther"]);
   });
 
-  it("hanukkah keeps its built-in details: ready without a profile, and a profile for it is refused", async () => {
+  it("hanukkah is an ordinary book: not ready without a profile, and a profile for it is saved", async () => {
     const t = setup();
     const rec = ready({
       cast: [
@@ -264,18 +264,28 @@ describe("the family profile", () => {
     rec.id = "hanukkah";
     rec.pages[1].scene = { prompt: "p", alt: "a", cast: ["family"], forText: textHash(rec.pages[1]) };
     await t.stores.books.create(rec);
-    expect((await t.call("GET", "hanukkah")).json.familyReadiness).toEqual({ ready: true, pages: [1], reason: null });
+    expect((await t.call("GET", "hanukkah")).json.familyReadiness).toMatchObject({ ready: false, pages: [1] });
     const put = await t.call("PUT", "hanukkah/setup", { json: setupBody({ family: PROFILE }) });
-    expect(put.status).toBe(400);
-    expect(put.json.error).toMatch(/Hanukkah uses its own built-in family details/);
-    expect(((await t.stores.books.get("hanukkah")) as BookProjectRecord).family ?? null).toBeNull();
-    // clearing is not a profile
-    expect((await t.call("PUT", "hanukkah/setup", { json: setupBody({ family: null }) })).status).toBe(200);
-    // another book without a profile is still not ready
-    const other = ready({ cast: rec.cast, pages: rec.pages.map((p) => ({ ...p })) });
-    other.id = "purim";
-    await t.stores.books.create(other);
-    expect((await t.call("GET", "purim")).json.familyReadiness.ready).toBe(false);
+    expect(put.status, JSON.stringify(put.json)).toBe(200);
+    expect(put.json.familyReadiness).toEqual({ ready: true, pages: [1], reason: null });
+    expect(((await t.stores.books.get("hanukkah")) as BookProjectRecord).family).toEqual(PROFILE);
+  });
+
+  it("stores checks with the setup, keeps them when absent, and refuses anything but { lampstand: boolean }", async () => {
+    const t = setup();
+    await t.stores.books.create(ready());
+    const put = (extra: Record<string, unknown>) => t.call("PUT", "purim/setup", { json: setupBody(extra) });
+    expect((await t.call("GET", "purim")).json.checks).toEqual({ lampstand: false });
+    expect((await put({ checks: { lampstand: true } })).json.checks).toEqual({ lampstand: true });
+    expect((await put({})).json.checks).toEqual({ lampstand: true });
+    for (const checks of [null, true, [], {}, { lampstand: "yes" }, { lampstand: true, other: 1 }]) {
+      const r = await put({ checks });
+      expect(r.status, JSON.stringify(checks)).toBe(400);
+      expect(r.json.error, JSON.stringify(checks)).toMatch(/checks/);
+    }
+    expect((await t.stores.books.get("purim"))?.checks).toEqual({ lampstand: true });
+    expect((await put({ checks: { lampstand: false } })).json.checks).toEqual({ lampstand: false });
+    expect((await t.stores.books.get("purim"))?.checks).toEqual({ lampstand: false });
   });
 
   it("reports which pages show the family, or why the book is not ready", async () => {

@@ -262,7 +262,7 @@ describe("publish", () => {
     );
   });
 
-  it("never writes a family profile for hanukkah, even when an old record has one", async () => {
+  it("writes the family profile for hanukkah like for any book", async () => {
     const { stores, ctx } = setup();
     const pages = [page(0), page(1)];
     for (const p of pages) {
@@ -280,7 +280,20 @@ describe("publish", () => {
     await stores.books.create(bookRecord("hanukkah", { step: "pictures", pages, family }));
     expect((await run(ctx, "publish", undefined, "hanukkah")).status).toBe(200);
     const book = JSON.parse(dec((await stores.files.get("books", "hanukkah", "v/1.0.0/book.json"))?.bytes ?? null));
-    expect("family" in book).toBe(false);
+    expect(book.family).toEqual(family);
+  });
+
+  it("writes checks only while lampstand is on, and unticking drops it from the next version", async () => {
+    const { stores, ctx } = setup();
+    await readyProject(stores, { checks: { lampstand: true } });
+    const stored = async (v: string) =>
+      JSON.parse(dec((await stores.files.get("books", ID, `v/${v}/book.json`))?.bytes ?? null));
+    expect((await run(ctx, "publish")).status).toBe(200);
+    expect((await stored("1.0.0")).checks).toEqual({ lampstand: true });
+    const cur = (await stores.books.get(ID)) as BookProjectRecord;
+    await stores.books.put({ ...cur, checks: { lampstand: false } });
+    expect((await run(ctx, "publish")).status).toBe(200);
+    expect("checks" in (await stored("1.0.1"))).toBe(false);
   });
 
   it("is 400 for a bad bump, 404 for an unknown project and 409 for a stale expectedUpdatedAt, a run and problems", async () => {
@@ -585,6 +598,23 @@ describe("from-published", () => {
     );
     expect((await run(ctx, "from-published", undefined, "other")).status).toBe(201);
     expect(((await stores.books.get("other")) as BookProjectRecord).family).toEqual(profile);
+  });
+
+  it("starts the project's checks from the published version, off when it has none", async () => {
+    const { stores, ctx } = setup();
+    const book = await seedHanukkah(stores);
+    await run(ctx, "from-published", undefined, "hanukkah");
+    expect((await stores.books.get("hanukkah"))?.checks).toEqual({ lampstand: false });
+    const ticked = { ...book, checks: { lampstand: true }, version: "9.9.9" };
+    await stores.files.put("books", "other", "v/9.9.9/book.json", enc(JSON.stringify(ticked)), "application/json");
+    for (const p of ticked.pages) {
+      await stores.files.put("books", "other", `pool/${p.image.file}`, JPG, "image/jpeg");
+      if (p.coloring) await stores.files.put("books", "other", `pool/${p.coloring.file}`, PNG, "image/png");
+    }
+    const bundle = { kind: "stored" as const, bookUrl: "/api/books/other/book.json" };
+    await stores.catalog.put(catalogEntry("other", { version: "9.9.9", bundle }));
+    expect((await run(ctx, "from-published", undefined, "other")).status).toBe(201);
+    expect((await stores.books.get("other"))?.checks).toEqual({ lampstand: true });
   });
 
   it("after one wording change a publish needs only that page's picture and coloring page", async () => {

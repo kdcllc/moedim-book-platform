@@ -1,5 +1,5 @@
 // The "families may order a personalized version" tick (PUT /api/admin/catalog/{id}): a stored book that is not
-// ready for families is refused with the reason, a risky word in the profile names its field, hanukkah stays allowed.
+// ready for families is refused with the reason, a risky word in the profile names its field, hanukkah without a profile counts as having one.
 import { afterEach, describe, expect, it } from "vitest";
 import { familyReadiness, riskyFamilyField } from "../src/core/catalog.js";
 import { catalogEntry, cleanTempRoots, enc, makeHarness } from "./helpers.js";
@@ -104,8 +104,21 @@ describe("ticking personalizable on a stored book", () => {
       ).status,
     ).toBe(200);
     // hanukkah keeps its tick without a profile
-    const hk = await store("hanukkah", { pages: [pageOf(1, [])] });
+    const hk = await store("hanukkah", { pages: [pageOf(1, ["family"])] });
     expect((await put("hanukkah", hk)).status).toBe(200);
+  });
+});
+
+describe("the legacy rule for a stored hanukkah version", () => {
+  it("ticks a version without a profile, still needs a family page, and no other book gets it", async () => {
+    const { store, put } = setup();
+    expect((await put("hanukkah", await store("hanukkah", {}))).status).toBe(200);
+    const noPage = await put("hanukkah", await store("hanukkah", { pages: [pageOf(1, [])] }));
+    expect(noPage.status).toBe(400);
+    expect(noPage.json.error).toMatch(/no page shows a family/);
+    const other = await put("purim", await store("purim", {}));
+    expect(other.status).toBe(400);
+    expect(other.json.error).toMatch(/no family profile/);
   });
 });
 

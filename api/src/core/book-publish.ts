@@ -8,7 +8,7 @@ import type {
   BookPublishView,
   CatalogEntryView,
 } from "../../../src/create/api-types.js";
-import { DEFAULT_BOOK_ID, textHash, validateBook } from "../pipeline.js";
+import { textHash, validateBook } from "../pipeline.js";
 import {
   type BookPageDraft,
   type BookProjectRecord,
@@ -125,7 +125,17 @@ const isCover = (p: BookProjectRecord, page: BookPageDraft): boolean => page ===
 /** The book.json of a project at `version`; extra fields (publisher, links, sources) come from the previous version. */
 function buildBook(p: BookProjectRecord, version: string, previous: Book | null): Book {
   const base: Book = { ...(previous ?? {}) };
-  for (const k of ["personalization", "pages", "subtitle", "ages", "cast", "glossary", "promptRules", "family"])
+  for (const k of [
+    "personalization",
+    "pages",
+    "subtitle",
+    "ages",
+    "cast",
+    "glossary",
+    "promptRules",
+    "family",
+    "checks",
+  ])
     delete base[k];
   const cast: Record<string, string> = {};
   for (const c of p.cast) cast[c.id] = c.description;
@@ -140,8 +150,8 @@ function buildBook(p: BookProjectRecord, version: string, previous: Book | null)
     ...(p.style ? { imageStyle: p.style.imageStyle, coloringStyle: p.style.coloringStyle } : {}),
     ...(p.style?.promptRules.length ? { promptRules: p.style.promptRules } : {}),
     cast,
-    // hanukkah keeps its built-in family details: never a profile, even from an old record
-    ...(p.family && p.id !== DEFAULT_BOOK_ID ? { family: p.family } : {}),
+    ...(p.family ? { family: p.family } : {}),
+    ...(p.checks?.lampstand ? { checks: { lampstand: true } } : {}),
     glossary: p.glossary,
     pages: p.pages.map((page) => ({
       number: page.number,
@@ -343,6 +353,7 @@ async function fromPublished(ctx: ProjectContext, id: string): Promise<CoreRespo
       previousSheet: null,
     })),
     ...(profile ? { family: profile } : {}),
+    checks: { lampstand: isObject(book.checks) && book.checks.lampstand === true },
     capUsd: settings.orderCapUsd,
     run: {
       state: "idle",
