@@ -58,11 +58,6 @@
     "reason": "fake tenant host in a test"
   },
   {
-    "match": "example.services.ai.azure.com",
-    "paths": ["tests/unit/write-prompts.test.ts"],
-    "reason": "fake Foundry endpoint host in a test"
-  },
-  {
     "match": "example.communication.azure.com",
     "paths": ["resources/*/tests/*.tftest.hcl"],
     "reason": "fake Communication Services host in a Terraform test"

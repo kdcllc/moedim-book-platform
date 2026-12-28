@@ -48,6 +48,19 @@ export function bookPaths(repoRoot, id = DEFAULT_BOOK_ID) {
   };
 }
 
+/** The picture folders of a book in the shape reader-copies.mjs expects. Hanukkah (the default) keeps its original folders. */
+export function artPaths(repoRoot, bookId = DEFAULT_BOOK_ID) {
+  const b = bookPaths(repoRoot, bookId);
+  return {
+    imagesDir: b.imagesDir,
+    coloringDir: b.coloringDir,
+    masterImagesDir: b.artImagesDir,
+    masterColoringDir: b.artColoringDir,
+    readerCopiesFile: b.readerCopiesFile,
+    workDir: b.artDir,
+  };
+}
+
 export function listBooks(repoRoot) {
   const dir = join(repoRoot, "public", "books");
   let names = [];

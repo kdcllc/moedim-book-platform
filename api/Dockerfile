@@ -48,7 +48,7 @@ COPY scripts/family scripts/family
 COPY scripts/engine scripts/engine
 COPY scripts/pdf scripts/pdf
 COPY scripts/create-api/server.mjs scripts/create-api/server.mjs
-COPY scripts/book-utils.mjs scripts/book-paths.mjs scripts/art-copies.mjs scripts/validate-book.mjs scripts/
+COPY scripts/book-utils.mjs scripts/book-paths.mjs scripts/validate-book.mjs scripts/
 COPY prompts prompts
 # Run as the non-root user the base image provides; the host and the pipeline write only to temp folders.
 RUN chown -R app:app /home/site /home/app 2>/dev/null || true
