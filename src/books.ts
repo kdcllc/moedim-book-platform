@@ -95,11 +95,11 @@ export function namesBook(search: string): boolean {
   return Boolean(new URLSearchParams(search).get("book"));
 }
 
-/** The first published book in catalog order: lowest `sortOrder`, ties by title. */
+/** The first published book in catalog order: lowest `sortOrder`, ties by title in code-unit order, as the API sorts. */
 export function firstPublished(books: readonly CatalogEntryView[]): CatalogEntryView | undefined {
   return books
     .filter((b) => b?.status === "published" && isBookId(b.id))
-    .sort((a, b) => a.sortOrder - b.sortOrder || String(a.title).localeCompare(String(b.title)))[0];
+    .sort((a, b) => a.sortOrder - b.sortOrder || (a.title < b.title ? -1 : a.title > b.title ? 1 : 0))[0];
 }
 
 /**

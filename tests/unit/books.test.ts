@@ -207,6 +207,10 @@ describe("catalog default", () => {
     expect(firstPublished(books)?.id).toBe("a");
     expect(firstPublished([])).toBeUndefined();
   });
+  it("breaks a tie on titles that differ only in letter case as the API orders them (code units)", () => {
+    const books = [entry("lower", 1, "ruth"), entry("upper", 1, "Ruth")];
+    expect(firstPublished(books)?.id).toBe("upper");
+  });
   it("knows whether ?book= was given", () => {
     expect(namesBook("?book=sample")).toBe(true);
     expect(namesBook("?book=BAD!")).toBe(true);

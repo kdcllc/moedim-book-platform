@@ -10,11 +10,21 @@ import { RISKY_WORDS } from "../book-utils.mjs";
 /** The profile fields that hold text (checked for risky words). */
 const TEXT_FIELDS = ["setting", "clothing", "notes", "mouse.name", "mouse.look"];
 
+const readData = (name) => JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), name), "utf8"));
+
 /** The family details of the book versions stored before `family` and `checks` (the legacy rule); they keep the lampstand rules. */
 export const LEGACY_HANUKKAH_PROFILE = {
-  ...JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "legacy-hanukkah-profile.json"), "utf8")),
+  ...readData("legacy-hanukkah-profile.json"),
   lampstand: true,
 };
+
+/**
+ * The two texts in the resume keys of orders pinned to those versions (the mouse sentence of scenes.json, the outfit of
+ * a picture's promptSha): they keep their old wording, so a resumed order repeats no paid call.
+ */
+const LEGACY_FACTS = readData("legacy-hanukkah-facts.json");
+/** The profiles that came from the legacy rule (a mark no book.json can set). */
+const legacyProfiles = new WeakSet();
 
 const escapeRe = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /** A cast id as a readable name: hyphens and underscores to spaces, first letter capitalised. */
@@ -58,7 +68,9 @@ export function familyProfile(book, baseBook) {
     throw new Error(`the family profile of "${baseBook}" cannot be used: ${bad.field} holds the word "${bad.word}"`);
   // Those old versions have no `checks` either, and their pictures have the lampstand.
   const lampstand = legacy && book?.checks === undefined ? true : book?.checks?.lampstand === true;
-  return { ...profile, lampstand };
+  const result = { ...profile, lampstand };
+  if (legacy) legacyProfiles.add(result);
+  return result;
 }
 
 /** The words of a book's own setting that a modern page must not use (proper names, years, BC/AD). */
@@ -96,6 +108,7 @@ export function profileFacts(profile) {
   const look = noDot(profile.mouse.look);
   const notes = (profile.notes ?? []).map(noDot).filter(Boolean);
   const lamp = profile.lampstand === true;
+  const old = legacyProfiles.has(profile) ? LEGACY_FACTS : null;
   const periodDetails = [
     lamp &&
       "the Temple lampstand has exactly seven branches, and a Temple scene without the seven-branched lampstand is a problem",
@@ -112,6 +125,7 @@ export function profileFacts(profile) {
     storybook: "storybook",
     clothing: wears,
     wears,
+    outfit: old?.wears ?? wears,
     heroList: heroes.length ? heroes.map(readable).join(", ") : "the book's own heroes",
     heroNames: heroes.length ? heroes.map(readable).join(", ") : "the book's own heroes",
     heroRe: [...heroes.map(escapeRe), "Yeshua"].join("|"),
@@ -121,7 +135,7 @@ export function profileFacts(profile) {
     mouseName: name,
     mouseDesc: look,
     mouseShowing: "head and ears",
-    mouseParts: "its head and ears",
+    mouseParts: old?.mouseParts ?? "its head and ears",
     mouseQcLook: look,
     mouseColoring: `(${look})`,
     periodDetails,
@@ -183,7 +197,7 @@ export function sceneChecks(profile) {
 
 /** The line that tells the picture model which outfit a scene needs. */
 export function outfitNote(profile, kind) {
-  return kind === "modern" ? "modern clothing" : profileFacts(profile).wears;
+  return kind === "modern" ? "modern clothing" : profileFacts(profile).outfit;
 }
 
 /** The cast ids that are the book's own heroes (shown with a face; they use up places on a page). */

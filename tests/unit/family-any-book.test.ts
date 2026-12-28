@@ -450,12 +450,53 @@ describe("a finished Hanukkah order resumed after this change", () => {
     expect(second.exitCode).toBe(0);
     expect(claude.length).toBe(0);
     expect(images.length).toBe(0);
-    // the same book migrated (its own family and checks): still no call
-    writeFileSync(join(dir, "book.json"), JSON.stringify(migrated()));
+    // an order pins an immutable version, so a pinned book never gains `family`: resumed again, still no call
+    writeFileSync(join(dir, "book.json"), readFileSync(HANUKKAH_BOOK));
     const third = await bookMod.runFamilyBook({ folder, orderId: ID }, deps("hanukkah"));
     expect(third.exitCode).toBe(0);
     expect(claude.length + images.length).toBe(0);
     expect(createHash("sha256").update(readFileSync(bookFile)).digest("hex")).toBe(before);
     expect(existsSync(join(root, "orders-work", ID, "plan.json"))).toBe(true);
+  });
+
+  it("redoes no paid work for scenes and pictures written before the profile had its own texts", async () => {
+    const dir = join(root, "public", "book");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "book.json"), readFileSync(HANUKKAH_BOOK));
+    const folder = makeFolder();
+    expect((await bookMod.runFamilyBook({ folder, orderId: ID }, deps("hanukkah"))).exitCode).toBe(0);
+    const work = join(root, "orders-work", ID);
+    const readJson = (name: string) => JSON.parse(readFileSync(join(work, name), "utf8"));
+    const sha = (text: string) => createHash("sha256").update(text).digest("hex");
+    // the old mouse sentence named more of the mouse
+    const scenes = readJson("scenes.json");
+    for (const scene of Object.values<Any>(scenes.pages))
+      scene.mouseHidingSpot.sentence = scene.mouseHidingSpot.sentence.replace(
+        /so only .* peek out\.$/,
+        "so only its head, ears, tiny shield and the tip of its spear peek out.",
+      );
+    writeFileSync(join(work, "scenes.json"), JSON.stringify(scenes));
+    // the old picture request of a historical page named a shorter outfit
+    const state = readJson("pages.json");
+    let historical = 0;
+    for (const rec of Object.values<Any>(state.pages)) {
+      const sent = images.find((p) => sha(p) === rec.promptSha) as string;
+      expect(sent).toBeDefined();
+      if (sent.endsWith("(modern clothing).")) continue;
+      historical++;
+      rec.promptSha = sha(
+        sent.replace(/(in the outfit this scene needs) \(.*\)\.$/s, "$1 (Judean clothing of about 165 BC)."),
+      );
+    }
+    expect(historical).toBeGreaterThan(0);
+    writeFileSync(join(work, "pages.json"), JSON.stringify(state));
+    const bookFile = join(root, "public", "orders", ID, "book.json");
+    const before = sha(readFileSync(bookFile, "utf8"));
+    claude = [];
+    images = [];
+    expect((await bookMod.runFamilyBook({ folder, orderId: ID }, deps("hanukkah"))).exitCode).toBe(0);
+    expect(claude.length).toBe(0);
+    expect(images.length).toBe(0);
+    expect(sha(readFileSync(bookFile, "utf8"))).toBe(before);
   });
 });
