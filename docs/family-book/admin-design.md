@@ -228,7 +228,7 @@ and `book-pages.ts`, `book-approve.ts`, `book-setup.ts`, `book-pictures.ts`, `bo
   A page without questions says "No questions for the reader" (not on the cover).
 - **Characters and scenes**: a status line says what is done and what is next. After the proposal come three numbered
   parts, "1. Style", "2. Characters" (character sheets; approve each main one) and "3. Scenes", each starting with a line
-  on what to do. The family profile ("Family books"; Hanukkah uses its built-in one) sits before the scenes. Scenes use
+  on what to do. The family profile ("Family books", for every book) sits before the scenes; the lampstand checkbox is in the Style part. Scenes use
   the page list (below), with states "No scene", "Scene saved" and "Changed". Moving to another page saves typed changes
   first; a failed save stays on the page.
 - **Pictures**: the spending-limit and refused notices and the buttons that draw the missing pictures and coloring pages

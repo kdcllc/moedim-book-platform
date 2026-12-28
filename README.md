@@ -30,7 +30,7 @@ If you like or are using this project to learn or start your solution, please gi
 - **Picture book reader**: a swipeable, installable PWA built with Vite and TypeScript, one story for all ages, with read-aloud and offline reading.
 - **One file per book**: a book is its `book.json` plus pictures, kept in storage rather than in git.
 - **Admin book maker**: upload a `.docx` or `.odt` or write from a brief, approve every page, then publish an immutable version.
-- **Pictures and coloring pages**: watercolor art for every page, made with your Azure image deployment and kept to reader copies of 400 KB or less.
+- **Pictures and coloring pages**: watercolor art for every page, made and redrawn in the admin Books view with your Azure image deployment.
 - **Scenes written by Claude**: picture scenes and questions drafted by Claude on Microsoft Foundry, meant to be read by a person first.
 - **Family books**: a wizard and a hosted API (Azure Functions) make one family's personalized version, with a read-only share link.
 - **Print PDF**: a print-ready 8.75 x 8.75 in PDF of any book, checked for size, fonts and picture resolution.
@@ -40,8 +40,8 @@ If you like or are using this project to learn or start your solution, please gi
 
 **What exists today**
 
-- The Story of Hanukkah, the MVP book: a swipeable, installable picture book (PWA) with one picture and one coloring page per page, read-aloud, offline reading and a print PDF. The first release is a free friends-and-family MVP; there are no payments.
-- The family-book add-on: a wizard and a hosted API that make one family's personalized version of the book.
+- A catalog of books. The first is The Story of Hanukkah: a swipeable, installable picture book (PWA) with one picture and one coloring page per page, read-aloud, offline reading and a print PDF. Admins make, change, redraw and publish every book in the Books view of `/admin.html`. The MVP is free for friends and family; there are no payments.
+- The family-book add-on: a wizard and a hosted API that make one family's personalized version of a book.
 - Next: a Purim book. Plans, phases and open questions are in [ROADMAP.md](ROADMAP.md).
 
 ## Quick start
@@ -50,8 +50,6 @@ If you like or are using this project to learn or start your solution, please gi
 npm install
 cp .env.example .env                # then fill in your key and model names; .env stays out of git
 npm run book:pull -- hanukkah       # needs a stored book: set STORE=azure, STORAGE_BLOB_URL, COSMOS_ENDPOINT (after api:install and az login)
-npm run book                        # story document -> book.json, with picture scenes written by Claude (needs your document in story/)
-npm run images                      # makes every picture and coloring page (about 5 minutes)
 npm run dev                         # http://localhost:5173
 npm run validate                    # check the book
 npm run build                       # type-check the app and the tests, then build to dist/
@@ -73,10 +71,8 @@ The technical guide is split by topic in [docs/guide/](docs/guide/).
 
 - [Book app and local layout](docs/guide/book-layout.md): what a book is, where its local files live and which scripts take `--book`.
 - [Make a book in the admin page](docs/guide/admin-books.md): the admin steps from manuscript to Publish, and moving files in and out of storage.
-- [From a story document to a finished book](docs/guide/story-to-book.md): the local way, step by step.
-- [The story and the book format](docs/guide/book-format.md): how pages are made, what is kept, scenes written by Claude and page titles.
-- [Making the images](docs/guide/images.md): `generate-images.sh`, reader copies and image settings.
-- [Family book (Phase 0 and 1a)](docs/guide/family-book.md): the feasibility scripts and the `family-book` command.
+- [The story and the book format](docs/guide/book-format.md): the story, page titles, links and the family profile.
+- [Family book](docs/guide/family-book.md): the `family-book` command.
 - [Make a book in the browser](docs/guide/wizard.md): the wizard, sign-in, support, sharing and the admin page.
 - [Print a book (PDF)](docs/guide/print-pdf.md): `book-pdf` and the PDF check.
 - [Waiting list](docs/guide/waitlist.md): the sign-up form and its admin view.

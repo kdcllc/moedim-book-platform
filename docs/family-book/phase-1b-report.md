@@ -1,5 +1,7 @@
 # Family book, Phase 1b report
 
+Note: the local single-book tools named here were since removed in favour of the admin Books view.
+
 Date of the run: 2026-11-30 (local time). Everything below used the foundation book (version 1.2.4) and the made-up synthetic-family order from Phase 1a. No AI calls were made and nothing was spent. No real photos were used.
 
 ## Summary

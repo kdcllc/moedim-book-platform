@@ -5,7 +5,8 @@ patch number, or the minor when asked), each published version is kept unchanged
 the contents drawer ("Version 1.2.0 · Published by moedim.dev"). Never edit it by hand. The app's version is
 `"version"` in `package.json`. The build writes it into the service worker, where it names the offline caches
 (`maccabees-shell-<version>` and `maccabees-content-<version>`); a saved book is refreshed when the book's own version
-changes. Another book keeps its own content cache, `book-<id>-content-<version>`.
+changes. Another book keeps its own content cache, `book-<id>-content-<version>`. The `maccabees` cache names (and the
+reader's storage keys) are kept for compatibility with installed copies.
 
 **Every pull request gets a new version number.** The workflow's "Create the new version" job checks
 whether the pull request already raised the version above `main`. If not, it runs
