@@ -1,7 +1,7 @@
 {
-  "name": "The Story of Hanukkah",
-  "short_name": "Hanukkah",
-  "description": "An illustrated book app about the Maccabees, the Temple and the first Hanukkah, told as a swipeable picture book with a coloring page for every page.",
+  "name": "moedim.dev books",
+  "short_name": "moedim.dev",
+  "description": "Illustrated Messianic Jewish picture books to read page by page, with coloring pages.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

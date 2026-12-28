@@ -102,7 +102,7 @@ test("the sheet shows the title, picture and three buttons", async ({ page }) =>
   expect(await activeText(page)).toBe("Download");
 });
 
-test("Download saves maccabees-coloring-pNN.png", async ({ page }) => {
+test("Download saves moedim-dev-books-coloring-pNN.png", async ({ page }) => {
   await openBook(page, PAGE.number);
   await openSheet(page);
   const [download] = await Promise.all([
@@ -110,7 +110,9 @@ test("Download saves maccabees-coloring-pNN.png", async ({ page }) => {
     sheet(page).getByRole("button", { name: "Download" }).click(),
   ]);
   const ext = FILE.match(/\.(\w+)$/)?.[1] ?? "png";
-  expect(download.suggestedFilename()).toBe(`maccabees-coloring-p${String(PAGE.number).padStart(2, "0")}.${ext}`);
+  expect(download.suggestedFilename()).toBe(
+    `moedim-dev-books-coloring-p${String(PAGE.number).padStart(2, "0")}.${ext}`,
+  );
 });
 
 test("Print fills the print sheet and calls window.print", async ({ page }) => {

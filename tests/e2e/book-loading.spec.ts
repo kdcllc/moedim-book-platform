@@ -455,7 +455,7 @@ test("running out of space while saving the pictures shows the out-of-space mess
   expect(await page.evaluate(() => localStorage.getItem("maccabees.offlineSaved.sample"))).toBeNull();
 });
 
-test("while another book loads, the page header and tab title say moedim.dev, never Hanukkah", async ({
+test("while another book loads, the page header and tab title say moedim.dev books, never a book", async ({
   context,
   page,
 }) => {
@@ -468,15 +468,15 @@ test("while another book loads, the page header and tab title say moedim.dev, ne
     await route.fulfill({ contentType: "application/json", body: JSON.stringify(sample) });
   });
   await page.goto("/?book=sample", { waitUntil: "commit" });
-  await expect(title(page)).toHaveText("moedim.dev");
-  await expect(page).toHaveTitle("moedim.dev");
+  await expect(title(page)).toHaveText("moedim.dev books");
+  await expect(page).toHaveTitle("moedim.dev books");
   release();
   await expect(title(page)).toHaveText("The Sample Lantern");
 
   const other = await context.newPage();
   await other.route("**/api/**", () => undefined);
   await other.goto(`/?share=${TOKEN}`, { waitUntil: "commit" });
-  await expect(title(other)).toHaveText("moedim.dev");
-  await expect(other).toHaveTitle("moedim.dev");
+  await expect(title(other)).toHaveText("moedim.dev books");
+  await expect(other).toHaveTitle("moedim.dev books");
   await other.close();
 });

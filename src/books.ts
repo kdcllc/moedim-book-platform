@@ -1,5 +1,5 @@
 // Browser-side book resolver: which URLs and cache name belong to a book, and how a slow API is waited for.
-import { BOOK_ID, DEFAULT_BOOK_ID } from "./create/api-types";
+import { BOOK_ID, type CatalogEntryView, DEFAULT_BOOK_ID } from "./create/api-types";
 import type { Book } from "./types";
 
 /** Every book, Hanukkah included, is read from here (anonymous GET routes of the API). */
@@ -88,6 +88,34 @@ export function readBookParam(search: string): string | null {
   const v = new URLSearchParams(search).get("book");
   if (v === null || v === "") return DEFAULT_BOOK_ID;
   return BOOK_ID.test(v) ? v : null;
+}
+
+/** True when the address names a book with `?book=` (a valid id or not). */
+export function namesBook(search: string): boolean {
+  return Boolean(new URLSearchParams(search).get("book"));
+}
+
+/** The first published book in catalog order: lowest `sortOrder`, ties by title. */
+export function firstPublished(books: readonly CatalogEntryView[]): CatalogEntryView | undefined {
+  return books
+    .filter((b) => b?.status === "published" && isBookId(b.id))
+    .sort((a, b) => a.sortOrder - b.sortOrder || String(a.title).localeCompare(String(b.title)))[0];
+}
+
+/**
+ * The book of a bare reader address: the catalog's first published one, else the default id. The catalog is asked once
+ * (no retries), so an offline or failing start opens the default book without waiting.
+ */
+export async function bareBookId(): Promise<string> {
+  try {
+    const res = await tryOnce("/api/catalog");
+    const data = res.ok ? ((await res.json()) as { books?: unknown }) : null;
+    const first = Array.isArray(data?.books) ? firstPublished(data.books as CatalogEntryView[]) : undefined;
+    if (first) return first.id;
+  } catch {
+    // no catalog (offline, or a build whose books are local files)
+  }
+  return DEFAULT_BOOK_ID;
 }
 
 // ---------- waiting for the API (it scales to zero: waking takes about 50 s and the first request can fail with a 5xx) ----------

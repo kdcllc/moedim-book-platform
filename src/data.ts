@@ -1,4 +1,4 @@
-import { bookUrls, fetchRetrying, isBookId, LoadGaveUp, readBookParam, type WaitState } from "./books";
+import { bookUrls, fetchRetrying, isBookId, LoadGaveUp, namesBook, readBookParam, type WaitState } from "./books";
 import { BOOK_PREVIEW_PARAM, bookPreviewBase, DEFAULT_BOOK_ID } from "./create/api-types";
 import { parseReadSettings, type ReadAloudSettings } from "./readAloud";
 import type { Book, GlossaryEntry, Page } from "./types";
@@ -37,14 +37,15 @@ export function previewAssetUrl(file: string, id: string): string {
  * "book"; "share" wins over "order"; "book" is ignored when "share" or "order" is present. A preview, a shared and a
  * family book are private: not indexed, never saved offline, no search tags.
  */
-export function readerPlan(search: string) {
+export function readerPlan(search: string, bareBook: string = DEFAULT_BOOK_ID) {
   const previewId = previewIdFrom(search);
   const params = new URLSearchParams(search);
   const shareToken = previewId ? null : shareTokenFrom(search);
   const orderId = previewId || shareToken ? null : orderIdFrom(search);
   const hasSource = !previewId && (params.has("share") || params.has("order"));
   /** null: the "book" id is not valid. */
-  const bookId: string | null = previewId || hasSource ? DEFAULT_BOOK_ID : readBookParam(search);
+  const bookId: string | null =
+    previewId || hasSource ? DEFAULT_BOOK_ID : namesBook(search) ? readBookParam(search) : bareBook;
   const isPrivate = Boolean(previewId || shareToken || orderId);
   return {
     previewId,

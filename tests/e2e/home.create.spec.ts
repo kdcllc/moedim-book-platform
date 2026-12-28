@@ -53,19 +53,35 @@ test("shows the waiting list first, then the books, which link to the reader", a
   expect(form && list && form.y + form.height <= list.y).toBe(true);
 });
 
+test("the hero follows the catalog's sort order", async ({ page }) => {
+  const books = [book("hanukkah", "The Story of Hanukkah"), { ...book("sample", "The Sample Lantern"), sortOrder: 0 }];
+  let release: () => void = () => undefined;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/api/catalog", async (route) => {
+    await held;
+    await route.fulfill({ json: { source: "database", books } });
+  });
+  await page.goto("/");
+  await expect(page.getByRole("link", { name: "Read the books" })).toHaveAttribute("href", "/library.html");
+  release();
+  await expect(page.getByRole("link", { name: "Read The Sample Lantern" })).toHaveAttribute("href", "/?book=sample");
+});
+
 test("/?book=hanukkah opens the reader, not the home page", async ({ page }) => {
   await page.goto("/?book=hanukkah");
   await expect(page.locator("#page-indicator")).toHaveText("Cover");
   await expect(page.getByRole("heading", { name: "Read a book now" })).toHaveCount(0);
 });
 
-test("a catalog that cannot be read still offers the Hanukkah book", async ({ page }) => {
+test("a catalog that cannot be read still offers the first book", async ({ page }) => {
   await page.route("**/api/catalog", (route) =>
     route.fulfill({ status: 200, contentType: "application/json", body: "not json" }),
   );
   await page.goto("/");
   await expect(page.getByText("The books could not be listed.")).toBeVisible();
-  await expect(page.getByRole("link", { name: "Read the Hanukkah book" })).toHaveAttribute("href", "/?book=hanukkah");
+  await expect(page.getByRole("link", { name: "Read the first book" })).toHaveAttribute("href", "/?book=hanukkah");
 });
 
 test("signed out, the home header has no 'Make a book'", async ({ page }) => {

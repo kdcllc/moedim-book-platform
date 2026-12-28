@@ -211,7 +211,7 @@ test("finish a book, create a link, read it in a fresh browser with no cookies, 
     const again = await fresh.newPage();
     await again.goto(url);
     await expect(again.getByText(NOT_WORKING)).toBeVisible(SLOW);
-    await expect(again.getByRole("link", { name: "Read the Hanukkah book" })).toBeVisible();
+    await expect(again.getByRole("link", { name: "See the books" })).toBeVisible();
   } finally {
     await fresh.close();
   }
