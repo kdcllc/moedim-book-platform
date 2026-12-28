@@ -1,6 +1,6 @@
 ---
 name: qa-criteria
-description: Criteria the qa-evaluator applies to user-facing behavioral evidence for The Maccabees Book App. Reference skill — not invoked directly.
+description: Criteria the qa-evaluator applies to user-facing behavioral evidence for moedim.dev books. Reference skill — not invoked directly.
 disable-model-invocation: true
 ---
 
@@ -25,8 +25,8 @@ clean every surface is.
 - Contents drawer, glossary popover, read aloud and arrow-key/swipe navigation work; no console errors.
 - Text is readable for a child (no overflow, tap targets big enough for small hands).
 
-### Page images
-- Each picture matches its page text and `image.alt`, shows the right characters consistently with earlier pages, follows the generate-images skill's review rules, has no text, and is not frightening.
+### Book pictures
+- Each picture matches its page text and alt text, shows the right characters consistently with earlier pages, has no text, and is not frightening; with the book's lampstand check on, the Temple lampstand has seven branches.
 - Each coloring page is clean black line art on white; closed outlines, no gray.
 
 ### Coloring download/print

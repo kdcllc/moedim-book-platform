@@ -1,4 +1,4 @@
-# Model Map — Claude Code (The Maccabees Book App)
+# Model Map — Claude Code (moedim.dev books)
 
 Model IDs are **configuration, not constants**. This file is the single place they are
 defined; re-run `/agent-kit` (or edit here and re-emit) when providers rotate model names.

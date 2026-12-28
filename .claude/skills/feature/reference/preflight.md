@@ -8,8 +8,8 @@ and scratch samples outside the repo; other changes stay in goal/task
 files only. Material amendments re-run pre-flight and the full Phase 3 evaluation with a fresh evaluator and reset the cycle count; additive amendments and criterion corrections run pre-flight checks 1, 2 and 5 on the changed tasks, then a targeted evaluation.
 It produces **no score or verdict** and **never replaces** the evaluator.
 
-- Every content task names the page numbers in public/book/book.json it writes
-- Every art task depends on the content task that writes that page's prompts, and lists `AZURE_API_KEY` in the environment as a precondition
+- Every task that changes the book format names the contract doc it updates (docs/guide/book-format.md or docs/family-book/book-engine.md) and is the contract task other tasks depend on
+- No task needs a live image or Claude key: tests use the mock Foundry and synthetic people only
 
 ## Checks (stack-agnostic)
 

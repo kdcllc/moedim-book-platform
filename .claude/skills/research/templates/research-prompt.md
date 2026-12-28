@@ -2,7 +2,7 @@
 
 ## Context (self-contained — assume no access to our codebase)
 
-[Project background the researcher needs: what The Maccabees Book App does, the relevant
+[Project background the researcher needs: what moedim.dev books does, the relevant
 subsystem, and any established ground truth they must not contradict.]
 
 ## Questions to Answer

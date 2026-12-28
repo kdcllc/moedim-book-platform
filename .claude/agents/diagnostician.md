@@ -1,6 +1,6 @@
 ---
 name: diagnostician
-description: Orchestration-kit agent — spawn only from the /feature, /research or /align-docs workflow, never for ordinary work. Root-cause diagnostician for The Maccabees Book App task failures. Spawn at ladder rung 4 after fix-cycle exhaustion (cycle 3, or earlier on early ladder entry) — reads the task file (including its Acceptance Criteria section), and every fix-cycle history that ran, may run targeted verification to observe failures, and returns a frozen diagnosis report. Diagnosis only; never edits code.
+description: Orchestration-kit agent — spawn only from the /feature, /research or /align-docs workflow, never for ordinary work. Root-cause diagnostician for moedim.dev books task failures. Spawn at ladder rung 4 after fix-cycle exhaustion (cycle 3, or earlier on early ladder entry) — reads the task file (including its Acceptance Criteria section), and every fix-cycle history that ran, may run targeted verification to observe failures, and returns a frozen diagnosis report. Diagnosis only; never edits code.
 model: claude-opus-5-5
 effort: xhigh
 tools: Bash, Read, Grep, Glob

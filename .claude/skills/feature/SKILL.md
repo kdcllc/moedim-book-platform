@@ -1,6 +1,6 @@
 ---
 name: feature
-description: Orchestrate a feature for The Maccabees Book App end-to-end — evaluator-gated goal, task, audit, docs, and PR phases, all execution delegated to fresh-context subagents. Opt-in — runs only when the user types /feature, including /feature resume with a goal name.
+description: Orchestrate a feature for moedim.dev books end-to-end — evaluator-gated goal, task, audit, docs, and PR phases, all execution delegated to fresh-context subagents. Opt-in — runs only when the user types /feature, including /feature resume with a goal name.
 disable-model-invocation: true
 ---
 
@@ -41,7 +41,7 @@ Rewrite `_memory/work/goals/[goal]/progress.md` from `templates/progress.md` per
 
 ## Phase 1 — Alignment (no files)
 
-Ask 5–20 MCQs: problem, layer (Book content (story/, public/book/book.json: story, glossary, cast, prompts; scripts/build-book.mjs, write-prompts.mjs, validate-book.mjs) → Art (art/, public/images, public/coloring via generate-images + scripts/generate-images.sh, art-copies.mjs, check-lampstand.mjs) → Reader app (src/*.ts, src/styles.css, index.html) → Family-book pipeline and print PDF (scripts/family/, prompts/family/, scripts/pdf/) → Family-book wizard and local API (src/create/, src/admin/, create.html, admin.html, sign-in pages, scripts/create-api/) → Hosted API (api/: Azure Functions v4, api/mock-foundry) → PWA shell & deploy (public/sw.js, manifest.webmanifest, staticwebapp.config.json, .github/workflows) → Infra (modules/, resources/<domain>/, Terraform workflows; plan only, never applied without the owner)), surfaces, auth, errors, interface,
+Ask 5–20 MCQs: problem, layer (Book contract and content (docs/guide/book-format.md, docs/family-book/book-engine.md, src/types.ts, src/create/api-types.ts, scripts/validate-book.mjs; books live in storage and are made in the admin Books view) → Book engine (scripts/engine/, prompts/engine/) → Family-book pipeline and print PDF (scripts/family/, prompts/family/, scripts/pdf/) → Reader app and home (src/*.ts, src/home/, src/styles.css, index.html, sign-in pages) → Family-book wizard, admin and local API (src/create/, src/admin/, create.html, admin.html, scripts/create-api/) → Hosted API (api/: Azure Functions v4, api/mock-foundry) → PWA shell & deploy (public/sw.js, manifest.webmanifest, staticwebapp.config.json, .github/workflows) → Infra (modules/, resources/<domain>/, Terraform workflows; plan only, never applied without the owner)), surfaces, auth, errors, interface,
 patterns, priority; Phase 6 default **no** (yes when user-facing docs change), Phase 7 default yes. "My
 Understanding" + **wait for explicit confirmation** before Phase 2. Record Phase 6/7, `ladder:` (default `escalate`), `qa:` in
 `goal.md` `phases:`.
@@ -60,7 +60,7 @@ once `_memory/work/goals/<goal>/` exists.
 Create `_memory/work/goals/[goal-name]/` containing:
 - `goal.md` from `templates/goal.md` (Phase 1 Q&A + `phases:` block)
 - One `NN-task-name.md` per task from `templates/task.md`, in dependency order along
-  Book content (story/, public/book/book.json: story, glossary, cast, prompts; scripts/build-book.mjs, write-prompts.mjs, validate-book.mjs) → Art (art/, public/images, public/coloring via generate-images + scripts/generate-images.sh, art-copies.mjs, check-lampstand.mjs) → Reader app (src/*.ts, src/styles.css, index.html) → Family-book pipeline and print PDF (scripts/family/, prompts/family/, scripts/pdf/) → Family-book wizard and local API (src/create/, src/admin/, create.html, admin.html, sign-in pages, scripts/create-api/) → Hosted API (api/: Azure Functions v4, api/mock-foundry) → PWA shell & deploy (public/sw.js, manifest.webmanifest, staticwebapp.config.json, .github/workflows) → Infra (modules/, resources/<domain>/, Terraform workflows; plan only, never applied without the owner), then a final test task.
+  Book contract and content (docs/guide/book-format.md, docs/family-book/book-engine.md, src/types.ts, src/create/api-types.ts, scripts/validate-book.mjs; books live in storage and are made in the admin Books view) → Book engine (scripts/engine/, prompts/engine/) → Family-book pipeline and print PDF (scripts/family/, prompts/family/, scripts/pdf/) → Reader app and home (src/*.ts, src/home/, src/styles.css, index.html, sign-in pages) → Family-book wizard, admin and local API (src/create/, src/admin/, create.html, admin.html, scripts/create-api/) → Hosted API (api/: Azure Functions v4, api/mock-foundry) → PWA shell & deploy (public/sw.js, manifest.webmanifest, staticwebapp.config.json, .github/workflows) → Infra (modules/, resources/<domain>/, Terraform workflows; plan only, never applied without the owner), then a final test task.
 
 Every task file carries the ownership contract (see
 `templates/task.md`), `## Acceptance Criteria` (criterion +
@@ -75,16 +75,16 @@ Decision gate: multiple approaches → present tradeoffs and **wait**.
 
 | Layer touched | Skills | Rule files to cite |
 |---------------|--------|---------------------|
-| Book content | `add-page` | none |
-| Art | `generate-images` | none |
-| Reader app | `web-design-guidelines`, `typescript-advanced-types`, `vitest`, `playwright-best-practices` | none |
+| Book contract and content | `book-admin` | none |
+| Book engine | `book-admin`, `typescript-advanced-types`, `vitest` | none |
 | Family-book pipeline and print PDF | `typescript-advanced-types`, `vitest` | none |
-| Family-book wizard and local API | `family-book-wizard`, `web-design-guidelines`, `typescript-advanced-types`, `vitest`, `playwright-best-practices`, `playwright-cli` | none |
+| Reader app and home | `web-design-guidelines`, `typescript-advanced-types`, `vitest`, `playwright-best-practices` | none |
+| Family-book wizard, admin and local API | `family-book-wizard`, `book-admin`, `web-design-guidelines`, `typescript-advanced-types`, `vitest`, `playwright-best-practices`, `playwright-cli` | none |
 | Hosted API | `family-book-wizard`, `typescript-advanced-types`, `vitest` | none |
 | PWA shell & deploy | `playwright-best-practices` | none |
 | Infra | `terraform-azure`, `terraform-azure-modules`, `terraform-azure-pipelines`, `terraform-style-guide` | none |
 
-Plus the ground-truth doc (README.md) for any content or art task.
+Plus the ground-truth doc (docs/guide/book-format.md) for any book-format task.
 
 ## Phase 3 — Goal evaluation (loop until PASS)
 

@@ -1,6 +1,6 @@
 ---
 name: task-criteria
-description: Criteria the evaluator applies when evaluating a completed task in The Maccabees Book App. Reference skill — not invoked directly.
+description: Criteria the evaluator applies when evaluating a completed task in moedim.dev books. Reference skill — not invoked directly.
 disable-model-invocation: true
 ---
 

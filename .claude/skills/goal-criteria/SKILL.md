@@ -1,6 +1,6 @@
 ---
 name: goal-criteria
-description: Criteria the evaluator applies when evaluating a goal (goal.md + task files) for The Maccabees Book App. Reference skill — not invoked directly.
+description: Criteria the evaluator applies when evaluating a goal (goal.md + task files) for moedim.dev books. Reference skill — not invoked directly.
 disable-model-invocation: true
 ---
 
@@ -23,7 +23,7 @@ activities ("implement module X"). Each is verifiable by an evaluator without as
 
 ## 3. Task Decomposition
 
-- Tasks follow the project's layer order (Book content (story/, public/book/book.json: story, glossary, cast, prompts; scripts/build-book.mjs, write-prompts.mjs, validate-book.mjs) → Art (art/, public/images, public/coloring via generate-images + scripts/generate-images.sh, art-copies.mjs, check-lampstand.mjs) → Reader app (src/*.ts, src/styles.css, index.html) → Family-book pipeline and print PDF (scripts/family/, prompts/family/, scripts/pdf/) → Family-book wizard and local API (src/create/, src/admin/, create.html, admin.html, sign-in pages, scripts/create-api/) → Hosted API (api/: Azure Functions v4, api/mock-foundry) → PWA shell & deploy (public/sw.js, manifest.webmanifest, staticwebapp.config.json, .github/workflows) → Infra (modules/, resources/<domain>/, Terraform workflows; plan only, never applied without the owner)) and declare dependencies.
+- Tasks follow the project's layer order (Book contract and content (docs/guide/book-format.md, docs/family-book/book-engine.md, src/types.ts, src/create/api-types.ts, scripts/validate-book.mjs; books live in storage and are made in the admin Books view) → Book engine (scripts/engine/, prompts/engine/) → Family-book pipeline and print PDF (scripts/family/, prompts/family/, scripts/pdf/) → Reader app and home (src/*.ts, src/home/, src/styles.css, index.html, sign-in pages) → Family-book wizard, admin and local API (src/create/, src/admin/, create.html, admin.html, scripts/create-api/) → Hosted API (api/: Azure Functions v4, api/mock-foundry) → PWA shell & deploy (public/sw.js, manifest.webmanifest, staticwebapp.config.json, .github/workflows) → Infra (modules/, resources/<domain>/, Terraform workflows; plan only, never applied without the owner)) and declare dependencies.
 - Each task is completable by a fresh-context subagent from its file alone: exhaustive
   requirements, explicit files-to-read, explicit constraints, a targeted test command.
 - A dedicated test task exists and covers every implementation task's output.
@@ -146,7 +146,7 @@ user-facing surface with `qa: skip` must state why in the goal.
 ## 4. Scope Discipline
 
 Out-of-scope section exists; no task smuggles in unrelated refactoring; no requirement
-contradicts the constraints or the ground-truth doc (README.md).
+contradicts the constraints or the ground-truth doc (docs/guide/book-format.md).
 
 ### Canonical template leak check
 

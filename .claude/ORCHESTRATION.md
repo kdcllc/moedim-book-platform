@@ -1,10 +1,10 @@
-# The Maccabees Book App Orchestration Architecture
+# moedim.dev books Orchestration Architecture
 
-A guide to how the feature and research orchestration system works for **The Maccabees Book App**,
+A guide to how the feature and research orchestration system works for **moedim.dev books**,
 including subagent delegation, evaluation cycles, and retry mechanisms.
 
-> **Stack note:** Vite 6 + TypeScript (strict) installable PWA, npm, Node 20+. No framework: src/*.ts builds the DOM by hand. The book itself is data: public/book/book.json, with one picture (public/images/pNN.jpg) and one coloring page (public/coloring/pNN.png) per page, made with the user's Azure image deployment through the generate-images skill and scripts/generate-images.sh. Deployed to Azure Static Web Apps by GitHub Actions.
-Content and app are separate lanes: most features are book content (JSON + images), not code. The canonical domain reference is README.md (book format, image pipeline) together with the `add-page` and `generate-images` skills.
+> **Stack note:** Vite 6 + TypeScript (strict) installable PWA, npm, Node 20+. No framework: src/*.ts builds the DOM by hand. A multi-book publishing platform: each book is one book.json (story, glossary, cast, picture prompts, optional family profile and checks) in storage (blob area books, Cosmos books/catalog), made, illustrated and published in the admin Books view through the book engine (Claude on Foundry for text and scenes, the Azure image deployment for pictures). The hosted API is Azure Functions v4; the site deploys to Azure Static Web Apps by GitHub Actions.
+Books are data in storage, not code: the admin Books view (book engine) writes, illustrates and publishes them. The canonical domain references are docs/guide/book-format.md and docs/family-book/book-engine.md, with the `book-admin` and `family-book-wizard` skills.
 
 
 ---
@@ -153,7 +153,7 @@ At the same moment the orchestrator saves `git rev-parse HEAD` to
 
 | Skill | Type | Purpose |
 |-------|------|---------|
-| `feature` | Coordinator | Plans and executes feature implementation across The Maccabees Book App layers |
+| `feature` | Coordinator | Plans and executes feature implementation across moedim.dev books layers |
 | `research` | Coordinator | Research → Plan workflow for domain topics |
 | `memory-capture` | Coordinator | Post-hoc transcript capture and distillation into `session-summary` records (`_memory/raw/` gitignored) |
 | `goal-criteria` | Reference | Criteria for goal evaluation |
@@ -163,8 +163,7 @@ At the same moment the orchestrator saves `git rev-parse HEAD` to
 | `dispatch-budget` | Reference | Read before every spawn: tier/scaffold, `## Budget`, `## Context contract` |
 | `align-docs` | Coordinator | Phase 6: evaluator-gated sync of all docs to shipped code (docs-only) |
 | `ship-pr` | Delivery | Phase 7: draft + create the PR/MR on the project's forge, or hand over (approval-gated) |
-| `add-page` | Domain | Write or revise a book page (story text, references, cast, image and coloring prompts) to the validator's rules |
-| `generate-images` | Domain | Make a page's picture and coloring page with `scripts/generate-images.sh` (the user's Azure image deployment), review, validate |
+| `book-admin` | Domain | Make or change a book in the admin Books view: text, characters and scenes, pictures and coloring pages, family profile, lampstand check, publish |
 | `family-book-wizard` | Domain | Run, test and QA the family-book wizard (`/create.html`), its local API and the hosted API |
 | `web-design-guidelines` | Supporting | Web UI and design review guidance (`vercel-labs/agent-skills`) |
 | `typescript-advanced-types` | Supporting | Strict TypeScript typing for src/ (`wshobson/agents`) |
@@ -202,7 +201,7 @@ The roster is seven subagents — `evaluator`, `qa-evaluator`, `evidence-collect
 `implementer`, `test-writer`, `terminal`, and `diagnostician` — each with a dedicated
 agent file under `.claude/agents/`.
 
-**Existing project agents:** none. The `generate-images` skill runs `scripts/generate-images.sh` itself for the Art layer; it never asks for, prints or stores the Azure key, and a missing key escalates to the user.
+**Existing project agents:** none. Books are made and illustrated in the admin Books view (book engine); no kit agent runs image generation itself, and keys are never asked for, printed or stored.
 
 The orchestrator (and any worker that can spawn) sends `terminal` an exact Bash or
 PowerShell command plus the result shape it needs; `terminal` executes it and returns
@@ -492,10 +491,10 @@ On the `github` branch, `gh repo view` remains an accepted resolver.
 
 The human-approval invariant (draft → user approves → create/hand over) holds in all four branches. On-prem Azure DevOps Server is routed to the `none` branch (Microsoft: `az repos` CLI is Services-only).
 
-### Execution Order for The Maccabees Book App
+### Execution Order for moedim.dev books
 
 ```
-SEQUENTIAL: Book content (story/, public/book/book.json: story, glossary, cast, prompts; scripts/build-book.mjs, write-prompts.mjs, validate-book.mjs) → Art (art/, public/images, public/coloring via generate-images + scripts/generate-images.sh, art-copies.mjs, check-lampstand.mjs) → Reader app (src/*.ts, src/styles.css, index.html) → Family-book pipeline and print PDF (scripts/family/, prompts/family/, scripts/pdf/) → Family-book wizard and local API (src/create/, src/admin/, create.html, admin.html, sign-in pages, scripts/create-api/) → Hosted API (api/: Azure Functions v4, api/mock-foundry) → PWA shell & deploy (public/sw.js, manifest.webmanifest, staticwebapp.config.json, .github/workflows) → Infra (modules/, resources/<domain>/, Terraform workflows; plan only, never applied without the owner)
+SEQUENTIAL: Book contract and content (docs/guide/book-format.md, docs/family-book/book-engine.md, src/types.ts, src/create/api-types.ts, scripts/validate-book.mjs; books live in storage and are made in the admin Books view) → Book engine (scripts/engine/, prompts/engine/) → Family-book pipeline and print PDF (scripts/family/, prompts/family/, scripts/pdf/) → Reader app and home (src/*.ts, src/home/, src/styles.css, index.html, sign-in pages) → Family-book wizard, admin and local API (src/create/, src/admin/, create.html, admin.html, scripts/create-api/) → Hosted API (api/: Azure Functions v4, api/mock-foundry) → PWA shell & deploy (public/sw.js, manifest.webmanifest, staticwebapp.config.json, .github/workflows) → Infra (modules/, resources/<domain>/, Terraform workflows; plan only, never applied without the owner)
                 │
                 ▼ (implementation complete)
                 │
@@ -508,7 +507,7 @@ SEQUENTIAL: Book content (story/, public/book/book.json: story, glossary, cast, 
                 ▼
             Align Docs (Phase 6) ──► Pull Request (Phase 7)
 ```
-Content-only goals (new pages) touch Book content and Art only; app goals touch Reader app and, when they change `index.html`, icons or `sw.js`, the PWA shell (raise `version` in package.json). Art depends on Book content because each image is generated from the page's prompts.
+Book contract and content (docs/guide/book-format.md, docs/family-book/book-engine.md, src/types.ts, src/create/api-types.ts, scripts/validate-book.mjs; books live in storage and are made in the admin Books view) → Book engine (scripts/engine/, prompts/engine/) → Family-book pipeline and print PDF (scripts/family/, prompts/family/, scripts/pdf/) → Reader app and home (src/*.ts, src/home/, src/styles.css, index.html, sign-in pages) → Family-book wizard, admin and local API (src/create/, src/admin/, create.html, admin.html, scripts/create-api/) → Hosted API (api/: Azure Functions v4, api/mock-foundry) → PWA shell & deploy (public/sw.js, manifest.webmanifest, staticwebapp.config.json, .github/workflows) → Infra (modules/, resources/<domain>/, Terraform workflows; plan only, never applied without the owner)
 
 Per-task and TDD verification follows the `test-ladder` skill: rung 1 (new
 tests) → rung 2 (impacted tests) mid-cycle; rung 3 (every stack's full suite) runs
@@ -555,7 +554,7 @@ Phase 4: Low-Level Tasks          → _memory/work/goals/[goal-name]/ structure
 ```
 
 **Research locations:**
-- README.md — committed ground-truth reference. Cite as ground truth; only implemented facts are
+- docs/guide/book-format.md — committed ground-truth reference. Cite as ground truth; only implemented facts are
   promoted into it.
 - `_memory/research/` — tracked, orchestrator-owned curated briefs (`[topic].md`) and their status index
   (`README.md`).
@@ -582,7 +581,7 @@ browser tool exists, the collector records `visual QA not run (no browser tool)`
 **all user-facing surfaces**:
 
 - Reader UI (`npm run build && npx vite preview --port 4173`): screenshots of each touched page on phone portrait and tablet landscape; a reload keeps the page; contents drawer, glossary popover, read aloud; browser console free of errors; `npm run test:e2e` output
-- Page images (`public/images/pNN.jpg`, `public/coloring/pNN.png`): each new or changed image viewed, checked against the page text, `image.alt`, and the generate-images skill's review rules (175–161 BC clothing and armour, seven-branched lampstand, no text in picture, not frightening); coloring pages are clean black line art with closed outlines
+- Book pictures (admin Books view, Pictures step, or an order book): each new or changed picture checked against its page text and alt text, consistent characters, no text in the picture, not frightening; with the book's lampstand check on, the Temple lampstand has seven branches; coloring pages are clean black line art with closed outlines
 - Coloring download/print: Download saves the PNG with the page's file name; Print opens the print sheet with the right page
 - Offline/PWA: in preview, the service worker registers, "Save the whole book for offline reading" completes, the book reloads offline; `version` in `package.json` raised (it names the offline caches) when `index.html`, icons, `sw.js` or an existing picture file changed
 
@@ -1083,8 +1082,8 @@ _memory/.index/ · _memory/raw/  # Derived index; capture output, ledgers and dr
 _loop/{loop.sh,loop.cmd,breaker.sh,PROMPT.md}  # Headless loop driver (if enabled)
 ```
 ```
-.claude/skills/add-page/ · generate-images/          # domain skills
-.claude/skills/web-design-guidelines/ · ui-ux-pro-max/ · pwa-development/ · typescript-advanced-types/  # supporting (installed via npx skills)
+.claude/skills/book-admin/ · family-book-wizard/          # domain skills
+.claude/skills/web-design-guidelines/ · ui-ux-pro-max/ · typescript-advanced-types/ · vitest/ · playwright-best-practices/  # supporting (installed via npx skills)
 ```
 
 On Codex-only installs, which ship no kit skills tree, the `skills/` branch above is absent, including the feature skill's `templates/progress.md` and `reference/resume.md` named on the `progress.md` line; write and resume `progress.md` per § Workflow State Tracking.
@@ -1096,11 +1095,11 @@ Scoped-rule delivery to subagents varies by harness; in a Claude Code field obse
 
 | File | Purpose | When to Include |
 |------|---------|-----------------|
-| `README.md` | Book format, layout, image pipeline, hosting | Any task touching book JSON, images or deploy |
+| `docs/guide/book-format.md` | The book format (book.json, family profile, checks) | Any task touching book JSON |
+| `docs/family-book/book-engine.md` | Book engine contract: projects, setup, pictures, publish, legacy profile rule | Any engine, admin Books view or API book task |
 | `src/types.ts` | The book format types | Any content or reader task |
-| `scripts/validate-book.mjs` | Content rules (required fields, cast ids, risky prompt words, file names) | Any content task |
-| `.claude/skills/add-page/SKILL.md` | How to write a page | Book content tasks |
-| `.claude/skills/generate-images/SKILL.md` | How to make and review images | Art tasks |
+| `scripts/validate-book.mjs` | Content rules (required fields, cast ids, risky prompt words, file names, checks) | Any content task |
+| `.claude/skills/book-admin/SKILL.md` | How books are made and changed (admin Books view) | Book content and picture tasks |
 
 ### Quality Checks
 

@@ -53,3 +53,4 @@ crash.log
 modules/**/.terraform.lock.hcl
 
 design/.preflight-*
+_kit/

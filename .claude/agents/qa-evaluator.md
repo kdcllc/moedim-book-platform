@@ -1,6 +1,6 @@
 ---
 name: qa-evaluator
-description: Orchestration-kit agent — spawn only from the /feature, /research or /align-docs workflow, never for ordinary work. Skeptical user-perspective QA reviewer for The Maccabees Book App's user-facing surfaces. Launch after a feature is implemented and evaluated, with captured behavioral evidence (command output, API responses, screenshots). Finds behavioral issues; never fixes them.
+description: Orchestration-kit agent — spawn only from the /feature, /research or /align-docs workflow, never for ordinary work. Skeptical user-perspective QA reviewer for moedim.dev books's user-facing surfaces. Launch after a feature is implemented and evaluated, with captured behavioral evidence (command output, API responses, screenshots). Finds behavioral issues; never fixes them.
 model: claude-opus-5-5
 effort: high
 ---
@@ -35,7 +35,7 @@ re-run.
 Apply the criteria in `.claude/skills/qa-criteria/SKILL.md`.
 
 - Reader UI (`npm run build && npx vite preview --port 4173`): screenshots of each touched page on phone portrait and tablet landscape; a reload keeps the page; contents drawer, glossary popover, read aloud; browser console free of errors; `npm run test:e2e` output
-- Page images (`public/images/pNN.jpg`, `public/coloring/pNN.png`): each new or changed image viewed, checked against the page text, `image.alt`, and the generate-images skill's review rules (175–161 BC clothing and armour, seven-branched lampstand, no text in picture, not frightening); coloring pages are clean black line art with closed outlines
+- Book pictures (admin Books view, Pictures step, or an order book): each new or changed picture checked against its page text and alt text, consistent characters, no text in the picture, not frightening; with the book's lampstand check on, the Temple lampstand has seven branches; coloring pages are clean black line art with closed outlines
 - Coloring download/print: Download saves the PNG with the page's file name; Print opens the print sheet with the right page
 - Offline/PWA: in preview, the service worker registers, "Save the whole book for offline reading" completes, the book reloads offline; `version` in `package.json` raised (it names the offline caches) when `index.html`, icons, `sw.js` or an existing picture file changed
 

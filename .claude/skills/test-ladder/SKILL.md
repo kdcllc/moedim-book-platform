@@ -1,6 +1,6 @@
 ---
 name: test-ladder
-description: Staged test ladder for The Maccabees Book App — run new tests first, then impacted tests, and the full suites only after all changes in the cycle are applied. Use whenever writing, running, or evaluating tests.
+description: Staged test ladder for moedim.dev books — run new tests first, then impacted tests, and the full suites only after all changes in the cycle are applied. Use whenever writing, running, or evaluating tests.
 user-invocable: true
 disable-model-invocation: true
 ---

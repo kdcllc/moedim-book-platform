@@ -1,6 +1,6 @@
 ---
 name: memory-capture
-description: Turn captured chat transcripts into session-summary memory records for The Maccabees Book App — run after work sessions or periodically when idle sessions appear under _memory/raw/. Orchestrator coordinates capture, scope confirmation, distillation, evaluation, add, and check; never batch multiple sessions in one increment. Opt-in — runs only when the user types /memory-capture.
+description: Turn captured chat transcripts into session-summary memory records for moedim.dev books — run after work sessions or periodically when idle sessions appear under _memory/raw/. Orchestrator coordinates capture, scope confirmation, distillation, evaluation, add, and check; never batch multiple sessions in one increment. Opt-in — runs only when the user types /memory-capture.
 disable-model-invocation: true
 ---
 

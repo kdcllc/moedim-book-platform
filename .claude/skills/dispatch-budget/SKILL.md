@@ -1,6 +1,6 @@
 ---
 name: dispatch-budget
-description: Dispatch budgets and context contracts for The Maccabees Book App — read before every subagent spawn and at every phase boundary of a goal to set the spawn's tier scaffold, token budget and context cap.
+description: Dispatch budgets and context contracts for moedim.dev books — read before every subagent spawn and at every phase boundary of a goal to set the spawn's tier scaffold, token budget and context cap.
 user-invocable: false
 disable-model-invocation: true
 ---
