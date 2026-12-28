@@ -1,7 +1,7 @@
 import "./create.css";
 import { siteHeader } from "../shared/site-header";
 import { ApiRequestError, createApiClient } from "./api";
-import { DEFAULT_BOOK_ID, type OrderView, WIZARD_STEPS, type WizardStep } from "./api-types";
+import { type OrderView, WIZARD_STEPS, type WizardStep } from "./api-types";
 import { createBookPanel } from "./book-panel";
 import { HOSTED, wizardText } from "./hosted";
 import {
@@ -59,7 +59,7 @@ const api = createApiClient({
   },
 });
 // Book titles from the catalog, for the "Your book so far" panel.
-const bookTitles = new Map<string, string>([[DEFAULT_BOOK_ID, "The Story of Hanukkah"]]);
+const bookTitles = new Map<string, string>();
 const getCatalog = api.getCatalog;
 api.getCatalog = async () => {
   const list = await getCatalog();

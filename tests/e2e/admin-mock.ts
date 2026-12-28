@@ -373,6 +373,8 @@ export interface MockProject {
   made: number;
   /** The family profile the admin saved; absent = none. */
   family?: BookFamilyProfile | null;
+  /** The picture checks the admin saved; absent = none. */
+  checks?: { lampstand: boolean };
   /** The step the API stored; when set it replaces the step worked out from the pages (a stored step can lag behind). */
   step?: BookProjectView["step"];
 }
@@ -549,7 +551,7 @@ function viewOf(m: MockProject): BookProjectView {
     })),
     family: m.family ?? null,
     familyReadiness: readiness(m),
-    checks: { lampstand: false },
+    checks: m.checks ?? { lampstand: false },
     locked: locked(m),
     capUsd: m.capUsd,
     spentUsd: m.spentUsd,
@@ -976,6 +978,7 @@ async function handleProject(route: Route, hit: RegExpExecArray, m: MockProjects
     const b = body as { style: MockProject["style"]; cast: Array<{ id: string; description: string; main: boolean }> };
     rec.style = b.style;
     if ("family" in body) rec.family = body.family as BookFamilyProfile | null;
+    if ("checks" in body) rec.checks = body.checks as { lampstand: boolean };
     rec.cast = b.cast.map((c) => {
       const old = rec.cast.find((x) => x.id === c.id);
       return { sheet: null, approved: false, previous: null, ...old, ...c };

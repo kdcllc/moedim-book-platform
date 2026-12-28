@@ -956,7 +956,7 @@ export function createApiHandler({ repoRoot, runner, now = Date.now, env = proce
     const paths = orderPaths(root, id);
     if (
       !serveFile(res, paths.pdfFile, "application/pdf", {
-        "Content-Disposition": `attachment; filename="hanukkah-book-${id}.pdf"`,
+        "Content-Disposition": `attachment; filename="${baseBookOf(readMarker(id))}-book-${id}.pdf"`,
       })
     ) {
       throw new HttpError(404, "the PDF is not ready yet");

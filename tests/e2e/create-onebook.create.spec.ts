@@ -65,8 +65,12 @@ function orderOf(baseBook: string) {
   };
 }
 
-async function openDedication(page: Page, baseBook: string) {
-  await mockCatalog(page, [entry("hanukkah", "The Story of Hanukkah"), entry("reedtown", "The Story of Reedford")]);
+async function openDedication(
+  page: Page,
+  baseBook: string,
+  books = [entry("hanukkah", "The Story of Hanukkah"), entry("reedtown", "The Story of Reedford")],
+) {
+  await mockCatalog(page, books);
   await page.addInitScript((id) => localStorage.setItem("create:orderId", id), ORDER_ID);
   await page.route(`**/api/orders/${ORDER_ID}`, (route) => route.fulfill({ json: orderOf(baseBook) }));
   await page.goto("/create.html#/dedication");
@@ -82,4 +86,19 @@ test("the dedication example uses the order's own book title", async ({ page }) 
 test("a Hanukkah order keeps the Hanukkah example title", async ({ page }) => {
   const title = await openDedication(page, "hanukkah");
   await expect(title).toHaveAttribute("placeholder", "The Story of Hanukkah, for the … Family");
+});
+
+test("a Hanukkah order takes its example title from the catalog too", async ({ page }) => {
+  const title = await openDedication(page, "hanukkah", [entry("hanukkah", "Lights of Modiin")]);
+  await expect(title).toHaveAttribute("placeholder", "Lights of Modiin, for the … Family");
+});
+
+test("without the catalog the dedication example is neutral", async ({ page }) => {
+  const failed = page.waitForResponse("**/api/catalog");
+  await page.addInitScript((id) => localStorage.setItem("create:orderId", id), ORDER_ID);
+  await page.route(`**/api/orders/${ORDER_ID}`, (route) => route.fulfill({ json: orderOf("hanukkah") }));
+  await page.route("**/api/catalog", (route) => route.fulfill({ status: 500, json: { error: "x" } }));
+  await page.goto("/create.html#/dedication");
+  await failed;
+  await expect(page.getByLabel(/Title line/)).toHaveAttribute("placeholder", "Our family's book");
 });

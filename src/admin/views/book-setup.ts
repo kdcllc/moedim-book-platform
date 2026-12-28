@@ -121,6 +121,7 @@ export function renderSetup(s: ProjectSession): HTMLElement {
         main: marked(`main:${c.id}`) ?? c.main,
       })),
       glossary: cur.glossary,
+      checks: { lampstand: marked("checks:lampstand") ?? cur.checks.lampstand },
       expectedUpdatedAt: e,
     };
   };
@@ -232,22 +233,18 @@ export function renderSetup(s: ProjectSession): HTMLElement {
               { class: "books-warn", role: "status", "data-key": "family-not-ready" },
               `Not ready for families: ${ready.reason ?? ""}`,
             ),
-        ...(v.id === "hanukkah"
-          ? [h("p", { class: "hint", "data-key": "family-builtin" }, "Hanukkah uses its own built-in family details.")]
-          : [
-              famFields.setting.root,
-              famFields.clothing.root,
-              h("fieldset", { class: "books-fieldset" }, [
-                h("legend", {}, "Characters of the story shown with a face"),
-                ...v.cast
-                  .filter((c) => c.id !== "family" && c.id !== "modern")
-                  .map((c) => checkbox(c.id, fam?.heroes.includes(c.id) ?? false, `hero:${c.id}`, () => undefined)),
-              ]),
-              famFields.notes.root,
-              famFields.mouseName.root,
-              famFields.mouseLook.root,
-              h("div", { class: "books-actions" }, [saveFamily]),
-            ]),
+        famFields.setting.root,
+        famFields.clothing.root,
+        h("fieldset", { class: "books-fieldset" }, [
+          h("legend", {}, "Characters of the story shown with a face"),
+          ...v.cast
+            .filter((c) => c.id !== "family" && c.id !== "modern")
+            .map((c) => checkbox(c.id, fam?.heroes.includes(c.id) ?? false, `hero:${c.id}`, () => undefined)),
+        ]),
+        famFields.notes.root,
+        famFields.mouseName.root,
+        famFields.mouseLook.root,
+        h("div", { class: "books-actions" }, [saveFamily]),
       ])
     : false;
 
@@ -278,6 +275,15 @@ export function renderSetup(s: ProjectSession): HTMLElement {
     void s.save({ working, done, saved: "", buttons }, (e) => adminApi.putSetup(v.id, setupInput(e)));
   };
 
+  const lampstand = checkbox(
+    "Check the Temple lampstand (seven branches) in the pictures",
+    v.checks.lampstand,
+    "checks:lampstand",
+    () => undefined,
+  );
+  const lampstandBox = lampstand.querySelector("input");
+  if (lampstandBox) lampstandBox.dataset.key = "checks-lampstand";
+
   const styleBlock = style
     ? block("1. Style", [
         h("p", { class: "hint" }, "How every picture looks. Change the words if you like, then save."),
@@ -296,6 +302,7 @@ export function renderSetup(s: ProjectSession): HTMLElement {
           ),
         ).root,
         rulesField.root,
+        lampstand,
       ])
     : block("1. Style", [
         h("p", { class: "hint" }, "The style, characters and scenes are still to come. Ask for a proposal above."),

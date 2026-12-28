@@ -35,17 +35,17 @@ async function start(page: Page) {
   await page.getByRole("button", { name: "Start" }).click();
 }
 
-test("one personalizable book: no choice, and baseBook is not sent", async ({ page }) => {
+test("one personalizable book: no choice, and its id is sent", async ({ page }) => {
   const seen = await mock(page, [entry("hanukkah", "The Story of Hanukkah"), entry("fixed", "Fixed", false)]);
   await page.goto("/create.html");
   await expect(page.getByRole("heading", { level: 1, name: "Make your family's book" })).toBeVisible();
   await expect(page.getByRole("group", { name: "Which book?" })).toHaveCount(0);
   await start(page);
   await expect.poll(() => seen.bodies.length).toBe(1);
-  expect(seen.bodies[0]).toEqual({ consent: true, adult: true, termsVersion: TERMS_VERSION });
+  expect(seen.bodies[0]).toEqual({ consent: true, adult: true, termsVersion: TERMS_VERSION, baseBook: "hanukkah" });
 });
 
-test("two personalizable books: a choice with Hanukkah preselected, and the chosen id is sent", async ({ page }) => {
+test("two personalizable books: a choice with the first preselected, and the chosen id is sent", async ({ page }) => {
   const seen = await mock(page, [entry("hanukkah", "The Story of Hanukkah"), entry("purim", "The Story of Purim")]);
   await page.goto("/create.html");
   const group = page.getByRole("group", { name: "Which book?" });
@@ -60,7 +60,7 @@ test("two personalizable books: a choice with Hanukkah preselected, and the chos
   expect(seen.bodies[0]).toEqual({ consent: true, adult: true, termsVersion: TERMS_VERSION, baseBook: "purim" });
 });
 
-test("a failed catalog fetch hides the choice and the wizard still starts (Hanukkah)", async ({ page }) => {
+test("a failed catalog fetch hides the choice and the wizard still starts", async ({ page }) => {
   const seen = await mock(page, []);
   await page.route("**/api/catalog", (route) => route.fulfill({ status: 500, json: { error: "x" } }));
   await page.goto("/create.html");
@@ -69,4 +69,15 @@ test("a failed catalog fetch hides the choice and the wizard still starts (Hanuk
   await start(page);
   await expect.poll(() => seen.bodies.length).toBe(1);
   expect(seen.bodies[0]).toEqual({ consent: true, adult: true, termsVersion: TERMS_VERSION });
+});
+
+test("the default follows the catalog order, not the id", async ({ page }) => {
+  const seen = await mock(page, [entry("purim", "The Story of Purim"), entry("hanukkah", "The Story of Hanukkah")]);
+  await page.goto("/create.html");
+  const group = page.getByRole("group", { name: "Which book?" });
+  await expect(group.getByRole("radio", { name: "The Story of Purim" })).toBeChecked();
+  await expect(page.locator("#start-intro")).toContainText('"The Story of Purim"');
+  await start(page);
+  await expect.poll(() => seen.bodies.length).toBe(1);
+  expect(seen.bodies[0]).toEqual({ consent: true, adult: true, termsVersion: TERMS_VERSION, baseBook: "purim" });
 });
