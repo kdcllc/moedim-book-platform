@@ -576,7 +576,7 @@ export interface BookFamilyReadiness {
 }
 
 /** Extra picture checks a book opts into; the same shape as `checks` in book.json. */
-export interface BookChecks {
+interface BookChecks {
   /** Count the Temple lampstand's seven branches and keep the lampstand rules in family books. */
   lampstand: boolean;
 }
