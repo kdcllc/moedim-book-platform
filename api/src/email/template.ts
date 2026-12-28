@@ -1,7 +1,7 @@
 // The branded sign-in email: English only, inline styles, no images, no tracking.
 import type { EmailMessage } from "./ports.js";
 
-const TITLE = "The Story of Hanukkah";
+const TITLE = "moedim.dev books";
 const EXPIRY = "This code expires soon. If it stops working, ask for a new one.";
 const IGNORE = "If you didn't ask for this code, you can ignore this email.";
 const PUBLISHER = "moedim.dev";

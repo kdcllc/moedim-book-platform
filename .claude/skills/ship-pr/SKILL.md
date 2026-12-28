@@ -1,6 +1,6 @@
 ---
 name: ship-pr
-description: Summarize all commits on the current branch into a rich pull request — an executive (manager-facing) summary plus a technical breakdown — then create it on GitHub, Azure DevOps, or GitLab, or print a draft/hand-over fallback. Phase 7 of the The Maccabees Book App orchestration lifecycle; also usable standalone when the user says "open a PR" or "ship this branch".
+description: Summarize all commits on the current branch into a rich pull request — an executive (manager-facing) summary plus a technical breakdown — then create it on GitHub, Azure DevOps, or GitLab, or print a draft/hand-over fallback. Phase 7 of the moedim.dev books orchestration lifecycle; also usable standalone when the user says "open a PR" or "ship this branch".
 disable-model-invocation: true
 ---
 
@@ -126,7 +126,7 @@ git diff "$PR_TARGET_REMOTE/$BASE"...HEAD --stat
 
 Inspect the actual changes in the most-changed files. Group changes by area so the
 technical breakdown reflects real structure — use the project's layers:
-Book content (story/, public/book/book.json: story, glossary, cast, prompts; scripts/build-book.mjs, write-prompts.mjs, validate-book.mjs) → Art (art/, public/images, public/coloring via generate-images + scripts/generate-images.sh, art-copies.mjs, check-lampstand.mjs) → Reader app (src/*.ts, src/styles.css, index.html) → Family-book pipeline and print PDF (scripts/family/, prompts/family/, scripts/pdf/) → Family-book wizard and local API (src/create/, src/admin/, create.html, admin.html, sign-in pages, scripts/create-api/) → Hosted API (api/: Azure Functions v4, api/mock-foundry) → PWA shell & deploy (public/sw.js, manifest.webmanifest, staticwebapp.config.json, .github/workflows) → Infra (modules/, resources/<domain>/, Terraform workflows; plan only, never applied without the owner).
+Book contract and content (docs/guide/book-format.md, docs/family-book/book-engine.md, src/types.ts, src/create/api-types.ts, scripts/validate-book.mjs; books live in storage and are made in the admin Books view) → Book engine (scripts/engine/, prompts/engine/) → Family-book pipeline and print PDF (scripts/family/, prompts/family/, scripts/pdf/) → Reader app and home (src/*.ts, src/home/, src/styles.css, index.html, sign-in pages) → Family-book wizard, admin and local API (src/create/, src/admin/, create.html, admin.html, scripts/create-api/) → Hosted API (api/: Azure Functions v4, api/mock-foundry) → PWA shell & deploy (public/sw.js, manifest.webmanifest, staticwebapp.config.json, .github/workflows) → Infra (modules/, resources/<domain>/, Terraform workflows; plan only, never applied without the owner).
 
 ### Step 5: Draft the PR title + body
 

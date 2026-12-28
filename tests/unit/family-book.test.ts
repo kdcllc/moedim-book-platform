@@ -16,7 +16,10 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // @ts-expect-error plain .mjs script, no type declarations
-const { HANUKKAH_PROFILE } = (await import("../../scripts/family/profile.mjs")) as Record<string, any>;
+const { LEGACY_HANUKKAH_PROFILE: HANUKKAH_PROFILE } = (await import("../../scripts/family/profile.mjs")) as Record<
+  string,
+  any
+>;
 
 // The Foundry SDK and the PDF builder are mocked to count how often they are built or loaded; no test reaches the network.
 const spies = vi.hoisted(() => ({ sdkBuilt: 0, pdfModuleLoaded: 0, pdfBuilt: 0 }));
@@ -391,6 +394,21 @@ describe("family-book: dry run", () => {
     expect(base.expected).toBeGreaterThan(none.expected);
     expect(base.worst).toBeGreaterThanOrEqual(none.worst); // the worst case already allows a check on every coloring page
     expect(Object.keys(base).sort()).toEqual(["expected", "lines", "worst"]);
+  });
+
+  it("estimateRun for a book without the lampstand adds no lampstand cost", () => {
+    const args = {
+      family: FAMILY,
+      photos: { ima: ["a"], ava: ["a"], noah: ["a"] },
+      foundation,
+      quality: "medium",
+      model: "claude-opus-5-5-fast",
+    };
+    const on = mod.estimateRun({ ...args, profile: HANUKKAH_PROFILE });
+    const off = mod.estimateRun({ ...args, profile: { ...HANUKKAH_PROFILE, lampstand: false } });
+    expect(off.lines.join("\n")).toContain("G  0 lampstand check(s)");
+    expect(off.expected).toBeLessThan(on.expected);
+    expect(off.worst).toBeLessThan(on.worst);
   });
 
   it("exits 0 with a warning line when the keys are missing", async () => {

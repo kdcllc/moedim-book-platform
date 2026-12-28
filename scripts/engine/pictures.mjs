@@ -281,9 +281,9 @@ function scenePrompt(project, page) {
 }
 
 /** Claude vision check of one picture. Returns the problems; a check that cannot run is a warning, never a stop (but a spend stop is). */
-async function checkPicture(d, page, buf) {
+async function checkPicture(d, project, page, buf) {
   const expected = page.scene.cast?.length ?? 0;
-  const lamp = expectsLampstand({ image: { prompt: page.scene.prompt } });
+  const lamp = project.checks?.lampstand === true && expectsLampstand({ image: { prompt: page.scene.prompt } });
   d.client ??= createClaude(d.config.claude);
   try {
     await d.pacer.wait();
@@ -340,7 +340,7 @@ async function saveWithCopy(l, kind, stem, buf, d) {
  * Draws the page pictures that are missing or stale (words changed since the picture), or the named `pages`
  * with `redo`. The approved sheets of the cast on the page are the reference images (an edit call); a page
  * with no sheet to show uses plain generation. Each picture is saved first, then checked (people, writing,
- * lampstand where the scene names one); a failed check is redrawn once and the redraw saved as a second change,
+ * lampstand where the book has `checks.lampstand` and the scene names one); a failed check is redrawn once and the redraw saved as a second change,
  * then kept with a warning. Other free-form problems of the check are warnings only.
  */
 export async function drawPictures(
@@ -402,14 +402,14 @@ export async function drawPictures(
         continue;
       }
       try {
-        let verdict = await checkPicture(d, page, out.buf);
+        let verdict = await checkPicture(d, project, page, out.buf);
         const notes = [...verdict.notes];
         if (verdict.problems.length > 0) {
           const fix = `${prompt}\n\nFIX: ${verdict.problems.join(" ")}`;
           const again = await callImage(d, { step: "picture-redraw", prompt: fix, references });
           if (again.buf) {
             await keep(again.buf);
-            verdict = await checkPicture(d, page, again.buf);
+            verdict = await checkPicture(d, project, page, again.buf);
             notes.push(...verdict.notes);
           }
           if (verdict.problems.length > 0)

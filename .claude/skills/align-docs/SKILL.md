@@ -1,6 +1,6 @@
 ---
 name: align-docs
-description: Align all repository documentation to shipped code after a feature is implemented — Phase 6 of the The Maccabees Book App orchestration lifecycle. Updates every markdown surface (READMEs, docs/, agent/skill files) EXCEPT _memory/ (orchestrator-managed scratch, loop ledgers, records, quarantine, kit README — read-only for docs work). Runs after the final audit and Quality Checks pass, or when the user asks to sync documentation with recent changes.
+description: Align all repository documentation to shipped code after a feature is implemented — Phase 6 of the moedim.dev books orchestration lifecycle. Updates every markdown surface (READMEs, docs/, agent/skill files) EXCEPT _memory/ (orchestrator-managed scratch, loop ledgers, records, quarantine, kit README — read-only for docs work). Runs after the final audit and Quality Checks pass, or when the user asks to sync documentation with recent changes.
 disable-model-invocation: true
 ---
 
@@ -24,7 +24,7 @@ never code**.
    already-accurate prose **verbatim**. Prefer surgical edits over rewrites; a
    justified no-op for an already-correct doc is a valid outcome.
 5. **Research scratch.** `_memory/work/research/` is read-only
-   source material; promote only implemented ground truth into README.md.
+   source material; promote only implemented ground truth into docs/guide/book-format.md.
 
 ## Documentation surface map
 
@@ -35,10 +35,10 @@ files. Kit-owned files listed in `orchestration-kit.manifest.json` (the emitted
 overwrites them, and the autonomous loop treats them as protected paths. Fix a stale
 claim there in the kit's source instead.
 
-- Book format or content rules → README.md (The story, Making the images)
-- Image pipeline → README.md, .claude/skills/generate-images/SKILL.md
-- Reader features → README.md feature list
-- Deploy/CI → README.md Host on Azure
+- Book format or content rules → docs/guide/book-format.md, docs/family-book/book-engine.md
+- Making and changing books → docs/guide/admin-books.md, .claude/skills/book-admin/SKILL.md
+- Reader features → README.md feature list, docs/guide/reader.md
+- Deploy/CI → docs/guide/hosting.md
 - Agent/skill behaviour → CLAUDE.md, .claude/skills/*/SKILL.md
 
 ## Subagents

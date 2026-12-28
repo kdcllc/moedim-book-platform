@@ -427,7 +427,8 @@ describe("drawPictures", () => {
   it("applies the lampstand rule only where the scene names a lampstand", async () => {
     const six = { present: true, branches: 6 };
     checkAnswers = [{ ...GOOD, lampstand: six }];
-    const plain = await drawPictures({ project: project([page(1)]), dir }, deps());
+    const opted = { checks: { lampstand: true } };
+    const plain = await drawPictures({ project: { ...project([page(1)]), ...opted }, dir }, deps());
     expect(fetchCalls).toHaveLength(1); // a lampstand in a scene that names none is no problem
     expect(plain.warnings).toEqual([]);
     fetchCalls = [];
@@ -438,9 +439,23 @@ describe("drawPictures", () => {
     const lamp = project([
       page(2, { scene: { prompt: "The Temple lampstand burns.", alt: "", cast: [], forText: "x" } }),
     ]);
-    const res = await drawPictures({ project: lamp, dir }, deps());
+    const res = await drawPictures({ project: { ...lamp, ...opted }, dir }, deps());
     expect(fetchCalls).toHaveLength(2);
     expect(fetchCalls[1]?.prompt).toContain("6 branches");
+    expect(res.warnings).toEqual([]);
+  });
+
+  it.each([
+    ["no checks", {}],
+    ["checks.lampstand false", { checks: { lampstand: false } }],
+  ])("ignores the lampstand answer for a book with %s", async (_name, optOut) => {
+    checkAnswers = [{ ...GOOD, lampstand: { present: true, branches: 6 } }];
+    const lamp = project([
+      page(2, { scene: { prompt: "The Temple lampstand burns.", alt: "", cast: [], forText: "x" } }),
+    ]);
+    const res = await drawPictures({ project: { ...lamp, ...optOut }, dir }, deps());
+    expect(claudeCalls).toHaveLength(1);
+    expect(fetchCalls).toHaveLength(1);
     expect(res.warnings).toEqual([]);
   });
 

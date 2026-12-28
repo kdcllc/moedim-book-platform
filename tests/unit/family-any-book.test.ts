@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-// Family books for any book: the Hanukkah prompts stay byte-identical to commit 35b5940 (tests/fixtures/family-golden),
+// Family books for any book: every book's prompts come from its family profile (or the legacy data file),
 // another book's whole run on fakes never says anything of Hanukkah, and a finished order resumes with no paid call.
 vi.mock("@anthropic-ai/foundry-sdk", () => ({
   default: class {
@@ -30,7 +30,7 @@ const lib = (await import("../../scripts/family/lib.mjs")) as Any;
 // @ts-expect-error plain .mjs script, no type declarations
 const profileMod = (await import("../../scripts/family/profile.mjs")) as Any;
 // @ts-expect-error plain .mjs script, no type declarations
-const pagesMod = (await import("../../scripts/family/pages.mjs")) as Any;
+const pagesMod = (await import("../../scripts/family/book-pages.mjs")) as Any;
 // @ts-expect-error plain .mjs script, no type declarations
 const orderMod = (await import("../../scripts/family/order.mjs")) as Any;
 // @ts-expect-error plain .mjs script, no type declarations
@@ -39,9 +39,10 @@ const mouseMod = (await import("../../scripts/family/mouse-spot.mjs")) as Any;
 const bookMod = (await import("../../scripts/family/book.mjs")) as Any;
 
 const REAL = join(__dirname, "..", "..");
-const GOLDEN = JSON.parse(
-  readFileSync(join(REAL, "tests", "fixtures", "family-golden", "hanukkah.json"), "utf8"),
-) as Any;
+/** The member budgets of the Hanukkah fixture for PEOPLE. */
+const GOLDEN = {
+  budgets: { "0": 2, "3": 4, "4": 4, "5": 4, "7": 4, "10": 4, "14": 2, "16": 2, "17": 2, "19": 4, "20": 3 },
+};
 const HANUKKAH_BOOK = join(REAL, "tests", "fixtures", "books", "hanukkah", "book.json");
 const PEOPLE = [
   { id: "ima", name: "Miriam", role: "ima", ageGroup: "adult" },
@@ -49,33 +50,62 @@ const PEOPLE = [
   { id: "savta", name: "Rivka", role: "savta", ageGroup: "older-adult" },
 ];
 
-describe("Hanukkah family prompts are byte-identical to commit 35b5940", () => {
-  it.each(Object.keys(GOLDEN.prompts))("prompt %s renders to the captured text and version", (name) => {
-    const p = lib.loadPrompt(name);
-    expect(p.version).toBe(GOLDEN.prompts[name].version);
-    expect(p.text).toBe(GOLDEN.prompts[name].text);
-    expect(lib.loadPrompt(name, profileMod.HANUKKAH_PROFILE).text).toBe(GOLDEN.prompts[name].text);
+const PROMPTS = [
+  "photo-check",
+  "appearance",
+  "character-sheet",
+  "member-plan",
+  "page-scene",
+  "quality-check",
+  "consistency",
+  "lampstand-check",
+  "coloring",
+];
+const LEGACY = profileMod.LEGACY_HANUKKAH_PROFILE;
+const { lampstand: _lampstand, ...LEGACY_FAMILY } = LEGACY;
+const migrated = () => ({
+  ...JSON.parse(readFileSync(HANUKKAH_BOOK, "utf8")),
+  family: LEGACY_FAMILY,
+  checks: { lampstand: true },
+});
+
+describe("Hanukkah family prompts come from the generic builder", () => {
+  it("a book with its own family and the fixture under the legacy rule render the same text", () => {
+    const fixture = JSON.parse(readFileSync(HANUKKAH_BOOK, "utf8"));
+    expect(fixture.family).toBeUndefined();
+    const own = profileMod.familyProfile(migrated(), "hanukkah");
+    const legacy = profileMod.familyProfile(fixture, "hanukkah");
+    const all: string[] = [];
+    for (const name of PROMPTS) {
+      const text = lib.loadPrompt(name, own).text;
+      expect(lib.loadPrompt(name, legacy).text, name).toBe(text);
+      all.push(text);
+    }
+    expect(all.join("\n")).toContain(LEGACY.setting);
+    expect(all.join("\n")).not.toMatch(/Hanukkah picture book|hanukkiyah/i);
   });
 
-  it("the forbidden words, hero ids, scene checks, budgets, mouse spots and outfit lines are the captured ones", () => {
-    const bad = profileMod
-      .pageBadWords()
-      .map((w: Any) => ({ kind: w.kind, word: w.word, source: w.re.source, flags: w.re.flags }));
-    expect(bad).toEqual(GOLDEN.pageBad);
-    expect(profileMod.heroCastIds()).toEqual(GOLDEN.heroCastIds);
-    const members = PEOPLE;
-    const got = GOLDEN.checks.map((c: Any) => {
-      const page = { image: { cast: c.kind === "modern" ? ["modern"] : ["family"] } };
-      return pagesMod.checkScene(page, members, { members: ["ima", "kid"], prompt: c.text, alt: "x" });
-    });
-    expect(got).toEqual(GOLDEN.checks.map((c: Any) => c.problems));
-    const book = JSON.parse(readFileSync(HANUKKAH_BOOK, "utf8"));
-    expect(orderMod.pageBudgets(book, PEOPLE, profileMod.HANUKKAH_PROFILE)).toEqual(GOLDEN.budgets);
-    expect(mouseMod.pickMouseSpots("order-golden", [0, 3, 7, 19])).toEqual(GOLDEN.mouseSpots);
-    for (const kind of ["modern", "historical"])
-      expect(
-        `Keep each person recognisable from their sheet, in the outfit this scene needs (${profileMod.outfitNote(profileMod.HANUKKAH_PROFILE, kind)}).`,
-      ).toBe(GOLDEN.referenceNote[kind]);
+  it("lampstand rules appear only for a profile with lampstand", () => {
+    for (const name of PROMPTS.filter((n) => n !== "lampstand-check")) {
+      expect(lib.loadPrompt(name, { ...LEGACY, lampstand: false }).text, name).not.toMatch(/lampstand/i);
+    }
+    expect(JSON.stringify(profileMod.profileFacts({ ...LEGACY, lampstand: false }).periodDetails)).not.toMatch(
+      /lampstand/i,
+    );
+    for (const name of ["page-scene", "quality-check", "coloring"])
+      expect(lib.loadPrompt(name, LEGACY).text, name).toMatch(/seven/i);
+    expect(lib.loadPrompt("page-scene", LEGACY).text).toContain("seven lamps on seven branches");
+    expect(lib.loadPrompt("quality-check", LEGACY).text).toContain("exactly seven branches");
+  });
+
+  it("lampstand follows the book's checks; only the legacy rule assumes it", () => {
+    const book = (extra: Any) => familyOf({ family: PROFILE, ...extra });
+    const familyOf = (b: Any) => profileMod.familyProfile(b, "reedtown").lampstand;
+    expect(book({})).toBe(false);
+    expect(book({ checks: { lampstand: true } })).toBe(true);
+    expect(profileMod.familyProfile({}, "hanukkah").lampstand).toBe(true);
+    expect(profileMod.familyProfile({ checks: {} }, "hanukkah").lampstand).toBe(false);
+    expect(profileMod.familyProfile({ family: PROFILE }, "hanukkah").lampstand).toBe(false);
   });
 });
 
@@ -319,10 +349,10 @@ describe("a family run of a book that is not Hanukkah", () => {
 });
 
 describe("family profile rules", () => {
-  it("gives Hanukkah its built-in profile, a book its own, and refuses a book with neither", () => {
+  it("gives an old Hanukkah book the legacy profile, a book its own, and refuses a book with neither", () => {
     const hk = JSON.parse(readFileSync(HANUKKAH_BOOK, "utf8"));
-    expect(profileMod.familyProfile(hk, "hanukkah")).toBe(profileMod.HANUKKAH_PROFILE);
-    expect(profileMod.familyProfile(syntheticBook(), "reedtown")).toEqual(PROFILE);
+    expect(profileMod.familyProfile(hk, "hanukkah")).toEqual(LEGACY);
+    expect(profileMod.familyProfile(syntheticBook(), "reedtown")).toEqual({ ...PROFILE, lampstand: false });
     expect(() => profileMod.familyProfile(hk, "purim")).toThrow(/not ready for families/);
   });
 
@@ -340,8 +370,7 @@ describe("family profile rules", () => {
   });
 
   it("another book's rendered prompts hold none of the Hanukkah words", () => {
-    for (const name of Object.keys(GOLDEN.prompts)) {
-      if (name === "probe-edit") continue;
+    for (const name of PROMPTS) {
       expect(lib.loadPrompt(name, PROFILE).text, name).not.toMatch(BANNED);
     }
     expect(mouseMod.pickMouseSpots("x", [1], profileMod.profileFacts(PROFILE).mouseParts)[1].sentence).not.toMatch(
@@ -349,18 +378,15 @@ describe("family profile rules", () => {
     );
   });
 
-  it("the Hanukkah book always uses the built-in profile, whatever family field its book.json has", () => {
+  it("the Hanukkah book's own family field wins over the legacy values", () => {
     const hk = { ...JSON.parse(readFileSync(HANUKKAH_BOOK, "utf8")), family: PROFILE };
-    const got = profileMod.familyProfile(hk, "hanukkah");
-    expect(got).toBe(profileMod.HANUKKAH_PROFILE);
-    for (const name of Object.keys(GOLDEN.prompts))
-      expect(lib.loadPrompt(name, got).text).toBe(GOLDEN.prompts[name].text);
+    expect(profileMod.familyProfile(hk, "hanukkah")).toEqual({ ...PROFILE, lampstand: false });
   });
 
   it("pageBudgets and buildOrderBook never read a book's own family field: the profile is the caller's", () => {
     const hk = JSON.parse(readFileSync(HANUKKAH_BOOK, "utf8"));
     const own = { ...hk, family: { ...PROFILE, heroes: [] } };
-    expect(orderMod.pageBudgets(own, PEOPLE, profileMod.HANUKKAH_PROFILE)).toEqual(GOLDEN.budgets);
+    expect(orderMod.pageBudgets(own, PEOPLE, LEGACY)).toEqual(GOLDEN.budgets);
     expect(orderMod.pageBudgets(own, PEOPLE, PROFILE)).not.toEqual(GOLDEN.budgets);
     const replaced = { 4: { image: { file: "orders/o/images/p4.png" }, hiddenMouse: { hint: "behind a jar" } } };
     const pz = {
@@ -371,7 +397,7 @@ describe("family profile rules", () => {
       people: [],
       pages: [],
     };
-    const plain = orderMod.buildOrderBook(own, pz, replaced, profileMod.HANUKKAH_PROFILE);
+    const plain = orderMod.buildOrderBook(own, pz, replaced, LEGACY);
     expect(plain.family).toBeUndefined();
     expect(plain.pages.find((p: Any) => p.number === 4).hiddenMouse).toEqual({ hint: "behind a jar" });
     const named = orderMod.buildOrderBook(own, pz, replaced, PROFILE);
@@ -424,15 +450,53 @@ describe("a finished Hanukkah order resumed after this change", () => {
     expect(second.exitCode).toBe(0);
     expect(claude.length).toBe(0);
     expect(images.length).toBe(0);
-    // the same book with a different family field of its own: still no call
-    writeFileSync(
-      join(dir, "book.json"),
-      JSON.stringify({ ...JSON.parse(readFileSync(HANUKKAH_BOOK, "utf8")), family: PROFILE }),
-    );
+    // an order pins an immutable version, so a pinned book never gains `family`: resumed again, still no call
+    writeFileSync(join(dir, "book.json"), readFileSync(HANUKKAH_BOOK));
     const third = await bookMod.runFamilyBook({ folder, orderId: ID }, deps("hanukkah"));
     expect(third.exitCode).toBe(0);
     expect(claude.length + images.length).toBe(0);
     expect(createHash("sha256").update(readFileSync(bookFile)).digest("hex")).toBe(before);
     expect(existsSync(join(root, "orders-work", ID, "plan.json"))).toBe(true);
+  });
+
+  it("redoes no paid work for scenes and pictures written before the profile had its own texts", async () => {
+    const dir = join(root, "public", "book");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "book.json"), readFileSync(HANUKKAH_BOOK));
+    const folder = makeFolder();
+    expect((await bookMod.runFamilyBook({ folder, orderId: ID }, deps("hanukkah"))).exitCode).toBe(0);
+    const work = join(root, "orders-work", ID);
+    const readJson = (name: string) => JSON.parse(readFileSync(join(work, name), "utf8"));
+    const sha = (text: string) => createHash("sha256").update(text).digest("hex");
+    // the old mouse sentence named more of the mouse
+    const scenes = readJson("scenes.json");
+    for (const scene of Object.values<Any>(scenes.pages))
+      scene.mouseHidingSpot.sentence = scene.mouseHidingSpot.sentence.replace(
+        /so only .* peek out\.$/,
+        "so only its head, ears, tiny shield and the tip of its spear peek out.",
+      );
+    writeFileSync(join(work, "scenes.json"), JSON.stringify(scenes));
+    // the old picture request of a historical page named a shorter outfit
+    const state = readJson("pages.json");
+    let historical = 0;
+    for (const rec of Object.values<Any>(state.pages)) {
+      const sent = images.find((p) => sha(p) === rec.promptSha) as string;
+      expect(sent).toBeDefined();
+      if (sent.endsWith("(modern clothing).")) continue;
+      historical++;
+      rec.promptSha = sha(
+        sent.replace(/(in the outfit this scene needs) \(.*\)\.$/s, "$1 (Judean clothing of about 165 BC)."),
+      );
+    }
+    expect(historical).toBeGreaterThan(0);
+    writeFileSync(join(work, "pages.json"), JSON.stringify(state));
+    const bookFile = join(root, "public", "orders", ID, "book.json");
+    const before = sha(readFileSync(bookFile, "utf8"));
+    claude = [];
+    images = [];
+    expect((await bookMod.runFamilyBook({ folder, orderId: ID }, deps("hanukkah"))).exitCode).toBe(0);
+    expect(claude.length).toBe(0);
+    expect(images.length).toBe(0);
+    expect(sha(readFileSync(bookFile, "utf8"))).toBe(before);
   });
 });

@@ -1,6 +1,15 @@
 import "./styles.css";
 import { readerSignInHelp } from "./account-help";
-import { bookUrls, contentCacheName, markNoindex, setSearchTags, WAKING_LINE, type WaitState } from "./books";
+import {
+  bareBookId,
+  bookUrls,
+  contentCacheName,
+  markNoindex,
+  namesBook,
+  setSearchTags,
+  WAKING_LINE,
+  type WaitState,
+} from "./books";
 import { downloadColoring, printColoring } from "./coloring";
 import { loadMe, signInPageHref } from "./create/account";
 import { DEFAULT_BOOK_ID } from "./create/api-types";
@@ -56,8 +65,10 @@ const ui = {
 // "/?book=<id>" opens a catalog book; it is ignored when "share" or "order" is present.
 // "/?preview=<id>" opens a draft for an admin; it wins over all of them (see `readerPlan`).
 const plan = readerPlan(location.search);
-const { previewId, shareToken, orderId, hasSource, bookId, badShare } = plan;
-const bookKey = plan.positionKey;
+const { previewId, shareToken, orderId, hasSource, badShare } = plan;
+let { bookId, positionKey: bookKey } = plan;
+// A bare address opens the catalog's first published book: `start` asks which one that is.
+let bareUnresolved = !plan.isPrivate && !hasSource && !namesBook(location.search);
 // A preview, family or shared book is private: search engines are asked to skip the page before anything is drawn.
 if (plan.noindex) markNoindex();
 const contentCache = (): string => contentCacheName(bookId ?? DEFAULT_BOOK_ID);
@@ -112,14 +123,17 @@ function showWait(state: WaitState): void {
   if (line.textContent !== text) line.textContent = text;
 }
 
-// Until the book's own title is known, another book's page must not name Hanukkah (the static page does).
-if (plan.isPrivate || (bookId !== null && bookId !== DEFAULT_BOOK_ID)) {
-  ui.title.textContent = "moedim.dev";
-  document.title = "moedim.dev";
-}
+// Until the book's own title is known, the page names no book.
+ui.title.textContent = "moedim.dev books";
+document.title = "moedim.dev books";
 
 async function start(): Promise<void> {
   if (badShare) throw new BookLoadError("shared book: invalid link", 404);
+  if (bareUnresolved) {
+    showWait("loading");
+    ({ bookId, positionKey: bookKey } = readerPlan(location.search, await bareBookId()));
+    bareUnresolved = false;
+  }
   if (bookId === null) throw new BookLoadError("book: invalid id", 404);
   data = await loadBook(orderId, shareToken, bookId, showWait, previewId);
   const titleLine = data.book.personalization?.titleLine;
@@ -1127,12 +1141,19 @@ if ("serviceWorker" in navigator && import.meta.env.PROD) {
   });
 }
 
+/** A notice's way out: the home page in wizard builds, else the reader's bare address. */
+function homeLink(): HTMLAnchorElement {
+  const a = el("a", "notice-btn", CREATE_AVAILABLE ? "See the books" : "Read a book");
+  a.href = "/";
+  return a;
+}
+
 function fail(err: unknown): void {
   ui.stage.textContent = "";
   const status = err instanceof BookLoadError ? err.status : 0;
   const sharedHandled = (!!shareToken || badShare) && (status === 404 || status === 401);
-  // Only an explicit non-default ?book= id gets the "not found" message; the default book keeps the generic error.
-  const bookMissing = !plan.isPrivate && !badShare && !hasSource && bookId !== DEFAULT_BOOK_ID && status === 404;
+  // Only an explicit ?book= id gets the "not found" message; a bare address keeps the generic error.
+  const bookMissing = !plan.isPrivate && !badShare && !hasSource && namesBook(location.search) && status === 404;
   const handled = bookMissing || sharedHandled || (!!orderId && ORDERS_VIA_API && (status === 401 || status === 404));
   const refused = previewRefused(previewId, status);
   if (handled || refused) console.warn(err);
@@ -1144,17 +1165,15 @@ function fail(err: unknown): void {
     return;
   }
   if (bookMissing) {
-    // The page header must not name Hanukkah's book above a "not found" message.
-    ui.title.textContent = "moedim.dev";
-    document.title = "Book not found — moedim.dev";
+    // The page header must not name a book above a "not found" message.
+    ui.title.textContent = "moedim.dev books";
+    document.title = "Book not found — moedim.dev books";
     document.body.classList.add("reader-notice");
     const box = el("div", "notice-box");
     const h = el("h2", undefined, "This book was not found.");
     h.tabIndex = -1;
     const links = el("p", "notice-links");
-    const back = el("a", "notice-btn", CREATE_AVAILABLE ? "Back to the library" : "Read the Hanukkah book");
-    back.href = CREATE_AVAILABLE ? "/library.html" : "/";
-    links.append(back);
+    links.append(homeLink());
     box.append(h, links);
     ui.stage.append(box);
     h.focus();
@@ -1178,9 +1197,7 @@ function fail(err: unknown): void {
       box.append(readerSignInHelp(signInPageHref(location.pathname + location.search + location.hash)));
     } else {
       const links = el("p", "notice-links");
-      const hanukkahLink = el("a", "notice-btn", "Read the Hanukkah book");
-      hanukkahLink.href = CREATE_AVAILABLE ? "/?book=hanukkah" : "/";
-      links.append(hanukkahLink);
+      links.append(homeLink());
       if (CREATE_AVAILABLE) {
         const make = el("a", "notice-btn", "Make a book");
         pointToMaker(make);

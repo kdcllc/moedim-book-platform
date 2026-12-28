@@ -1,6 +1,6 @@
 ---
 name: research
-description: Research → Plan workflow for The Maccabees Book App topics needing external investigation — produces a research prompt, ingests the report, and yields an evaluated goal/task structure. Opt-in — runs only when the user types /research.
+description: Research → Plan workflow for moedim.dev books topics needing external investigation — produces a research prompt, ingests the report, and yields an evaluated goal/task structure. Opt-in — runs only when the user types /research.
 disable-model-invocation: true
 ---
 
@@ -17,21 +17,21 @@ access**. You coordinate four phases; the output enters `feature` at Phase 3 (go
 
 Write `_memory/work/research/<topic>/prompt.md` from `templates/research-prompt.md`. The prompt must
 be self-contained (the researcher cannot see this repo): include the relevant facts from
-README.md and the domain skill, the exact questions to answer, and the
+docs/guide/book-format.md and the domain skill, the exact questions to answer, and the
 required report structure. The user copy-pastes it to their external research tool.
 
 ## Phase 2 — Ingest the report
 
 Save the returned report as `_memory/work/research/<topic>/report.md` (structure per
 `templates/research-report.md`). Read it critically: flag claims that contradict
-README.md or the codebase, and list open questions back to the user. Write
+docs/guide/book-format.md or the codebase, and list open questions back to the user. Write
 that ingestion review to `_memory/work/research/<topic>/review.md`.
 
 **Promote:** write the curated brief `_memory/research/<topic>.md` from
 `templates/research-brief.md` (`status: ingested`), then add or update the topic's row in
 `_memory/research/README.md` (create it from `templates/research-index.md` only when
 missing, replacing the sample row with this first real row). Only implemented facts go
-into README.md; `_memory/work/research/` stays scratch. Briefs are tracked and
+into docs/guide/book-format.md; `_memory/work/research/` stays scratch. Briefs are tracked and
 orchestrator-owned — worker tasks never write `_memory/research/`.
 
 **Archive:** one `research-ingest` after ingestion review per
@@ -43,7 +43,7 @@ path `_memory/research/<topic>.md`; add the new id to the brief's `memory:` list
 ## Phase 3 — High-level plan
 
 Collaborative planning with the user (use Plan Mode if available): approach options with
-tradeoffs, chosen direction, affected layers (Book content (story/, public/book/book.json: story, glossary, cast, prompts; scripts/build-book.mjs, write-prompts.mjs, validate-book.mjs) → Art (art/, public/images, public/coloring via generate-images + scripts/generate-images.sh, art-copies.mjs, check-lampstand.mjs) → Reader app (src/*.ts, src/styles.css, index.html) → Family-book pipeline and print PDF (scripts/family/, prompts/family/, scripts/pdf/) → Family-book wizard and local API (src/create/, src/admin/, create.html, admin.html, sign-in pages, scripts/create-api/) → Hosted API (api/: Azure Functions v4, api/mock-foundry) → PWA shell & deploy (public/sw.js, manifest.webmanifest, staticwebapp.config.json, .github/workflows) → Infra (modules/, resources/<domain>/, Terraform workflows; plan only, never applied without the owner)).
+tradeoffs, chosen direction, affected layers (Book contract and content (docs/guide/book-format.md, docs/family-book/book-engine.md, src/types.ts, src/create/api-types.ts, scripts/validate-book.mjs; books live in storage and are made in the admin Books view) → Book engine (scripts/engine/, prompts/engine/) → Family-book pipeline and print PDF (scripts/family/, prompts/family/, scripts/pdf/) → Reader app and home (src/*.ts, src/home/, src/styles.css, index.html, sign-in pages) → Family-book wizard, admin and local API (src/create/, src/admin/, create.html, admin.html, scripts/create-api/) → Hosted API (api/: Azure Functions v4, api/mock-foundry) → PWA shell & deploy (public/sw.js, manifest.webmanifest, staticwebapp.config.json, .github/workflows) → Infra (modules/, resources/<domain>/, Terraform workflows; plan only, never applied without the owner)).
 
 ## Phase 4 — Low-level tasks
 

@@ -2,11 +2,11 @@ import { describe, expect, it } from "vitest";
 import { buildAdminNotice, buildCustomerNotice } from "../src/email/support.js";
 
 describe("support notices name the order's own book", () => {
-  it("no title argument reads as before, and null is neutral", () => {
+  it("a given title heads the notice; no title or null is neutral", () => {
     const hk = buildCustomerNotice("c@example.test", "t1", null, "The Story of Hanukkah");
     expect(hk.text.split("\n")[0]).toBe("The Story of Hanukkah");
     expect(hk.html).toContain(">The Story of Hanukkah</h1>");
-    expect(buildAdminNotice("a@example.test", "t1", null).text.split("\n")[0]).toBe("The Story of Hanukkah");
+    expect(buildAdminNotice("a@example.test", "t1", null).text.split("\n")[0]).toBe("Your family book");
     for (const m of [
       buildAdminNotice("a@example.test", "t1", null, null),
       buildCustomerNotice("c@example.test", "t1", null, "  "),

@@ -136,7 +136,7 @@ test("Send a new code asks again, and Use another email goes back to step 1", as
 
 test("the page offers a way back to the book and does not show the wizard", async ({ page }) => {
   await page.goto("/sign-in.html");
-  // waitlist goal: "/" is the dev-site home; the Hanukkah link opens the reader directly
-  await expect(page.getByRole("link", { name: "Read the Hanukkah book" })).toHaveAttribute("href", "/?book=hanukkah");
+  // waitlist goal: "/" is the dev-site home; "See the books" goes there
+  await expect(page.getByRole("link", { name: "See the books" })).toHaveAttribute("href", "/");
   await expect(page.getByRole("heading", { level: 1, name: "Make your family's book" })).toHaveCount(0);
 });

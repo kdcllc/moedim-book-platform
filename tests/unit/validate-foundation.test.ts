@@ -39,7 +39,9 @@ describe("validate-book foundation picture budget", () => {
     writeFileSync(join(root, file), Buffer.alloc(409601));
     const r = run();
     expect(r.code).toBe(1);
-    expect(r.out).toContain(`${file} is 401 KB (over the 400 KB reader budget; run npm run art:copies)`);
+    expect(r.out).toContain(
+      `${file} is 401 KB (over the 400 KB reader budget; make a smaller reader copy in the admin Books view)`,
+    );
   });
 
   it("fails a referenced coloring page of 409601 bytes, naming that coloring file", () => {
@@ -67,5 +69,33 @@ describe("validate-book foundation picture budget", () => {
     const r = run();
     expect(r.code).toBe(0);
     expect(r.out).not.toContain("reader budget");
+  });
+});
+
+describe("validate-book checks field", () => {
+  const runWith = (checks: unknown) => {
+    writeFileSync(join(root, "book", "book.json"), JSON.stringify({ ...book, checks }));
+    return run();
+  };
+
+  it("reports a checks field that is not an object, naming it", () => {
+    for (const bad of [true, null, []]) {
+      const r = runWith(bad);
+      expect(r.code).toBe(1);
+      expect(r.out).toContain('"checks" must be an object');
+    }
+  });
+
+  it("reports a lampstand that is not a boolean and an unknown key", () => {
+    const r = runWith({ lampstand: "yes", menorah: true });
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("checks.lampstand must be true or false");
+    expect(r.out).toContain('checks: unknown key "menorah"');
+  });
+
+  it("accepts a boolean lampstand", () => {
+    const r = runWith({ lampstand: true });
+    expect(r.code).toBe(0);
+    expect(r.out).not.toContain("checks");
   });
 });

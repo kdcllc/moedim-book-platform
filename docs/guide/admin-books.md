@@ -16,7 +16,7 @@ pass the cap does not start. The cost shows before you start.
    approved. If you change a page later, only that page needs approving again, and its picture is marked as old.
 4. **Characters and scenes.** Let Claude propose the art style, the characters, the glossary and a scene for each
    page, then change the style, the characters and the scenes as you like. Mark the main characters. Draw a picture of
-   each main character and approve it. For a book families may personalize, also fill in the family profile. The step
+   each main character and approve it. For a book families may personalize, also fill in the family profile. Tick the lampstand box if the pictures show the Temple lampstand and its seven branches should be checked. The step
    has three parts: style, characters and scenes. Scenes show one at a time, with a page list and **Previous** and
    **Next**; moving to another page saves what you typed.
 5. **Pictures.** Make the page pictures (they need every main character's picture approved), accept the good ones and
@@ -32,6 +32,11 @@ Every step has **Preview the book**, which opens the draft in the reader in a ne
 A page with no picture yet says "Picture not drawn yet".
 
 The rules behind these steps are in [docs/family-book/book-engine.md](../family-book/book-engine.md).
+
+**Moving the stored Hanukkah book to these settings (owner, once).** Open Hanukkah in the Books view. In
+**Characters and scenes**, fill in its family profile with the values in
+`scripts/family/legacy-hanukkah-profile.json`, tick the lampstand box and save. Then **Publish**. Its text and pictures
+stay as they are. Orders pinned to an older version keep working.
 
 **Moving files (owner, from a computer).** `npm run book:import -- --book <id> --from <folder>` moves a book from
 local folders into storage; `--dry-run` shows what would go, `--verify` reads it back, `--publish` writes the catalog entry as published (without it a new entry is a draft that readers cannot see). It moves a book in once and refuses changed files under stored names; make later changes in the admin Books view. `npm run book:pull -- <id>`

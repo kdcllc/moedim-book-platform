@@ -1,5 +1,7 @@
 # Family book, Phase 1a report
 
+Note: the local single-book tools named here were since removed in favour of the admin Books view.
+
 Date of the run: 2026-11-29 (local time, 19:57 to 20:12 UTC-5; 00:57 to 01:12 UTC on 2026-11-30). Everything below used the made-up Phase 0 family (two AI-made adult "photos", two illustrated children). No real photos were used.
 
 ## Summary and recommendation

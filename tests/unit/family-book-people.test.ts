@@ -12,7 +12,10 @@ vi.mock("../../scripts/book-utils.mjs", async (importOriginal) => ({
 const mod = (await import("../../scripts/family/book-people.mjs")) as Record<string, any>;
 // @ts-expect-error plain .mjs script, no type declarations
 const { createLedger, SpendCapError } = (await import("../../scripts/family/lib.mjs")) as Record<string, any>;
-const { checkPhotos, describePeople, chooseMode, makeSheets } = mod;
+const { checkPhotos, describePeople, chooseMode } = mod;
+// @ts-expect-error plain .mjs script, no type declarations
+const { LEGACY_HANUKKAH_PROFILE } = (await import("../../scripts/family/profile.mjs")) as Record<string, any>;
+const makeSheets = (args: Record<string, any>) => mod.makeSheets({ profile: LEGACY_HANUKKAH_PROFILE, ...args });
 
 const PNG_B64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
 const KEY_C = "claude-key-123456";

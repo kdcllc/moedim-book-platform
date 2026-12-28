@@ -384,6 +384,14 @@ describe("wizard API with the fake runner", () => {
     const pdf = await call(port, "GET", view.pdfUrl);
     expect(pdf.status).toBe(200);
     expect(pdf.headers["content-type"]).toBe("application/pdf");
+    expect(pdf.headers["content-disposition"]).toBe(`attachment; filename="hanukkah-book-${id}.pdf"`);
+    // Another base book names the download after itself; the marker is put back for the rest of the test.
+    const markerFile = join(root, "family-test", id, ".wizard.json");
+    const marker = readFileSync(markerFile, "utf8");
+    writeFileSync(markerFile, JSON.stringify({ ...JSON.parse(marker), baseBook: "purim" }));
+    const named = await call(port, "GET", view.pdfUrl);
+    writeFileSync(markerFile, marker);
+    expect(named.headers["content-disposition"]).toBe(`attachment; filename="purim-book-${id}.pdf"`);
     expect(pdf.body.subarray(0, 5).toString()).toBe("%PDF-");
     const book = JSON.parse(readFileSync(join(root, "public", "orders", id, "book.json"), "utf8"));
     expect(book.personalization.orderId).toBe(id);

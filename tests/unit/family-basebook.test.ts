@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // @ts-expect-error plain .mjs script, no type declarations
-const { HANUKKAH_PROFILE } = (await import("../../scripts/family/profile.mjs")) as Record<
+const { LEGACY_HANUKKAH_PROFILE: HANUKKAH_PROFILE } = (await import("../../scripts/family/profile.mjs")) as Record<
   string,
   Record<string, unknown>
 >;

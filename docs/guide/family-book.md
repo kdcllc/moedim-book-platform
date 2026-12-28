@@ -1,21 +1,7 @@
-## Family book feasibility test (Phase 0)
-
-Phase 0 checks, with a made-up family and a small budget, whether the image deployment and Claude can
-make personalized pages. Three scripts, run in this order:
-
-```bash
-npm run family:fixtures -- --dry-run   # plan only; then run without --dry-run: makes the test family images
-npm run family:probe -- --dry-run      # Claude vision checks and image-edit probes
-npm run family:pages -- --dry-run      # 3 personalized pages per mode
-```
-
-Every script has `--dry-run` (prints the planned calls and the estimated cost, calls nothing, writes
-nothing) and `--help`. Run the dry run first. Without it the scripts make live, paid calls, and stop
-before a call would pass `FAMILY_SPEND_CAP` (default `15`, in USD). `FAMILY_TEST_DIR` (default
-`family-test`) is where the output goes. Both are in `.env.example`. The output is git-ignored and never
-committed. The findings are written up in `docs/family-book/phase-0-report.md`. Details, data files and
-settings: [scripts/family/README.md](../../scripts/family/README.md). Nothing here edits `book.json`. The
-unit tests (`tests/unit/family-*.test.ts`) run in `npm test`.
+The base book is one you have pulled (`npm run book:pull -- <id>`). An early feasibility test is written up in
+[docs/family-book/phase-0-report.md](../family-book/phase-0-report.md). Settings:
+[scripts/family/README.md](../../scripts/family/README.md). The unit tests (`tests/unit/family-*.test.ts`) run
+in `npm test`.
 
 ## Make a family's book (Phase 1a)
 

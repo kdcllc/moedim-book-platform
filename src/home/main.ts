@@ -2,8 +2,8 @@
 // life, the waiting list, then the published books. The header is the shared site header.
 import "../library/library.css"; // the book cards
 import "./home.css";
-import { coverUrl, WAKING_LINE, type WaitState } from "../books";
-import type { CatalogEntryView } from "../create/api-types";
+import { coverUrl, firstPublished, WAKING_LINE, type WaitState } from "../books";
+import { type CatalogEntryView, DEFAULT_BOOK_ID } from "../create/api-types";
 import { bookList, loadBooks, make } from "../library/list";
 import { siteHeader } from "../shared/site-header";
 import { mountWaitlist, sendVisit } from "../waitlist/form";
@@ -15,7 +15,8 @@ function link(cls: string, text: string, href: string): HTMLAnchorElement {
   return a;
 }
 
-const hanukkahLink = (): HTMLAnchorElement => link("home-link", "Read the Hanukkah book", "/?book=hanukkah");
+/** No hero book is known when the catalog gives none, so this links to the default book. */
+const firstBookLink = (): HTMLAnchorElement => link("home-link", "Read the first book", `/?book=${DEFAULT_BOOK_ID}`);
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -76,17 +77,16 @@ const CHAPTERS: Chapter[] = [
   },
 ];
 
-function hero(): { section: HTMLElement; art: HTMLElement } {
+function hero(): { section: HTMLElement; art: HTMLElement; read: HTMLAnchorElement } {
   const section = make("section", "home-hero");
   section.setAttribute("aria-labelledby", "home-hero-title");
   const text = make("div", "home-hero-text");
   const title = make("h1", "home-hero-title", "Bible stories your family can step into.");
   title.id = "home-hero-title";
   const actions = make("div", "home-actions");
-  actions.append(
-    link("home-button home-button-primary", "Read The Story of Hanukkah", "/?book=hanukkah"),
-    link("home-button home-button-quiet", "Join the waiting list", "#join"),
-  );
+  // Names the hero book once the catalog answers.
+  const read = link("home-button home-button-primary", "Read the books", "/library.html");
+  actions.append(read, link("home-button home-button-quiet", "Join the waiting list", "#join"));
   text.append(
     make("p", "home-eyebrow", "Picture books for Messianic Jewish families"),
     title,
@@ -101,7 +101,7 @@ function hero(): { section: HTMLElement; art: HTMLElement } {
   const art = make("div", "home-hero-art");
   art.setAttribute("aria-hidden", "true");
   section.append(text, art);
-  return { section, art };
+  return { section, art, read };
 }
 
 function chapters(): HTMLElement {
@@ -126,9 +126,13 @@ function chapters(): HTMLElement {
   return section;
 }
 
-/** The hero picture: the first published book's cover, framed like a book. */
-function showCover(art: HTMLElement, books: readonly CatalogEntryView[]): void {
-  const book = books.find((b) => b.id === "hanukkah") ?? books[0];
+/** The hero book (the first published one): the button names it and its cover is framed like a book. */
+function showCover(art: HTMLElement, read: HTMLAnchorElement, books: readonly CatalogEntryView[]): void {
+  const book = firstPublished(books);
+  if (book) {
+    read.textContent = `Read ${book.title}`;
+    read.href = `/?book=${encodeURIComponent(book.id)}`;
+  }
   const src = book ? coverUrl(book.id, book.coverImage) : null;
   if (!src) return;
   const img = make("img", "home-cover");
@@ -142,19 +146,19 @@ function showCover(art: HTMLElement, books: readonly CatalogEntryView[]): void {
   art.replaceChildren(img);
 }
 
-/** Fills the section under "Read a book now". While the library wakes up (or offline) the Hanukkah book is offered. */
-async function showBooks(box: HTMLElement, art: HTMLElement): Promise<void> {
+/** Fills the section under "Read a book now". While the library wakes up (or offline) the first book is offered. */
+async function showBooks(box: HTMLElement, art: HTMLElement, read: HTMLAnchorElement): Promise<void> {
   const message = (text: string, offer: boolean): void => {
     const line = make("p", "home-message", text);
     line.setAttribute("role", "status");
-    box.replaceChildren(line, ...(offer ? [hanukkahLink()] : []));
+    box.replaceChildren(line, ...(offer ? [firstBookLink()] : []));
   };
   try {
     const books = await loadBooks((state: WaitState) => {
       if (state === "waking") message(WAKING_LINE, true);
       else message("Loading the books…", false);
     });
-    showCover(art, books);
+    showCover(art, read, books);
     if (books.length === 0) message("No books yet.", true);
     else box.replaceChildren(bookList(books));
   } catch {
@@ -168,7 +172,7 @@ export function mountHome(): void {
 
   const head = siteHeader({ current: "home" }).root;
 
-  const { section: heroSection, art } = hero();
+  const { section: heroSection, art, read } = hero();
 
   const join = make("section", "home-join");
   join.id = "join";
@@ -210,5 +214,5 @@ export function mountHome(): void {
       "Personalized Hanukkah, Purim and Genesis books for Messianic Jewish families are coming in 2027. Join the waiting list and we will tell you when they are ready.",
   });
   sendVisit(list, variant);
-  void showBooks(box, art);
+  void showBooks(box, art, read);
 }

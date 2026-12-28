@@ -60,6 +60,10 @@ async function expectStrip(page: Page, currentName: string): Promise<void> {
 }
 
 test("the step list and the book panel show at this width, and follow the order", async ({ page }) => {
+  // The panel takes the book's title from the catalog; the local API of this run stores none.
+  await page.route("**/api/catalog", (route) =>
+    route.fulfill({ json: { books: [{ id: "hanukkah", title: "The Story of Hanukkah" }], source: "database" } }),
+  );
   await start(page);
   await family(page);
   await expectStrip(page, "Photos");

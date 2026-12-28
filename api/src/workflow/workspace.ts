@@ -320,7 +320,7 @@ export async function hydrate(
   const family: Record<string, unknown> = { consent: true, people: order.family.people };
   if (order.family.titleLine) family.titleLine = order.family.titleLine;
   if (order.family.dedication) family.dedication = order.family.dedication;
-  if (base !== DEFAULT_BOOK_ID) family.baseBook = base;
+  family.baseBook = base;
   const famDir = path.join(dir, "family-test", id);
   await fsp.mkdir(famDir, { recursive: true });
   await fsp.writeFile(path.join(famDir, "family.json"), JSON.stringify(family, null, 2) + "\n");

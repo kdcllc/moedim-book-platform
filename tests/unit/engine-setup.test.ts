@@ -212,17 +212,6 @@ describe("proposeSetup: the family profile", () => {
     expect(blank.create).toHaveBeenCalledTimes(2);
   });
 
-  it("for a book with built-in family details, needs no profile and keeps none", async () => {
-    const noProfile = { ...withFamily, family: undefined };
-    const a = fakeClient([noProfile]);
-    const r = await proposeSetup({ title: "Ruth", pages, builtinFamily: true }, mk(a));
-    expect(r.status).toBe("done");
-    expect(a.create).toHaveBeenCalledTimes(1);
-    expect(r.items[0].family).toBeNull();
-    const given = await proposeSetup({ title: "Ruth", pages, builtinFamily: true }, mk(fakeClient([withFamily])));
-    expect(given.items[0].family).toBeNull();
-  });
-
   it("asks for the profile and the two bystander cast members in the prompt, with limits that match the schema", async () => {
     const client = fakeClient([withFamily]);
     await proposeSetup({ title: "Ruth", pages }, mk(client));

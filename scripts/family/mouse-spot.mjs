@@ -4,7 +4,6 @@
 // is told the spot (mouseHidingSpot in its request) and writes the mouse sentence for it.
 
 import { createHash } from "node:crypto";
-import { profileFacts } from "./profile.mjs";
 
 /**
  * The 8 outer cells of a 3x3 grid over the picture (never the centre).
@@ -59,10 +58,10 @@ function pickIndex(text, n) {
  * region and object (while the pages fit in the 8 x objects pairs).
  * @param {string} seed  e.g. the order id
  * @param {number[]} pageNumbers
- * @param {string} [parts]  what of the mouse peeks out (the book's profile gives it; Hanukkah's is the default)
+ * @param {string} [parts]  what of the mouse peeks out (the book's profile gives it)
  * @returns {Record<number, { region: string, place: string, sentence: string }>}
  */
-export function pickMouseSpots(seed, pageNumbers, parts = profileFacts().mouseParts) {
+export function pickMouseSpots(seed, pageNumbers, parts = "its head and ears") {
   const pages = [...new Set(pageNumbers.map(Number))].sort((a, b) => a - b);
   const key = `${seed}|${pages.join(",")}`;
   const used = new Set();

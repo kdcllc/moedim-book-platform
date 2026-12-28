@@ -29,6 +29,25 @@ test("/?book=sample shows the sample book with pictures under /api/books/sample/
   );
 });
 
+test("/ opens the catalog's first published book, by sort order", async ({ page }) => {
+  await routeSample(page);
+  const entry = (id: string, sortOrder: number) => ({ id, title: id, status: "published", sortOrder });
+  await page.route("**/api/catalog", (route) =>
+    route.fulfill({ json: { source: "database", books: [entry("hanukkah", 2), entry("sample", 1)] } }),
+  );
+  await page.goto("/");
+  await expect(page.locator("#book-title")).toHaveText("The Sample Lantern");
+});
+
+test("/ falls back to the default book when the catalog request fails", async ({ page }) => {
+  await page.route("**/api/catalog", (route) => route.fulfill({ status: 500, body: "" }));
+  await page.goto("/");
+  await expect(page.locator('.page[data-offset="0"] img').first()).toHaveAttribute(
+    "src",
+    /^\/api\/books\/hanukkah\/images\//,
+  );
+});
+
 test("/ still shows the Hanukkah book", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("#book-title")).not.toHaveText("The Sample Lantern");

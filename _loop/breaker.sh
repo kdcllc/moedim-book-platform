@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Model circuit breaker for the The Maccabees Book App autonomous loop — CLOSED/OPEN/
+# Model circuit breaker for the moedim.dev books autonomous loop — CLOSED/OPEN/
 # HALF-OPEN state machine that degrades to cheaper models on rate limits and
 # self-heals. Sourced by the loop driver (`loop.sh`); never executed directly.
 #

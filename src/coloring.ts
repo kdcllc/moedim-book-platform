@@ -1,10 +1,10 @@
 import { assetUrl } from "./data";
 import { byId, el } from "./dom";
 
-/** File name for a downloaded coloring page, e.g. "maccabees-coloring-p12.png". */
+/** File name for a downloaded coloring page, e.g. "moedim-dev-books-coloring-p12.png". */
 export function coloringFileName(pageNumber: number, file: string): string {
   const ext = (file.match(/\.(\w+)$/)?.[1] ?? "png").toLowerCase();
-  return `maccabees-coloring-p${String(pageNumber).padStart(2, "0")}.${ext}`;
+  return `moedim-dev-books-coloring-p${String(pageNumber).padStart(2, "0")}.${ext}`;
 }
 
 /** Downloads the coloring picture. Falls back to opening it in a new tab. */

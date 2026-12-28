@@ -576,20 +576,26 @@ test("publish: the families tick is refused with the reason, and the box goes ba
   await expect(page.getByRole("alert").filter({ hasText: "Families cannot order this book yet." })).toBeHidden();
 });
 
-test("setup: Hanukkah shows its built-in family details and no editor, and is ready when a page shows the family", async ({
-  page,
-}) => {
+test("setup: Hanukkah shows the family editor and the lampstand box, and the save carries checks", async ({ page }) => {
   const p = readyForPictures();
   p.id = "hanukkah";
   p.cast.push(cast({ id: "family", description: "An ordinary family of that time.", main: false }));
   const one = p.pages[1];
   if (!one?.scene) throw new Error("no scene");
   one.scene.cast = ["maya", "family"];
-  await open(page, withProject(p), "#books/hanukkah/setup");
-  await expect(page.getByText("Hanukkah uses its own built-in family details.")).toBeVisible();
+  const ps = withProject(p);
+  await open(page, ps, "#books/hanukkah/setup");
   await expect(page.getByText(/^Ready for families\. The family is in Page 1\./)).toBeVisible();
-  await expect(page.getByLabel("Where and when the story happens")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Save the family facts" })).toHaveCount(0);
+  await expect(page.getByLabel("Where and when the story happens")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Save the family facts" })).toBeVisible();
+  const lampstand = page.getByLabel("Check the Temple lampstand (seven branches) in the pictures");
+  await expect(lampstand).not.toBeChecked();
+  await lampstand.check();
+  await page.getByRole("button", { name: "Save the style and characters" }).click();
+  await expect.poll(() => sent(ps, "PUT", "projects/hanukkah/setup")).toHaveLength(1);
+  expect(sent(ps, "PUT", "projects/hanukkah/setup")[0]?.body).toMatchObject({ checks: { lampstand: true } });
+  await page.reload();
+  await expect(lampstand).toBeChecked();
 });
 
 test("a refused redo keeps the earlier picture and says how to try again; nothing shows $0.00; the run note stays on its step", async ({

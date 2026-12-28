@@ -278,7 +278,7 @@ describe("workspace hydrate / persist", () => {
     const dir = path.join(tempRoot(), "ws");
     const manifest = await hydrate(stores, order, dir, { cacheDir: path.join(tempRoot(), "pool") });
     const fam = JSON.parse(readFileSync(path.join(dir, "family-test", order.id, "family.json"), "utf8"));
-    expect(fam).toEqual({ consent: true, people: PEOPLE, titleLine: "The Tests" });
+    expect(fam).toEqual({ consent: true, people: PEOPLE, titleLine: "The Tests", baseBook: "hanukkah" });
     expect(existsSync(path.join(dir, "family-test", order.id, "photos", "ima", "1.png"))).toBe(true);
     expect(readFileSync(path.join(dir, "orders-work", order.id, "state.json"), "utf8")).toBe('{"status":"x"}');
     expect(existsSync(path.join(dir, "public", "orders", order.id, "images", "p3.jpg"))).toBe(true);

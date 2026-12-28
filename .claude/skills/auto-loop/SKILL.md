@@ -1,6 +1,6 @@
 ---
 name: auto-loop
-description: Run exactly ONE autonomous iteration of the The Maccabees Book App feature loop through the full orchestration flow with evaluation gates, then stop — driver-dispatched mode runs the story named in its prompt, writes learnings/escalations to the outbox, and reports via an ITERATION line; manual mode picks the highest-priority open story from _memory/loop/backlog.md itself, commits on green with direct backlog/memory writes, and prints the completion sentinel when none remain. Invoked repeatedly by the loop driver (`_loop/loop.sh`) for unattended runs, or manually for a supervised single step.
+description: Run exactly ONE autonomous iteration of the moedim.dev books feature loop through the full orchestration flow with evaluation gates, then stop — driver-dispatched mode runs the story named in its prompt, writes learnings/escalations to the outbox, and reports via an ITERATION line; manual mode picks the highest-priority open story from _memory/loop/backlog.md itself, commits on green with direct backlog/memory writes, and prints the completion sentinel when none remain. Invoked repeatedly by the loop driver (`_loop/loop.sh`) for unattended runs, or manually for a supervised single step.
 disable-model-invocation: true
 ---
 

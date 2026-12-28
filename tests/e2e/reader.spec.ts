@@ -168,7 +168,7 @@ test("a ?share= address with no valid token shows the notice, never the foundati
   await expect(
     page.getByText("This link does not work any more. Ask the person who shared it for a new one."),
   ).toBeVisible();
-  await expect(page.getByRole("link", { name: "Read the Hanukkah book" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Read a book" })).toBeVisible();
   await expect(page.getByText("Sign in", { exact: false })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Make a book" })).toHaveCount(0); // wizard-less build
 });

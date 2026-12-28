@@ -6,7 +6,11 @@ const { MOUSE_REGIONS, MOUSE_HIDING_PLACES, pickMouseSpots } = (await import("..
 // @ts-expect-error plain .mjs script, no type declarations
 const { RISKY_WORDS } = (await import("../../scripts/book-utils.mjs")) as Record<string, any>;
 // @ts-expect-error plain .mjs script, no type declarations
-const { PAGE_BAD_WORDS } = (await import("../../scripts/family/book-pages.mjs")) as Record<string, any>;
+const { LEGACY_HANUKKAH_PROFILE, pageBadWords } = (await import("../../scripts/family/profile.mjs")) as Record<
+  string,
+  any
+>;
+const PAGE_BAD_WORDS = pageBadWords(LEGACY_HANUKKAH_PROFILE);
 
 const pages = (n: number) => Array.from({ length: n }, (_, i) => i * 2);
 const regionWords = Object.fromEntries(MOUSE_REGIONS.map((r: any) => [r.id, r.words]));

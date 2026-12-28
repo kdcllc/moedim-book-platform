@@ -135,7 +135,7 @@ A book id matches `BOOK_ID` (`/^[a-z0-9][a-z0-9-]{0,39}$/`). `hanukkah` (`DEFAUL
 `published`, `hidden`, at most `CATALOG_MAX_ENTRIES` 200 entries. `coverImage` is at most 300 characters. Text fields
 may not hold control characters.
 
-- `GET /api/catalog`: no sign-in. Published entries only, sorted by `sortOrder` then `title` (compared by code point). 200 `CatalogListView`.
+- `GET /api/catalog`: no sign-in. Published entries only, sorted by `sortOrder` then `title` (compared by UTF-16 code unit). 200 `CatalogListView`.
   There is no built-in entry: only stored entries are listed. `source` is `"built-in"` when the store has no entries or the read fails, else `"database"`.
 - `GET /api/admin/catalog`: all statuses. 200 `AdminCatalogListView`.
 - `PUT /api/admin/catalog/{id}`: body `AdminCatalogInput`. 200 `CatalogEntryView`. 400 for an invalid id or field

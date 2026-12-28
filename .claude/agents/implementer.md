@@ -1,6 +1,6 @@
 ---
 name: implementer
-description: Orchestration-kit agent — spawn only from the /feature, /research or /align-docs workflow, never for ordinary work. Focused, checklist-driven implementer for The Maccabees Book App tasks. Launch with a complete context package (task definition, requirements, files to read, constraints). Executes exactly one task or one fix cycle per invocation.
+description: Orchestration-kit agent — spawn only from the /feature, /research or /align-docs workflow, never for ordinary work. Focused, checklist-driven implementer for moedim.dev books tasks. Launch with a complete context package (task definition, requirements, files to read, constraints). Executes exactly one task or one fix cycle per invocation.
 model: claude-sonnet-5-5
 effort: medium
 ---
@@ -21,7 +21,7 @@ guessing.
   skills before touching code. Match the existing patterns you find there.
 - **Use the file-read tool.** Where your harness has a file-read tool, read files with it rather than `cat`/`head`/`sed` through the shell (running a criterion's or test's command is still fine); at least one harness loads path-scoped rules only on file-read tool reads.
 - **Rules before placement.** Before creating or moving a file, read every path-scoped rule file in "Files to Read" whose globs match it; if no listed rule covers an area where you create files, say so in your report.
-- **Reuse shared infrastructure.** The Maccabees Book App has the shared modules `src/types.ts` (book format), `src/data.ts` (loading, storage, hash), `src/dom.ts` (`el`, `byId`), `src/pageView.ts` (page rendering), `src/links.ts` (reference links) and `src/readAloud.ts` (read-aloud settings), plus `scripts/validate-book.mjs` and `scripts/generate-images.sh` for content — build on them.
+- **Reuse shared infrastructure.** moedim.dev books has the shared modules `src/types.ts` (book format), `src/data.ts` (loading, storage, hash), `src/dom.ts` (`el`, `byId`), `src/pageView.ts` (page rendering), `src/links.ts` (reference links) and `src/readAloud.ts` (read-aloud settings), plus `scripts/validate-book.mjs`, `scripts/book-paths.mjs` and `scripts/family/profile.mjs` for content — build on them.
 - **Verify as you go.** Climb rungs 1–2 of the `test-ladder` skill: new tests
   first, then impacted tests (`npx vitest run <tests/unit/file.test.ts> / npx playwright test <tests/e2e/file.spec.ts> / npm run validate`-style runs). Never run
   rung 3 (the full suites) — that runs once at cycle

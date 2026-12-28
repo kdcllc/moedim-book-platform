@@ -6,8 +6,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync } 
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
-import { artPaths } from "../art-copies.mjs";
-import { bookPaths, checkBookId, DEFAULT_BOOK_ID } from "../book-paths.mjs";
+import { artPaths, bookPaths, checkBookId, DEFAULT_BOOK_ID } from "../book-paths.mjs";
 import { orderPaths } from "../family/order.mjs";
 import { describePage, PICTURE_BOXES, planPages } from "./layout.mjs";
 import { renderPdf } from "./render.mjs";

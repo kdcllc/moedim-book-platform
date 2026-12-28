@@ -23,4 +23,4 @@
 
 - [ ] Brief written to `_memory/research/[topic].md`
 - [ ] Index row updated in `_memory/research/README.md`
-- [ ] Implemented facts promoted into README.md
+- [ ] Implemented facts promoted into docs/guide/book-format.md

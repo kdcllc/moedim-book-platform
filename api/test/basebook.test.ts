@@ -218,9 +218,9 @@ describe("workspace holds the stored, pinned base book", () => {
     expect(titleIn(ws, "public/book/book.json")).toBe("Book 1.0.0");
     expect(existsSync(path.join(ws, "public/images/p01-aa11bb21.jpg"))).toBe(true);
     expect(existsSync(path.join(ws, "art/images/p01-aa11bb21.png"))).toBe(true);
-    expect(
-      JSON.parse(readFileSync(path.join(ws, "family-test/fam-00000003/family.json"), "utf8")).baseBook,
-    ).toBeUndefined();
+    expect(JSON.parse(readFileSync(path.join(ws, "family-test/fam-00000003/family.json"), "utf8")).baseBook).toBe(
+      "hanukkah",
+    );
   });
 
   it("downloads each pool file once per machine: a second run on the same cache reads none", async () => {

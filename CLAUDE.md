@@ -1,8 +1,8 @@
 # moedim.dev book platform
 
-A small publishing platform for Messianic Jewish books (free friends-and-family MVP, no payments). Its first
-book is "The Story of Hanukkah", a Vite + TypeScript PWA, one story for all ages; the family-book add-on
-(wizard and hosted API) makes one family's personalized version. Plans and phases are in ROADMAP.md. See
+A small publishing platform for Messianic Jewish books (free friends-and-family MVP, no payments): a Vite +
+TypeScript PWA reader, and a family-book add-on (wizard and hosted API) that makes one family's personalized
+version of a book. "The Story of Hanukkah" is the first catalog book. Plans and phases are in ROADMAP.md. See
 docs/guide/book-layout.md and docs/guide/book-format.md for the book format and layout.
 
 - The whole book is one file: its `book.json` (story, glossary, cast, picture prompts). The story text is the
@@ -17,21 +17,21 @@ docs/guide/book-layout.md and docs/guide/book-format.md for the book format and 
 - Local folders `public/book/`, `public/books/<id>/`, `public/images/`, `public/coloring/` and `art/` are
   git-ignored and exist only after `npm run book:pull -- <id>` (`--version x.y.z`, `--to <folder>`, `--force`,
   `--dry-run`; a different local file is never overwritten without `--force`; it needs a stored book, so on a fresh
-  clone set `STORE=azure`, `STORAGE_BLOB_URL` and `COSMOS_ENDPOINT`). `story/` is git-ignored too and holds your own
-  source document. `npm run book:import -- --book <id>
+  clone set `STORE=azure`, `STORAGE_BLOB_URL` and `COSMOS_ENDPOINT`). `art/` holds the full-size
+  pictures that `book-pdf` prints; `story/` (git-ignored) is for your own source documents. `npm run book:import -- --book <id>
   --from <folder>` moves a book from such folders into storage (`--dry-run`, `--verify`, `--no-catalog`,
   `--publish` (writes the catalog entry as published; without it a new entry is a draft, which readers cannot see),
   `--catalog-only`, `--backup`, `--restore-catalog`). It moves a book in once and refuses changed files under stored
   names; make later changes in the admin Books view. Both use `STORE=fs` (default) or
-  `STORE=azure`. The local tools (`npm run book`, `images`, `art:copies`, `book-pdf`, `validate`) work on a pulled
-  book and take `--book <id>` (default `hanukkah`; `generate-images.sh` also reads `BOOK_ID`); `npm run validate`
+  `STORE=azure`. `book-pdf` and `validate` work on a pulled
+  book and take `--book <id>` (default `hanukkah`); `npm run validate`
   with no flag checks every book present. The reader opens one at `/?book=<id>`.
 - The test fixture is a small copy of Hanukkah (text and tiny placeholder pictures) in `tests/fixtures/books/hanukkah/`;
-  tests and CI use it, so they need no pulled book. `tests/fixtures/family-golden/` holds the family prompt text
-  from before the engine.
+  tests and CI use it, so they need no pulled book.
 - A book may carry a family profile (`family` in `book.json`: setting, clothing, heroes, notes, mouse). Families can
-  personalize a book only when the admin ticks "personalizable" and the stored version is ready (a profile, or
-  Hanukkah's built-in one, and a page whose scene shows `family` or `modern`). Orders pin the book and its version.
+  personalize a book only when the admin ticks "personalizable" and the stored version is ready (a profile and a
+  page whose scene shows `family` or `modern`; the one legacy rule for Hanukkah is in book-engine.md). The lampstand
+  picture check is a per-book checkbox in the Books view. Orders pin the book and its version.
   `/library.html` lists the catalog (`VITE_CREATE=1` build, no sign-in). In wizard builds (dev server too) `/` is
   the home page (story hero, waiting list, then the published books; header account menu: Sign in, or My family
   books, About you, Admin for admins, Sign out) unless the address names a book (`?book=`, `?order=`,
@@ -43,20 +43,9 @@ docs/guide/book-layout.md and docs/guide/book-format.md for the book format and 
   `/admin.html#waitlist`. `deploy-dev.yml` passes the repository variable `CONTACT_EMAIL` as `VITE_CONTACT_EMAIL`;
   apply the databases stack before deploying. Accepted risk: no double opt-in, so anyone who knows an email can
   re-join with it and overwrite its answers.
-- The story's source document lives in `story/` (.odt or .docx). `npm run book` rebuilds `book.json` from it
-  and runs `npm run prompts` (picture scenes from Claude on Foundry via `@anthropic-ai/foundry-sdk`,
-  deployment `claude-opus-5-5-fast` by default; settings in `.env`, see `.env.example`). Use `--dry-run`
-  first; it writes nothing. Never print or store the key.
-- Writing or fixing book pages → `add-page` skill.
-- Pictures and coloring pages → `generate-images` skill (runs `scripts/generate-images.sh` against the
-  user's Azure image deployment; needs `AZURE_IMAGE_ENDPOINT` (no default) and `AZURE_IMAGE_API_KEY` in the
-  environment; never ask for, print or store the key). On a pulled book it writes full-size pictures to `art/`; `npm run art:copies` makes the reader copies of
-  400 KB or less in `public/` (the validator fails a larger used picture). `npm run art:lampstand` (`--dry-run` first) counts the menorah branches in the pictures and coloring pages and redraws a wrong one once (cap `LAMPSTAND_SPEND_CAP`, default 5).
-- Family-book scripts live in `scripts/family/`. Phase 0 (feasibility): `npm run family:fixtures`, `family:probe`,
-  `family:pages`; run order and settings (`FAMILY_SPEND_CAP`, `FAMILY_TEST_DIR`) in `scripts/family/README.md`,
-  prompts in `prompts/family/`, report in `docs/family-book/phase-0-report.md`. Each script takes `--dry-run`
-  and `--help`. Output goes to the git-ignored `family-test/` and is never committed. Use synthetic people
-  only; children are illustrated only.
+- Book work (text, scenes, pictures, coloring pages, publish) → `book-admin` skill and the admin Books view.
+- Family-book scripts live in `scripts/family/` (settings in its `README.md`, prompts in `prompts/family/`, early
+  report `docs/family-book/phase-0-report.md`). Never print or store a key.
 - Phase 1a (one family's order book): `npm run family-book -- <folder>` (folder with `family.json` and
   `photos/<id>/`). Run `--dry-run` first; `--help` lists the flags. The spend cap is `FAMILY_ORDER_CAP`
   (default 20; `--cap` overrides). Output goes to the git-ignored `public/orders/<id>/` and `orders-work/<id>/`
@@ -87,7 +76,7 @@ docs/guide/book-layout.md and docs/guide/book-format.md for the book format and 
 - Search engines: the API serves `/api/site/sitemap.xml` and `/api/site/books/<id>` (SDK-free pages from the catalog, `SITE_URL` as address; the Static Web App rewrites `/sitemap.xml` and `/books/*` to them), `infra/swa-dev/robots.txt` is completed by `deploy-dev.yml`, and `?order=`/`?share=` pages and private API answers say `noindex` (`ux-api.md`, Site pages).
 - Family pictures in order books hide one little Maccabee mouse (best-effort, no redraw for it; `hiddenMouse.hint` in order
   books; the reader shows "Can you find the hidden Maccabee mouse?"). Details: `scripts/family/README.md`.
-- Work one page at a time: write → validate → images → review → validate.
+- Work one page at a time in the Books view: write → approve → pictures → review → publish.
 - Two versions. The book's own version is `version` in its `book.json`, set by Publish (never edit it by hand). The
   app's version is `version` in `package.json`; it names the offline caches. CI raises the patch version on every
   pull request that has not raised it; do it yourself (`npm version minor --no-git-tag-version`) for a bigger

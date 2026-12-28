@@ -2,17 +2,15 @@ import { HOSTED, wizardText } from "../hosted";
 import { button, errorBox, h, type StepModule } from "../ui";
 
 const AFTER_INTRO = "You add the people and a few photos, check the pictures, and get the finished book.";
-const HANUKKAH_INTRO = `This makes one illustrated Hanukkah book, "The Story of Hanukkah", with your family drawn into the pictures as the Maccabee family. ${AFTER_INTRO}`;
-const introFor = (id: string, title: string): string =>
-  id === "hanukkah"
-    ? HANUKKAH_INTRO
-    : `This makes one illustrated book, "${title}", with your family drawn into the pictures. ${AFTER_INTRO}`;
+/** The intro names the book once one is known. */
+const introFor = (title?: string): string =>
+  `This makes one illustrated book${title ? `, "${title}",` : ""} with your family drawn into the pictures. ${AFTER_INTRO}`;
 
 export const step: StepModule = {
   title: "Start",
   async render(ctx) {
     const root = h("section", {}, [h("h1", { tabindex: "-1" }, "Make your family's book")]);
-    const intro = h("p", { id: "start-intro" }, HANUKKAH_INTRO);
+    const intro = h("p", { id: "start-intro" }, introFor());
     root.append(intro, h("h2", {}, "What happens to your photos"), h("p", {}, wizardText(HOSTED).startPhotos));
     if (ctx.order) {
       root.append(
@@ -31,10 +29,9 @@ export const step: StepModule = {
       books = [];
     }
     const choose = books.length >= 2;
-    let chosen = books.some((b) => b.id === "hanukkah") ? "hanukkah" : (books[0]?.id ?? "hanukkah");
-    const titleOf = (id: string) => books.find((b) => b.id === id)?.title ?? "";
-    // One personalizable book that is not Hanukkah: the order is for it, so the text names it.
-    if (choose || chosen !== "hanukkah") intro.textContent = introFor(chosen, titleOf(chosen));
+    // The catalog is already in its own order, so the first book is the default. None known: the server picks.
+    let chosen: string | undefined = books[0]?.id;
+    if (books[0]) intro.textContent = introFor(books[0].title);
     const choice = choose
       ? h("fieldset", { class: "book-choice" }, [
           h("legend", {}, "Which book?"),
@@ -44,7 +41,7 @@ export const step: StepModule = {
             input.addEventListener("change", () => {
               if (!input.checked) return;
               chosen = b.id;
-              intro.textContent = introFor(b.id, b.title);
+              intro.textContent = introFor(b.title);
             });
             return h("div", { class: "check" }, [input, h("label", { for: `book-${b.id}` }, b.title)]);
           }),
@@ -59,7 +56,7 @@ export const step: StepModule = {
         start.disabled = true;
         errHolder.replaceChildren();
         try {
-          ctx.setOrder(await ctx.api.createOrder(choose || chosen !== "hanukkah" ? chosen : undefined));
+          ctx.setOrder(await ctx.api.createOrder(chosen));
           await ctx.go("family");
         } catch (e) {
           errHolder.replaceChildren(errorBox(e));

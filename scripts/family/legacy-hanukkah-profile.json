@@ -1,0 +1,13 @@
+{
+  "setting": "the ancient land of Israel, Judea, about 165 BC",
+  "clothing": "simple Judean clothing of about 165 BC (belted wool or linen tunic, a rectangular wool mantle, leather sandals; a mantle drawn over the hair for a woman or girl)",
+  "heroes": ["judah", "mattathias", "antiochus", "brothers", "priests"],
+  "notes": [
+    "Any soldiers of the king are Greek (Seleucid) and shown far away, small in the picture.",
+    "Write their dress exactly: bronze Greek helmets with cheek guards (no transverse or tall red crests), white linen corselets over short tunics, round bronze shields and long upright spears. Never segmented plate armour, rectangular curved shields or Roman legion standards."
+  ],
+  "mouse": {
+    "name": "Maccabee mouse",
+    "look": "a little Maccabee in a simple Judean tunic, with a tiny round shield and a small sword or spear held calmly at rest, pointing down"
+  }
+}

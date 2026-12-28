@@ -4,9 +4,11 @@ import {
   contentCacheName,
   coverUrl,
   fetchRetrying,
+  firstPublished,
   GIVE_UP_MS,
   isBookId,
   LoadGaveUp,
+  namesBook,
   RETRY_MS,
   readBookParam,
   TRY_TIMEOUT_MS,
@@ -194,5 +196,25 @@ describe("fetchRetrying", () => {
     await vi.advanceTimersByTimeAsync(TRY_TIMEOUT_MS + RETRY_MS);
     expect((await p).status).toBe(200);
     expect(seen).toHaveLength(3); // answered at about 50 s: a cold start is ridden through
+  });
+});
+
+describe("catalog default", () => {
+  const entry = (id: string, sortOrder: number, title = id, status = "published") =>
+    ({ id, title, sortOrder, status }) as never;
+  it("takes the lowest sortOrder among published books, ties by title", () => {
+    const books = [entry("c", 2), entry("b", 1, "Zed"), entry("a", 1, "Alef"), entry("d", 0, "d", "draft")];
+    expect(firstPublished(books)?.id).toBe("a");
+    expect(firstPublished([])).toBeUndefined();
+  });
+  it("breaks a tie on titles that differ only in letter case as the API orders them (code units)", () => {
+    const books = [entry("lower", 1, "ruth"), entry("upper", 1, "Ruth")];
+    expect(firstPublished(books)?.id).toBe("upper");
+  });
+  it("knows whether ?book= was given", () => {
+    expect(namesBook("?book=sample")).toBe(true);
+    expect(namesBook("?book=BAD!")).toBe(true);
+    expect(namesBook("?book=")).toBe(false);
+    expect(namesBook("")).toBe(false);
   });
 });

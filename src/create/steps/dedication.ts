@@ -21,10 +21,10 @@ export const step: StepModule = {
       type: "text",
       maxlength: MAX_TITLE,
       autocomplete: "off",
-      placeholder: titlePlaceholder("The Story of Hanukkah"),
+      placeholder: "Our family's book",
     });
-    // A book other than Hanukkah shows its own title in the example (the catalog knows it; a failed fetch keeps the default).
-    if (o && o.baseBook !== "hanukkah") {
+    // The example shows the order's book title (the catalog knows it; a failed fetch keeps the neutral one).
+    if (o) {
       void Promise.resolve()
         .then(() => ctx.api.getCatalog())
         .then((c) => {

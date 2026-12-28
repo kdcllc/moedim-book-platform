@@ -14,6 +14,8 @@ re-checked, so check them in the Azure pricing calculator before a decision rest
    The book engine is done: books live in storage, and an admin writes, illustrates, publishes and versions a book in
    the Books view of `/admin.html` (contract: [docs/family-book/book-engine.md](docs/family-book/book-engine.md)).
    Family books work for any book that has a family profile and is ticked personalizable.
+   Done: the platform cleanup. No book has built-in behaviour (only the old-order and Hanukkah legacy-profile
+   rules), and the local single-book tools are gone; books are made in the Books view.
 2. **Purim book (next).** A second book, made with the engine in the admin Books view, with its own story, a
    shared style bible and optional framing characters. Families can personalize it, as they can every book made on
    the platform (decided 2026-12-26).

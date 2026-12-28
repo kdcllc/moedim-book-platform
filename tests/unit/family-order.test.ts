@@ -4,7 +4,10 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 // @ts-expect-error plain .mjs script, no type declarations
-const { HANUKKAH_PROFILE } = (await import("../../scripts/family/profile.mjs")) as Record<string, any>;
+const { LEGACY_HANUKKAH_PROFILE: HANUKKAH_PROFILE } = (await import("../../scripts/family/profile.mjs")) as Record<
+  string,
+  any
+>;
 
 // @ts-expect-error plain .mjs script, no type declarations
 const order = (await import("../../scripts/family/order.mjs")) as Record<string, any>;

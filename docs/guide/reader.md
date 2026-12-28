@@ -28,7 +28,9 @@
   book remembers its own page. On the dev site (`VITE_CREATE=1` build) and in `npm run dev` the contents drawer
   has a link to the library, `/library.html`: the published books, no sign-in. In those builds `/` is the home page
   (the waiting list, then "Read a book now" with the published books; a signed-in person also gets "Make a book") unless
-  the address names a book, order, share or preview, or a page (`#p=`); the library's "Home" link goes there. Admins make books and edit catalog
+  the address names a book, order, share or preview, or a page (`#p=`); the library's "Home" link goes there. The home
+  page's main book, the wizard's default book and, in builds without the wizard, the book at `/` are the first published
+  one by catalog `sortOrder` (Hanukkah if the catalog cannot be read). Admins make books and edit catalog
   entries in the Books view of `/admin.html` (see "[Make a book in the admin page](admin-books.md)"). The catalog starts empty: there is no seed; an
   existing book is moved in with `npm run book:import`.
 - **Search engines:** every published catalog book has its own page at `/books/<id>` (text, cover, Open Graph tags, JSON-LD) and `/sitemap.xml` lists the library and every book; both come from the API, so publishing needs no deploy. `/robots.txt` keeps private paths out (the deploy adds the Sitemap line from the `SITE_URL` variable). Family and shared books (`?order=`, `?share=`) are marked `noindex`. Owner step (optional): add `<site>/sitemap.xml` in Google Search Console and Bing Webmaster Tools. Contract: `docs/family-book/ux-api.md`, "Site pages".

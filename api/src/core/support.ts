@@ -11,7 +11,7 @@ import type {
   SupportThreadView,
 } from "../../../src/create/api-types.js";
 import type { EmailMessage, EmailSender } from "../email/ports.js";
-import { buildAdminNotice, buildCustomerNotice, HANUKKAH_TITLE, siteUrlOf } from "../email/support.js";
+import { buildAdminNotice, buildCustomerNotice, siteUrlOf } from "../email/support.js";
 import {
   ConflictError,
   type CoreRequest,
@@ -181,17 +181,16 @@ async function adminAddresses(ctx: SupportContext): Promise<string[]> {
 }
 
 /**
- * The title of the book the thread's order personalizes: Hanukkah's fixed title for a Hanukkah order, the catalog title
- * for another book, Hanukkah's when the thread has no order, null (neutral wording in the notice) when the title cannot be read.
+ * The catalog title of the book the thread's order personalizes; null (neutral wording in the notice) when the thread
+ * has no order or the title cannot be read.
  */
 async function bookTitleOf(ctx: SupportContext, t: SupportThreadRecord): Promise<string | null> {
   try {
-    if (!t.orderId || !ORDER_ID.test(t.orderId)) return HANUKKAH_TITLE; // no order: the wording it always had
+    if (!t.orderId || !ORDER_ID.test(t.orderId)) return null;
     const order = await ctx.stores.orders.get(t.orderId);
     if (!order) return null;
-    const base = order.baseBook ?? "hanukkah";
-    if (base === "hanukkah") return HANUKKAH_TITLE;
-    return (await ctx.stores.catalog.get(base))?.title?.trim() || null;
+    // an old order has no baseBook: it is a Hanukkah order
+    return (await ctx.stores.catalog.get(order.baseBook ?? "hanukkah"))?.title?.trim() || null;
   } catch {
     return null;
   }

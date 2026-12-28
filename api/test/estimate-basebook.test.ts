@@ -66,8 +66,8 @@ describe("the estimate of an order's own base book", () => {
     const own = price(book(true), "reedtown");
     expect(r.json.expectedUsd).toBe(own.expected);
     expect(r.json.worstUsd).toBe(own.worst);
-    // with Hanukkah's heroes the cover would have more places, and cost more
-    expect(price(book(true), "hanukkah").expected).not.toBe(own.expected);
+    // with Hanukkah's heroes (a copy with no profile of its own) the cover would have more places, and cost more
+    expect(price(book(false), "hanukkah").expected).not.toBe(own.expected);
   });
 
   it("a Hanukkah order is priced as before", async () => {

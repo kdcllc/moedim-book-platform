@@ -90,6 +90,15 @@ function checkFamilyProfile(book, problems) {
     problems.push(`family.mouse must be { name (1 to ${MOUSE_NAME_MAX} characters), look (1 to 300 characters) }`);
 }
 
+// What the book opts into for the engine's picture checks (optional).
+function checkBookChecks(book, problems) {
+  if (!("checks" in book)) return;
+  const c = book.checks;
+  if (c === null || typeof c !== "object" || Array.isArray(c)) return void problems.push('"checks" must be an object');
+  for (const k of Object.keys(c)) if (k !== "lampstand") problems.push(`checks: unknown key "${k}"`);
+  if ("lampstand" in c && typeof c.lampstand !== "boolean") problems.push("checks.lampstand must be true or false");
+}
+
 // The per-page checks shared by the foundation and the order books (orderId null for the foundation).
 function checkBook(book, existing, problems, warnings, orderId = null, catalogId = null) {
   // A catalog book is published as v/<x.y.z>/book.json, so it must name its version (an order book's is checked apart).
@@ -100,6 +109,7 @@ function checkBook(book, existing, problems, warnings, orderId = null, catalogId
   if (!book.imageStyle) warnings.push("book.json has no imageStyle (needed to generate pictures)");
   if (!book.coloringStyle) warnings.push("book.json has no coloringStyle (needed to generate coloring pages)");
   checkFamilyProfile(book, problems);
+  checkBookChecks(book, problems);
   const cast = book.cast ?? {};
   const seen = new Set();
   const fileOwner = new Map();
@@ -120,7 +130,9 @@ function checkBook(book, existing, problems, warnings, orderId = null, catalogId
     checkHiddenMouse(p, orderId, problems);
     if (/\u2026$/.test(p.title ?? "")) warnings.push(`page ${n}: still has a placeholder title`);
     if (n !== 0 && p.image?.prompt && p.image?.forText && p.image.forText !== textHash(p))
-      warnings.push(`page ${n}: the words changed after its picture scene was written; run npm run prompts`);
+      warnings.push(
+        `page ${n}: the words changed after its picture scene was written; redraw it in the admin Books view`,
+      );
     for (const pat of RISKY) {
       if (pat.test(p.image?.prompt ?? "") || pat.test(p.coloring?.prompt ?? ""))
         problems.push(`page ${n}: prompt uses ${pat}, which image models may refuse`);
@@ -304,7 +316,7 @@ function checkCatalogBook(id) {
         const size = statSync(join(id === DEFAULT_BOOK_ID ? root : bookFolder(id), file)).size;
         if (size > READER_MAX_BYTES)
           problems.push(
-            `page ${p.number}: ${file} is ${Math.ceil(size / 1024)} KB (over the 400 KB reader budget; run npm run art:copies)`,
+            `page ${p.number}: ${file} is ${Math.ceil(size / 1024)} KB (over the 400 KB reader budget; make a smaller reader copy in the admin Books view)`,
           );
       } catch {
         /* not made yet: already warned */

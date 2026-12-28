@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Autonomous feature loop for The Maccabees Book App — drives one `auto-loop` iteration per
+# Autonomous feature loop for moedim.dev books — drives one `auto-loop` iteration per
 # fresh-context CLI run. State lives in _memory/loop/backlog.md + git, never in memory.
 #
 # Usage:   _loop/loop.sh [max-iterations]        (default 10)
