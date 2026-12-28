@@ -27,8 +27,7 @@ docs/guide/book-layout.md and docs/guide/book-format.md for the book format and 
   book and take `--book <id>` (default `hanukkah`); `npm run validate`
   with no flag checks every book present. The reader opens one at `/?book=<id>`.
 - The test fixture is a small copy of Hanukkah (text and tiny placeholder pictures) in `tests/fixtures/books/hanukkah/`;
-  tests and CI use it, so they need no pulled book. `tests/fixtures/family-golden/` holds the family prompt text
-  from before the engine.
+  tests and CI use it, so they need no pulled book.
 - A book may carry a family profile (`family` in `book.json`: setting, clothing, heroes, notes, mouse). Families can
   personalize a book only when the admin ticks "personalizable" and the stored version is ready (a profile and a
   page whose scene shows `family` or `modern`; the one legacy rule for Hanukkah is in book-engine.md). The lampstand

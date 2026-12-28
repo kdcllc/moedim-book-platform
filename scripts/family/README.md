@@ -154,7 +154,9 @@ Every book names its own time and place in an optional top-level `family` of `bo
 `heroes` as cast ids, `notes`, `mouse { name, look }`), and all family prompts are built from it.
 `familyProfile(book, baseBook)` gives the profile, or a plain error before any spend: the book has no profile
 ("not ready for families"), or a profile field holds a word of `RISKY_WORDS`. Legacy rule: base book `hanukkah`
-with no `family` uses `legacy-hanukkah-profile.json`. The lampstand rules apply only with `checks.lampstand: true`
+with no `family` uses `legacy-hanukkah-profile.json`. Under that rule, the two prompt texts that feed resume keys
+(the outfit note and the hidden-mouse parts) keep their old wording from `legacy-hanukkah-facts.json`, so resumed
+old orders redo no paid work. The lampstand rules apply only with `checks.lampstand: true`
 (or, under the legacy rule, when `book.json` has no `checks`). The contract is `docs/family-book/book-engine.md`.
 
 The prompt files in `prompts/family/` hold `[[token]]` placeholders for every fact that depends on the book
