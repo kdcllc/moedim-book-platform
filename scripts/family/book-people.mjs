@@ -28,7 +28,7 @@ import {
   redactKeys,
   writeJson,
 } from "./lib.mjs";
-import { HANUKKAH_PROFILE, unshield } from "./profile.mjs";
+import { unshield } from "./profile.mjs";
 
 const SCRIPT = "book-people";
 const SIZE = "1024x1536";
@@ -353,7 +353,7 @@ export async function makeSheets({
   deps,
   quality = "medium",
   redo = false,
-  profile = HANUKKAH_PROFILE,
+  profile,
 }) {
   const d = resolveDeps(deps, paths);
   const sec = sections(loadPrompt("character-sheet", profile, { shield: true }).text);

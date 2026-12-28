@@ -266,7 +266,7 @@ async function main(argv) {
     }
   }
 
-  const prompt = loadPrompt("lampstand-check");
+  const prompt = loadPrompt("lampstand-check", (await import("./family/profile.mjs")).LEGACY_HANUKKAH_PROFILE);
   const client = createClaude(config.claude);
   const workDir = mkdtempSync(join(tmpdir(), "lampstand-"));
   const cap = Number(process.env.LAMPSTAND_SPEND_CAP) || 5;

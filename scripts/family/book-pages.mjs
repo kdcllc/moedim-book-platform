@@ -32,7 +32,7 @@ import {
   writeJson,
 } from "./lib.mjs";
 
-// The quality check's best-effort mouse rule lives in lib.mjs (shared with Phase 0 pages.mjs).
+// The quality check's best-effort mouse rule lives in lib.mjs.
 export { readQc };
 
 import { pickMouseSpots } from "./mouse-spot.mjs";
@@ -47,8 +47,7 @@ import {
   personalizedPages,
   ROLE_LABELS,
 } from "./order.mjs";
-import { checkScene, pageKind } from "./pages.mjs";
-import { HANUKKAH_PROFILE, outfitNote, pageBadWords, profileFacts } from "./profile.mjs";
+import { outfitNote, pageBadWords, profileFacts, sceneChecks } from "./profile.mjs";
 
 const SCRIPT = "book-pages";
 const SIZE = "1024x1536";
@@ -56,12 +55,48 @@ const MAX_REDRAWS = 2;
 const JPEG_EXTRA = { output_format: "jpeg", output_compression: 85 };
 const MIME = { ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png" };
 
-/**
- * The forbidden words of a modern page and of a historical page of the Hanukkah book, one entry per word
- * (a book's own profile gives its words: pageBadWords in profile.mjs). Used to drop the words that the
- * book's own scene already has.
- */
-export const PAGE_BAD_WORDS = pageBadWords();
+// ---------------------------------------------------------------- pure checks (exported for tests)
+
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** A modern page has "modern" in its cast; every other personalized page is historical. */
+export function pageKind(page) {
+  return (page.image?.cast ?? []).includes("modern") ? "modern" : "historical";
+}
+
+/** Problems with a Step D answer (empty = fine). members = all family members; v = { members, prompt, alt }. */
+export function checkScene(page, members, v, profile) {
+  const { hero, rolePhrase, modernBad, historicalBad } = sceneChecks(profile);
+  const problems = [];
+  const ids = new Set(members.map((m) => m.id));
+  const chosen = Array.isArray(v?.members) ? v.members : [];
+  if (chosen.length < 1 || chosen.length > MAX_MEMBERS)
+    problems.push(`choose between 1 and ${MAX_MEMBERS} members (you chose ${chosen.length})`);
+  for (const id of chosen)
+    if (!ids.has(id)) problems.push(`"${id}" is not a member id (use only: ${[...ids].join(", ")})`);
+  if (new Set(chosen).size !== chosen.length) problems.push("a member is listed twice");
+  const prompt = String(v?.prompt ?? "");
+  try {
+    assertSafePrompt(prompt);
+  } catch (e) {
+    problems.push(e.message);
+  }
+  const names = chosen.map((id) => members.find((m) => m.id === id)?.name).filter(Boolean);
+  for (const sentence of prompt.split(/(?<=[.!?])\s+/)) {
+    const named = names.find((n) => new RegExp(`\\b${escapeRe(n)}\\b`, "i").test(sentence));
+    if (named && hero.test(sentence) && rolePhrase.test(sentence)) {
+      problems.push(`a family member must never take a hero's place: "${sentence.slice(0, 120)}"`);
+    }
+  }
+  if (pageKind(page) === "modern") {
+    const m = modernBad ? prompt.match(modernBad) : null;
+    if (m) problems.push(`this is a modern page: remove "${m[0]}" (modern home today, no ancient setting)`);
+  } else {
+    const m = historicalBad ? prompt.match(historicalBad) : null;
+    if (m) problems.push(`this is a historical page: remove "${m[0]}"`);
+  }
+  return problems;
+}
 
 // ---------------------------------------------------------------- helpers
 
@@ -176,7 +211,7 @@ const PLAN_SCHEMA = {
  * with its problems; still invalid, a deterministic fallback plan is used (source "fallback").
  * Saved to <workDir>/plan.json and reused while it is still valid, unless redo.
  */
-export async function planMembers({ family, book, paths, deps, redo = false, profile = HANUKKAH_PROFILE }) {
+export async function planMembers({ family, book, paths, deps, redo = false, profile }) {
   const d = resolveDeps(deps, paths);
   const people = family.people;
   const pages = personalizedPages(book);
@@ -275,7 +310,7 @@ const SCENE_SCHEMA = {
   },
 };
 
-/** Problems with one scene answer: Phase 0's checkScene, the plan's members, the budget, and the forbidden words the book's own scene does not already have. */
+/** Problems with one scene answer: checkScene, the plan's members, the budget, and the forbidden words the book's own scene does not already have. */
 function sceneProblems(page, people, v, planned, budget, profile) {
   const foundation = String(page.image?.prompt ?? "");
   const kind = pageKind(page);
@@ -311,16 +346,7 @@ function sceneProblems(page, people, v, planned, budget, profile) {
  * unless redo. Throws (naming the page and the problems) when a page cannot be
  * written after one re-ask; earlier pages stay saved.
  */
-export async function writeScenes({
-  family,
-  book,
-  plan,
-  descriptions,
-  paths,
-  deps,
-  redo = false,
-  profile = HANUKKAH_PROFILE,
-}) {
+export async function writeScenes({ family, book, plan, descriptions, paths, deps, redo = false, profile }) {
   const d = resolveDeps(deps, paths);
   const people = family.people;
   const budgets = pageBudgets(book, people, profile);
@@ -475,9 +501,9 @@ const ext = (format) => (format === "png" ? "png" : "jpg");
 // ---------------------------------------------------------------- E and F
 
 /** The quality check's answer. mouseSpot: a hint where the hidden mouse is, or null when no single mouse was found. lampstand: the counted Temple lampstand (code judges the count). */
-export const qcSchema = (ids) => ({
+export const qcSchema = (ids, profile) => ({
   type: "object",
-  required: ["pass", "peopleCount", "likeness", "problems", "mouseSpot", "lampstand"],
+  required: ["pass", "peopleCount", "likeness", "problems", "mouseSpot", ...(profile.lampstand ? ["lampstand"] : [])],
   properties: {
     pass: { type: "boolean" },
     peopleCount: { type: "integer", minimum: 0, maximum: 30 },
@@ -488,7 +514,7 @@ export const qcSchema = (ids) => ({
     },
     problems: { type: "array", items: { type: "string" } },
     mouseSpot: MOUSE_SPOT_SCHEMA,
-    lampstand: LAMPSTAND_SCHEMA,
+    ...(profile.lampstand ? { lampstand: LAMPSTAND_SCHEMA } : {}),
   },
 });
 
@@ -508,7 +534,7 @@ export async function drawPages({
   quality = "high",
   retryQuality = "medium",
   redo = false,
-  profile = HANUKKAH_PROFILE,
+  profile,
 }) {
   const d = resolveDeps(deps, paths);
   const qcPrompt = loadPrompt("quality-check", profile);
@@ -682,7 +708,7 @@ export async function drawPages({
               imageBlock(sheetData[id], mimeOf(sheets[id].file), `Character sheet of ${people[i].name} (id ${id}):`),
             ),
           ];
-          qc = await claude(d, { system: qcPrompt.text, content, schema: qcSchema(ids), step: "F", page: n });
+          qc = await claude(d, { system: qcPrompt.text, content, schema: qcSchema(ids, profile), step: "F", page: n });
         } catch (e) {
           if (e instanceof SpendCapError) throw e;
           rec.needsHuman = true;
@@ -693,7 +719,7 @@ export async function drawPages({
         }
         const checked = readQc(qc);
         // The lampstand is counted by the model and judged here: a wrong or missing one fails the picture even when the model said pass.
-        const lamp = lampstandProblems(qc?.lampstand, { expected: expectsLampstand(page) });
+        const lamp = profile.lampstand ? lampstandProblems(qc?.lampstand, { expected: expectsLampstand(page) }) : [];
         if (lamp.length) {
           checked.pass = false;
           checked.problems = [...checked.problems, ...lamp];
@@ -757,15 +783,7 @@ export async function drawPages({
  * it was drawn from; reused only while that picture is unchanged, unless redo. A refused picture is
  * never sent again. Pages that could not be drawn are left out of the result (and logged).
  */
-export async function drawColoring({
-  book,
-  pages,
-  paths,
-  deps,
-  quality = "medium",
-  redo = false,
-  profile = HANUKKAH_PROFILE,
-}) {
+export async function drawColoring({ book, pages, paths, deps, quality = "medium", redo = false, profile }) {
   const d = resolveDeps(deps, paths);
   const prompt = loadPrompt("coloring", profile);
   let checkPrompt = null;
@@ -797,6 +815,9 @@ export async function drawColoring({
     }
   }
 
+  const wantsLampstandCheck = (n, foundation) =>
+    profile.lampstand && (pages[n]?.lampstand?.present === true || expectsLampstand(foundation));
+
   const coloringKept = (n) => {
     const picture = pages[n]?.file;
     const foundation = pageByNumber(book, n);
@@ -806,7 +827,7 @@ export async function drawColoring({
     const old = state.pages[n];
     if (!old || old.pictureSha !== sha256(readFileSync(pictureFile))) return false;
     if (old.refused) return true;
-    const wantCheck = pages[n]?.lampstand?.present === true || expectsLampstand(foundation);
+    const wantCheck = wantsLampstandCheck(n, foundation);
     return (
       Boolean(old.file && existsSync(join(paths.coloringDir, old.file))) &&
       !redo &&
@@ -830,7 +851,7 @@ export async function drawColoring({
       continue;
     }
     // Only a coloring page drawn in this run is checked (or one whose check a stopped run did not finish).
-    const wantCheck = pages[n]?.lampstand?.present === true || expectsLampstand(foundation);
+    const wantCheck = wantsLampstandCheck(n, foundation);
     const kept = sameInput && old.file && existsSync(join(paths.coloringDir, old.file)) && !redo;
     if (kept && !(wantCheck && old.lampstandPending)) {
       out[n] = {

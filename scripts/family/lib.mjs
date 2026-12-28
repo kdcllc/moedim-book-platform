@@ -1,4 +1,4 @@
-// Shared library for the family-book Phase 0 scripts (make-test-family, probe, pages).
+// Shared library for the family-book pipeline.
 // Config from .env, a persisted spend ledger with a cap, a JSONL cost log, a rate-limit pacer,
 // Claude calls with JSON-schema structured output, image generations/edits with refusal
 // classification, prompt files, scene prompts and risky-word checks.
@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 import AnthropicFoundry from "@anthropic-ai/foundry-sdk";
 import { loadDotEnv, RISKY_WORDS } from "../book-utils.mjs";
 import { mouseHint } from "./order.mjs";
-import { HANUKKAH_PROFILE, renderPrompt } from "./profile.mjs";
+import { renderPrompt } from "./profile.mjs";
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
@@ -21,7 +21,7 @@ const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
 /**
  * Reads settings (after loading .env; values already set win). Same defaults as
- * scripts/write-prompts.mjs (claude) and scripts/generate-images.sh (image).
+ * the book engine (claude and image).
  * The Foundry resource and the image endpoint have no default: a missing one is an empty string here
  * (so --help, dry runs and estimates work) and is reported by missingClaudeSetting / missingImageSetting
  * where a request would be made.
@@ -181,7 +181,7 @@ export function assertSafePrompt(text) {
 }
 
 /** Reads prompts/family/<name>.md. First line "version: <n>"; returns { version, text }. */
-export function loadPrompt(name, profile = HANUKKAH_PROFILE, options = {}) {
+export function loadPrompt(name, profile, options = {}) {
   const file = join(REPO_ROOT, "prompts", "family", `${name}.md`);
   if (!existsSync(file)) throw new Error(`prompt file not found: ${file}`);
   const raw = readFileSync(file, "utf8").replace(/\r\n/g, "\n");
@@ -194,7 +194,7 @@ export function loadPrompt(name, profile = HANUKKAH_PROFILE, options = {}) {
 }
 
 /**
- * Mirrors build_prompt in scripts/generate-images.sh: "STYLE: ...\n\n<cast lines>\n\nSCENE: ...".
+ * The picture prompt format: "STYLE: ...\n\n<cast lines>\n\nSCENE: ...".
  * castOverrides[id] replaces book.cast[id]; scene replaces the page's scene text. Never mutates.
  */
 export function buildScenePrompt(book, page, { style = "image", castOverrides = {}, scene = null } = {}) {
@@ -446,7 +446,7 @@ export async function imageEdit({
 
 // ---------------------------------------------------------------- Claude
 
-/** Foundry client, as in scripts/write-prompts.mjs (resource xor baseURL). */
+/** Foundry client (resource xor baseURL). */
 export function createClaude(cfg) {
   return new AnthropicFoundry({
     apiKey: cfg.apiKey,
@@ -504,7 +504,7 @@ export function isMouseOnlyProblem(problem) {
  * The hidden mouse is best-effort: a problem only about the mouse never fails a picture or causes a redraw.
  * Returns { pass, problems, mouseSpot }: mouse-only problems dropped (a check that failed only for them
  * passes), every other problem kept, and mouseSpot as a safe reader hint (see mouseHint) or null.
- * Used by book-pages.mjs (orders) and pages.mjs (Phase 0).
+ * Used by book-pages.mjs.
  */
 export function readQc(qc) {
   const raw = Array.isArray(qc?.problems) ? qc.problems : [];
@@ -628,8 +628,7 @@ function claudeError(message, code) {
 }
 
 /**
- * One Claude call with JSON-schema structured output (output_config.format), mirroring chat() in
- * scripts/write-prompts.mjs. No forced tool choice (Opus 5.5 returns 400 on it). `content` is
+ * One Claude call with JSON-schema structured output (output_config.format). No forced tool choice (Opus 5.5 returns 400 on it). `content` is
  * Messages API content: a string or blocks (text and base64 image). Validates with the full schema,
  * asks once more with the problems, records every call. Throws with code CLAUDE_REFUSED, CUT_OFF
  * or INVALID_JSON.

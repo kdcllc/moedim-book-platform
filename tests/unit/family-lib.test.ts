@@ -29,12 +29,14 @@ const {
   loadConfig,
   missingClaudeSetting,
   missingImageSetting,
-  loadPrompt,
   toWireSchema,
   validateSchema,
   isMouseOnlyProblem,
   readQc,
 } = lib as Record<string, any>;
+// @ts-expect-error plain .mjs script, no type declarations
+const { LEGACY_HANUKKAH_PROFILE } = (await import("../../scripts/family/profile.mjs")) as Record<string, any>;
+const loadPrompt = (name: string) => (lib as Record<string, any>).loadPrompt(name, LEGACY_HANUKKAH_PROFILE);
 
 const PNG_B64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
 const KEY = "test-key-123456";
@@ -868,16 +870,12 @@ describe("loadPrompt", () => {
     for (const n of [
       "photo-check",
       "appearance",
-      "probe-sheet",
-      "probe-edit",
       "character-sheet",
       "page-scene",
       "quality-check",
       "lampstand-check",
       "coloring",
       "consistency",
-      "synthetic-adult",
-      "synthetic-child",
     ]) {
       const p = loadPrompt(n);
       expect(Number.isInteger(p.version)).toBe(true);
@@ -890,7 +888,7 @@ describe("buildScenePrompt", () => {
   const book = JSON.parse(readFileSync(join(__dirname, "..", "fixtures", "books", "hanukkah", "book.json"), "utf8"));
   const page = book.pages.find((p: any) => p.number === 14);
 
-  it("equals the generate-images.sh format: STYLE, cast lines, SCENE", () => {
+  it("equals the picture prompt format: STYLE, cast lines, SCENE", () => {
     const cast = page.image.cast
       .map((id: string) => book.cast[id])
       .filter(Boolean)

@@ -171,7 +171,8 @@ export function estimateRun({ family, photos, foundation, quality, model, profil
   if (!profile && !baseBook) throw new Error("estimateRun needs the family profile or the base book id");
   const people = family.people;
   const pages = personalizedPages(foundation);
-  const budgets = pageBudgets(foundation, people, profile ?? familyProfile(foundation, baseBook));
+  const bookProfile = profile ?? familyProfile(foundation, baseBook);
+  const budgets = pageBudgets(foundation, people, bookProfile);
   const nPhotos = people.reduce((n, p) => n + (photos[p.id]?.length ?? 0), 0);
   const claudeA = nPhotos * CLAUDE_CALL(2500, 300, model);
   const claudeB = people.length * CLAUDE_CALL(5000, 600, model);
@@ -197,6 +198,7 @@ export function estimateRun({ family, photos, foundation, quality, model, profil
     checks += CLAUDE_CALL(1500 * (1 + members) + 1500, 400, model);
     if (p.coloring) {
       coloring += estimateImageCost({ quality: "medium", n: 1, inputImages: 1 });
+      if (!bookProfile.lampstand) continue; // no lampstand checks for this book
       lampWorstOnly +=
         CLAUDE_CALL(2000, 100, model) * 2 + estimateImageCost({ quality: "medium", n: 1, inputImages: 1 }); // worst case: any picture may show a lampstand
       if (expectsLampstand(p)) {

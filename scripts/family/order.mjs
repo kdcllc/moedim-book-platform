@@ -377,16 +377,22 @@ export function mouseHint(value) {
   return s && s.length <= MOUSE_HINT_MAX ? s : null;
 }
 
+/** What the reader calls the mouse when an order book names none (src/pageView.ts). */
+const READER_MOUSE_NAME = "Maccabee mouse";
+
 /**
  * A NEW book: a deep copy of the foundation with personalization set and the replaced pictures written in.
- * A replaced page with a picture and a usable `hiddenMouse.hint` (see mouseHint) gets `hiddenMouse: { hint }` (plus `name` for a book with its own family profile);
+ * A replaced page with a picture and a usable `hiddenMouse.hint` (see mouseHint) gets `hiddenMouse: { hint }` (plus `name` when the profile's mouse is not the reader's own default);
  * no other page has one (foundation pages never do).
  */
 export function buildOrderBook(foundation, personalization, replaced = {}, profile) {
   if (profile === undefined) throw new Error("buildOrderBook needs the book's family profile (see familyProfile)");
   const book = structuredClone(foundation);
-  delete book.family; // the profile is for the pipeline; readers need only the mouse's name
-  const mouseName = profile ? mouseNameOf(profile) : null;
+  delete book.family; // the profile and the checks are for the pipeline; readers need only the mouse's name
+  delete book.checks;
+  const name = profile ? mouseNameOf(profile) : null;
+  // Left out when the reader says it anyway, so an order made before the generic builder resumes unchanged.
+  const mouseName = name === READER_MOUSE_NAME ? null : name;
   const allowed = new Set(personalizedPages(book).map((p) => p.number));
   for (const key of Object.keys(replaced)) {
     if (!allowed.has(Number(key))) throw new Error(`page ${key} is not a personalized page`);

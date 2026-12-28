@@ -21,7 +21,10 @@ import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 // @ts-expect-error plain .mjs script, no type declarations
-const { HANUKKAH_PROFILE } = (await import("../../scripts/family/profile.mjs")) as Record<string, any>;
+const { LEGACY_HANUKKAH_PROFILE: HANUKKAH_PROFILE } = (await import("../../scripts/family/profile.mjs")) as Record<
+  string,
+  any
+>;
 
 const REPO = process.cwd();
 const HANUKKAH = join(REPO, "tests", "fixtures", "books", "hanukkah");

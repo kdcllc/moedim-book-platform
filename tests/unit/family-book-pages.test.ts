@@ -15,7 +15,21 @@ const mod = (await import("../../scripts/family/book-pages.mjs")) as Record<stri
 const { createLedger, SpendCapError } = (await import("../../scripts/family/lib.mjs")) as Record<string, any>;
 // @ts-expect-error plain .mjs script, no type declarations
 const { pickMouseSpots } = (await import("../../scripts/family/mouse-spot.mjs")) as Record<string, any>;
-const { planMembers, writeScenes, drawPages, drawColoring, PAGE_BAD_WORDS, qcSchema, readQc } = mod;
+const { readQc } = mod;
+// @ts-expect-error plain .mjs script, no type declarations
+const { LEGACY_HANUKKAH_PROFILE, pageBadWords } = (await import("../../scripts/family/profile.mjs")) as Record<
+  string,
+  any
+>;
+/** Every call gets the legacy Hanukkah profile unless it names another. */
+const withProfile = (fn: string) => (args: Record<string, any>) =>
+  mod[fn]({ profile: LEGACY_HANUKKAH_PROFILE, ...args });
+const planMembers = withProfile("planMembers");
+const writeScenes = withProfile("writeScenes");
+const drawPages = withProfile("drawPages");
+const drawColoring = withProfile("drawColoring");
+const qcSchema = (ids: string[]) => mod.qcSchema(ids, LEGACY_HANUKKAH_PROFILE);
+const PAGE_BAD_WORDS = pageBadWords(LEGACY_HANUKKAH_PROFILE);
 
 const PNG_B64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
 const KEY_C = "claude-key-123456";
@@ -358,18 +372,18 @@ describe("writeScenes", () => {
     expect(claudeCalls).toHaveLength(1);
   });
 
-  it("rejects a Temple that the book's own scene on page 19 does not have", async () => {
-    const bad = scene(["noah", "ava"], "Noah and Ava light candles while the Temple shines behind them.");
-    await expect(write({ scene: { 19: [bad] } }, { 19: VALID_PLAN[19] })).rejects.toThrow(/Temple/);
+  it("rejects a setting word that the book's own scene on page 19 does not have", async () => {
+    const bad = scene(["noah", "ava"], "Noah and Ava light candles while the hills of Judea rise behind them.");
+    await expect(write({ scene: { 19: [bad] } }, { 19: VALID_PLAN[19] })).rejects.toThrow(/Judea/);
     expect(claudeCalls).toHaveLength(2); // asked once, re-asked once
   });
 
-  it("rejects 'Greek soldier' on page 20 even though the Temple is allowed there", async () => {
+  it("rejects a setting word on page 20 even though the Temple is allowed there", async () => {
     const bad = scene(
       ["ima", "noah"],
-      "Miriam and Noah watch the Temple daydream where a Greek soldier stands far away.",
+      "Miriam and Noah watch the Temple daydream where the hills of Judea lie far away.",
     );
-    await expect(write({ scene: { 20: [bad] } }, { 20: VALID_PLAN[20] })).rejects.toThrow(/Greek soldier/);
+    await expect(write({ scene: { 20: [bad] } }, { 20: VALID_PLAN[20] })).rejects.toThrow(/Judea/);
   });
 
   it("rejects scene members that differ from the plan, and accepts the corrected answer on the re-ask", async () => {
@@ -1039,7 +1053,8 @@ describe("declined requests are recorded", () => {
 // ---------------------------------------------------------------- the seven-branch lampstand check (menorah-share-progress)
 
 // @ts-expect-error plain .mjs script, no type declarations
-const { loadPrompt } = (await import("../../scripts/family/lib.mjs")) as Record<string, any>;
+const lib = (await import("../../scripts/family/lib.mjs")) as Record<string, any>;
+const loadPrompt = (name: string) => lib.loadPrompt(name, LEGACY_HANUKKAH_PROFILE);
 
 describe("the Temple lampstand check", () => {
   const LAMP_PAGE = {
@@ -1109,6 +1124,34 @@ describe("the Temple lampstand check", () => {
     const s = qcSchema(["ima", "ava"]);
     expect(s.required).toContain("lampstand");
     expect(s.properties.lampstand.required).toEqual(["present", "branches"]);
+  });
+
+  const NO_LAMP = { ...LEGACY_HANUKKAH_PROFILE, lampstand: false };
+
+  it("qcSchema of a book without the lampstand neither requires nor describes it", () => {
+    const off = mod.qcSchema(["ima"], NO_LAMP);
+    expect(off.required).toEqual(["pass", "peopleCount", "likeness", "problems", "mouseSpot"]);
+    expect(off.properties).not.toHaveProperty("lampstand");
+  });
+
+  it("a book without the lampstand adds no lampstand problem on a page whose scene names one", async () => {
+    expect(mod.qcSchema(["ima"], LEGACY_HANUKKAH_PROFILE).required).toContain("lampstand"); // precondition: the switch
+    const d = deps({ client: lampClient({ 17: [lamp(true, 9)] }) });
+    const out = await drawL(d, [17], { profile: NO_LAMP });
+    expect(fetchCalls).toHaveLength(1);
+    expect(out[17]).toMatchObject({ pass: true, attempts: 1 });
+    expect(out[17].problems).toEqual([]);
+  });
+
+  it("a book without the lampstand makes no lampstand check of its coloring pages", async () => {
+    const d = deps({ client: lampClient({ 17: [lamp(true, 7)] }) });
+    const pages = await drawL(d, [17]);
+    expect(pages[17].lampstand).toMatchObject({ present: true }); // precondition: the page would be checked
+    claudeCalls.length = 0;
+    const col = await drawColoring({ book: LBOOK, pages, paths, deps: d, profile: NO_LAMP });
+    expect(col[17].file).toBeTruthy();
+    expect(checkCalls()).toHaveLength(0);
+    expect(gSteps()).toHaveLength(0);
   });
 
   it("a quality check that says pass with nine branches on a lampstand page redraws with the problem in the prompt, then needs a person", async () => {

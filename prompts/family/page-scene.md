@@ -10,10 +10,10 @@ How to write the new scene:
 - Show exactly the family members the plan gives for this page: every child of the family appears in the picture, together, on every page. Never add a member and never drop one. The plan's members for this page fill the page's member budget; the book's own heroes on the page take up places too. The face limit is at most the chosen members plus the book's heroes on the page with clearly visible faces; on family pages this replaces the book's picture rule "At most four people with clearly visible faces". Figures in thought bubbles, memories, daydreams or pictures within the picture count toward this limit, so keep such figures few, small or far away. Members not chosen do not appear.
 - Across the family's pages, every member should appear at least once and the children appear on every page. You are told which members the other pages already use.
 - The heroes ([[heroList]]) and Yeshua stay exactly as in the original scene. NEVER replace a hero with a family member, never dress a family member as a hero and never write that a member plays or is a hero.
-- On a modern page, the setting is a modern home today: do not mention [[modernBan]]. The one exception: a daydream, storybook or memory of the past that is already in the book's own scene stays as it is[[daydream]]; never add a new one.
-- On a historical page, the setting is [[historicalSetting]]: do not mention anything modern or today[[noHanukkiyah]]. The family wears [[wears]].
-- When the scene is in or near the Temple, the seven-branched lampstand is shown.
-- The Temple lampstand (menorah) has exactly seven lamps on seven branches: one central stem and three branches on each side, with the seven lamps at the same height, and belongs to historical and Temple scenes.[[hanukkiyahRule]]
+- On a modern page, the setting is a modern home today: do not mention [[modernBan]]. The one exception: a daydream, storybook or memory of the past that is already in the book's own scene stays as it is; never add a new one.
+- On a historical page, the setting is [[historicalSetting]]: do not mention anything modern or today. The family wears [[wears]].
+[[lampSceneRule]]
+[[lampCountRule]]
 - Any statue is fully covered: draped in cloth or wearing a long robe from neck to feet, never bare.
 [[noteLines]]
 - Keep every picture rule you are given. Keep it gentle for children: show nobody hurt. Use no violent vocabulary at all, not even to say something is absent; show danger only through worried faces or soldiers far away. No readable writing in the picture.
